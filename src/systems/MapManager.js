@@ -24,13 +24,15 @@ class MapManager {
         // El cliente considera caminables: GRASS (0), FLOOR (6), PATH (8), FLOOR_INTERIOR (11)
         // Por lo tanto, todos los demás están bloqueados
         this.BLOCKED_TILES = {
-            base: [2,3, 4, 5, 14, 15, 24, 26, 27, 22, 23, 34, 36, 37], // 4 = montaña/bordes, 5 = paredes, 14-15 = puertas cerradas
+            base: [2,3, 4, 5, 15, 24, 26, 27, 22, 23, 34, 36, 37], // 4 = montaña/bordes, 5 = paredes, 14-15 = puertas cerradas
             props: [2, 3, 22, 23, 26, 27, 29, 24, 36, 37] // 2 y 3 = árboles/obstáculos
         };
         
         // Tiles explícitamente caminables
         this.WALKABLE_TILES = {
-            base: [0, 6, 8, 11, 20, 21, 9, 17, 31, 32] // 0 = grass, 6 = floor, 8 = path, 11 = floor interior
+            // Mismo criterio que isTileWalkable() del cliente (TileTypes.js):
+            // 14 = DOOR_SHADOW (entrada de edificios), 19 = WINDOW_WALKABLE, 28 = SEASHELL, 38 = BRIDGE
+            base: [0, 6, 8, 9, 11, 14, 17, 19, 20, 21, 28, 31, 32, 38]
         };
     }
 
