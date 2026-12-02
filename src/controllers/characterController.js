@@ -174,7 +174,12 @@ export const createCharacter = async (req, res) => {
       }
     };
 
-    const stats = classStats[charClass] || classStats.guerrero;
+    // Alias de clases en inglés (cliente Godot) a las claves en español
+    const classAliases = {
+      warrior: 'guerrero', mage: 'mago', archer: 'arquero',
+      cleric: 'clerigo', thief: 'ladron', bard: 'bardo'
+    };
+    const stats = classStats[charClass] || classStats[classAliases[charClass]] || classStats.guerrero;
 
     // Crear personaje con posición inicial desde configuración
     const character = await Character.create({
