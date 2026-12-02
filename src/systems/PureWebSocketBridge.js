@@ -244,8 +244,15 @@ export class PureWebSocketBridge {
       console.log(`✅ [Bridge] Mensaje de chat bridgeado exitosamente`);
     } else {
       // Para otros eventos, usar lógica general
-      console.log(`🌉 [Bridge] Reenviando ${event} a Socket.io (genérico)`);
-      this.io.emit(event, data);
+      // Los handlers de juego (join_game, player_move, attack_npc...) viven en
+      // io.on('connection') de server.js y no se invocan desde aquí. Antes se hacía
+      // this.io.emit(event, data), lo que reenviaba el evento del cliente a TODOS los
+      // navegadores (p. ej. un 'force_disconnect' o 'npc_died' falso) sin procesarlo.
+      console.warn(`⚠️ [Bridge] Evento '${event}' no soportado aún por el bridge WebSocket`);
+      this._send(clientData.ws, 'error', {
+        message: `Evento '${event}' no soportado todavía en el servidor WebSocket puro`,
+        event
+      });
     }
   }
 
