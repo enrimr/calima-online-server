@@ -93,10 +93,12 @@ app.use(express.urlencoded({ extended: true }));
 // Rutas API
 import adminRoutes from './routes/adminRoutes.js';
 import maintenanceRoutes from './routes/maintenanceRoutes.js';
+import mapRoutes from './routes/mapRoutes.js';
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/admin/maintenance', maintenanceRoutes);
+app.use('/api/maps', mapRoutes);
 
 // Ruta de salud
 app.get('/health', (req, res) => {
@@ -318,7 +320,9 @@ io.on('connection', (socket) => {
         characterData: character,
         onlinePlayers: playersInMap,
         npcs: npcsInMap,
-        startPosition: savedPosition
+        startPosition: savedPosition,
+        // Versión de los mapas del servidor: si no coincide con la del cliente, debe resincronizar
+        mapsVersion: mapManager.mapsVersion
       };
 
       console.log(`📤 [${socket.id}] Enviando game_joined a ${playerData.username}...`);
