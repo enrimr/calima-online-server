@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
 
@@ -18,6 +19,9 @@ const __dirname = dirname(__filename);
 class MapManager {
     constructor() {
         this.maps = new Map();
+        // Metadatos para sincronizar mapas con los clientes (el servidor es el maestro)
+        this.mapMeta = new Map(); // mapId -> { id, name, hash, size, updatedAt }
+        this.mapsVersion = null;
         this.mapsDirectory = path.join(__dirname, '../data/maps');
         
         // Tiles que bloquean el movimiento (basado en el cliente)
@@ -46,16 +50,32 @@ class MapManager {
             const files = fs.readdirSync(this.mapsDirectory);
             const jsonFiles = files.filter(f => f.endsWith('.json'));
             
-            for (const file of jsonFiles) {
+            this.maps.clear();
+            this.mapMeta.clear();
+
+            for (const file of jsonFiles.sort()) {
                 const mapId = file.replace('.json', '');
                 const filePath = path.join(this.mapsDirectory, file);
-                const mapData = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+                const raw = fs.readFileSync(filePath, 'utf8');
+                const mapData = JSON.parse(raw);
                 
                 this.maps.set(mapId, mapData);
+                this.mapMeta.set(mapId, {
+                    id: mapId,
+                    name: mapData.name || mapId,
+                    // Hash del contenido normalizado: cambia solo si cambian los datos del mapa
+                    hash: crypto.createHash('sha256').update(JSON.stringify(mapData)).digest('hex').slice(0, 16),
+                    size: Buffer.byteLength(raw, 'utf8'),
+                    updatedAt: fs.statSync(filePath).mtime.toISOString()
+                });
                 console.log(`[MapManager] ✓ Mapa cargado: ${mapId} (${mapData.name})`);
             }
             
-            console.log(`[MapManager] Total de mapas cargados: ${this.maps.size}`);
+            this.mapsVersion = crypto.createHash('sha256')
+                .update([...this.mapMeta.values()].map(m => `${m.id}:${m.hash}`).join('|'))
+                .digest('hex').slice(0, 16);
+
+            console.log(`[MapManager] Total de mapas cargados: ${this.maps.size} (versión ${this.mapsVersion})`);
             return true;
         } catch (error) {
             console.error('[MapManager] Error cargando mapas:', error);
@@ -68,6 +88,24 @@ class MapManager {
      */
     getMap(mapId) {
         return this.maps.get(mapId);
+    }
+
+    /**
+     * Manifiesto de mapas para que los clientes comprueben qué deben descargar
+     * @returns {{ version: string, maps: Array<{id,name,hash,size,updatedAt}> }}
+     */
+    getManifest() {
+        return {
+            version: this.mapsVersion,
+            maps: [...this.mapMeta.values()]
+        };
+    }
+
+    /**
+     * Hash del contenido de un mapa (o null si no existe)
+     */
+    getMapHash(mapId) {
+        return this.mapMeta.get(mapId)?.hash || null;
     }
 
     /**

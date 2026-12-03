@@ -7,6 +7,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
+    "test:maps": "node src/tests/testMapSync.js",
     "seed:npcs": "node src/scripts/seedNPCs.js",
     "seed:npcs:local": "node src/scripts/seedNPCs.js --env=.env.local",
     "test": "echo \"Error: no test specified\" && exit 1"
