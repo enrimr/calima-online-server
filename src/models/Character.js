@@ -133,6 +133,8 @@ const characterSchema = new mongoose.Schema({
   },
   
   // Reputación y criminalidad
+  // Puntos de criminalidad (0-100): >= 50 criminal. Los suma el PvP en server.js
+  criminalStatus: { type: Number, default: 0, min: 0 },
   reputation: {
     citizens: { type: Number, default: 0 },
     criminals: { type: Number, default: 0 },
