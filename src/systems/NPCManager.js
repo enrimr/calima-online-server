@@ -194,8 +194,8 @@ class NPCManager {
     
     const { instance, npcType } = npcData;
     
-    // No moverse si está muerto o en combate
-    if (!instance.state.isAlive || instance.state.isInCombat) {
+    // No moverse si está muerto, en combate o paralizado
+    if (!instance.state.isAlive || instance.state.isInCombat || this.isParalyzed(npcData)) {
       return;
     }
     
@@ -302,8 +302,8 @@ class NPCManager {
     
     const { instance, npcType } = npcData;
     
-    // No hacer nada si está muerto
-    if (!instance.state.isAlive) {
+    // No hacer nada si está muerto o paralizado (StatusEffects)
+    if (!instance.state.isAlive || this.isParalyzed(npcData)) {
       return;
     }
     
@@ -480,6 +480,15 @@ class NPCManager {
     });
     
     console.log(`⚔️ NPC ${npcType.name} atacó a ${target.username} por ${damage} de daño`);
+
+    // Veneno (abilities.canPoison) gestionado por el servidor
+    if (this.statusEffects) {
+      this.statusEffects.maybePoisonFromNPC(instance.target.id, npcType);
+    }
+  }
+
+  isParalyzed(npcData) {
+    return !!(npcData && npcData.paralyzedUntil && npcData.paralyzedUntil > Date.now());
   }
 
   async chaseTarget(instanceId, target) {
