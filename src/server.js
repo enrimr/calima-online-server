@@ -233,6 +233,14 @@ io.use(async (socket, next) => {
 });
 
 // Eventos de Socket.io
+// Daño [min, max] de los hechizos ofensivos (mismos valores que SpellTypes.js del front web)
+const SPELL_DAMAGE = {
+  MAGIC_ARROW: [8, 15],
+  FIREBALL: [15, 25],
+  LIGHTNING: [25, 40],
+  POISON: [3, 5]
+};
+
 io.on('connection', (socket) => {
   console.log(`🔌 Cliente conectado: ${socket.id}`);
 
@@ -518,6 +526,12 @@ io.on('connection', (socket) => {
         character.spells = data.spells;
       }
 
+      // Criminalidad: el cliente solo puede reducirla (decay con el tiempo); los aumentos los decide el servidor
+      if (typeof data.criminalStatus === 'number' && data.criminalStatus < (character.criminalStatus || 0)) {
+        character.criminalStatus = Math.max(0, Math.floor(data.criminalStatus));
+        player.criminalStatus = character.criminalStatus;
+      }
+
       // Actualizar skills
       if (data.skills) {
         Object.assign(character.skills, data.skills);
@@ -780,6 +794,11 @@ io.on('connection', (socket) => {
       // Cálculo de daño base
       let baseDamage = 10 + Math.floor(Math.random() * 11); // 10-20
       baseDamage += attackerCharacter.stats.level * 2;
+      // Hechizos ofensivos (clientes Godot/web): daño según el hechizo (SpellTypes.js del web)
+      const spell = data.spellId ? SPELL_DAMAGE[data.spellId] : null;
+      if (spell) {
+        baseDamage = spell[0] + Math.floor(Math.random() * (spell[1] - spell[0] + 1)) + attackerCharacter.stats.level;
+      }
       console.log(`🎲 Daño base calculado: ${baseDamage} (10-20 + nivel*2)`);
 
       // Bonus de arma equipada
@@ -972,10 +991,15 @@ io.on('connection', (socket) => {
       // Calcular daño
       let baseDamage = 10 + Math.floor(Math.random() * 11); // 10-20
       baseDamage += attackerCharacter.stats.level * 2;
+      // Hechizos ofensivos (clientes Godot/web): daño según el hechizo (SpellTypes.js del web)
+      const spell = data.spellId ? SPELL_DAMAGE[data.spellId] : null;
+      if (spell) {
+        baseDamage = spell[0] + Math.floor(Math.random() * (spell[1] - spell[0] + 1)) + attackerCharacter.stats.level;
+      }
 
       // Bonus de arma equipada
       if (attackerCharacter.equipment && attackerCharacter.equipment.weapon) {
-        baseDamage += 5; // Bonus temporal
+        if (!spell) baseDamage += 5; // Bonus temporal
       }
 
       const finalDamage = baseDamage;
