@@ -10,6 +10,7 @@ import { GAME_CONFIG, validateConfig } from './config/gameConfig.js';
 import authRoutes from './routes/authRoutes.js';
 import characterRoutes from './routes/characterRoutes.js';
 import Character from './models/Character.js';
+import { StatusEffects } from './systems/StatusEffects.js';
 import jwt from 'jsonwebtoken';
 import NPCManager from './systems/NPCManager.js';
 import { getInstance as getMapManager } from './systems/MapManager.js';
@@ -157,6 +158,10 @@ wsBridge.initialize();
 
 // Inicializar NPCManager
 const npcManager = new NPCManager(io);
+const statusEffects = new StatusEffects({ io, npcManager, connectedPlayers });
+statusEffects.onPersist = (characterId, value) =>
+  Character.findByIdAndUpdate(characterId, { 'state.isPoisoned': value }).exec();
+npcManager.statusEffects = statusEffects;
 
 // Conectar funciones auxiliares del NPCManager con los datos del servidor
 npcManager.getPlayersInMap = (mapId) => {
@@ -1044,6 +1049,23 @@ io.on('connection', (socket) => {
   });
 
   // Evento: Jugador resucita (desde NPC sacerdote)
+  // Hechizos de estado sobre NPCs (Paralizar / Envenenar): el servidor aplica el efecto
+  socket.on('cast_status_spell', async (data) => {
+    try {
+      const result = await statusEffects.castOnNPC(socket.id, String(data && data.instanceId), data && data.spellId);
+      if (!result.success) {
+        socket.emit('attack_npc_result', { success: false, message: result.reason });
+      }
+    } catch (error) {
+      console.error('Error en cast_status_spell:', error);
+    }
+  });
+
+  // Curar estados del jugador (Antídoto / Poción Verde)
+  socket.on('cure_status', (data) => {
+    statusEffects.curePlayer(socket.id, (data && data.effect) || 'poisoned');
+  });
+
   socket.on('player_resurrect', async (data) => {
     try {
       const player = connectedPlayers.get(socket.id);
@@ -1127,6 +1149,7 @@ io.on('connection', (socket) => {
 
   // Desconexión (con guardado completo)
   socket.on('disconnect', async () => {
+    statusEffects.clearPlayer(socket.id);
     try {
       const player = connectedPlayers.get(socket.id);
       
