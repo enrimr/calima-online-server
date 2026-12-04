@@ -1,0 +1,453 @@
+#!/usr/bin/env node
+/**
+ * buildWorld.js — Generates the whole Calima world (src/data/maps/*.json).
+ *
+ * Deterministic (seeded) so the output is stable between runs. The server is the
+ * master copy of the maps; pass extra directories to copy the result to the clients:
+ *
+ *   node src/scripts/buildWorld.js ../calima-online-godot/data/maps ../calima-online/js/world/maps
+ *
+ * World layout (north is up, every outdoor map is 60x40 and edge exits line up):
+ *
+ *                       mountain_peak (end)
+ *                            |
+ *                       mountain_pass_upper ── [mountain_dungeon → mountain_dungeon_deep]
+ *                            |
+ *                       mountain_pass_middle
+ *                            |
+ *        mountain_city ─ mountain_pass_lower
+ *                            |
+ *                       dark_forest_north
+ *                            |
+ *     [forest_crypt] ─ dark_forest_center ─ dark_forest_east ── [forest_cave]
+ *                            |
+ *                       dark_forest_south
+ *                            |
+ *                       forest_outskirts_1
+ *                            |
+ *        newbie_city ─ training_fields ─ forest_outskirts_2 ─ forest_outskirts_3 ── [bandit_cave]
+ *
+ * Waystones (teleport portals): newbie_city ⇄ dark_forest_center ⇄ mountain_city,
+ * mountain_peak → newbie_city, mountain_dungeon_deep → mountain_peak.
+ */
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+const MAPS_DIR = path.join(__dirname, '../data/maps');
+const W = 60;
+const H = 40;
+
+const T = {
+  GRASS: 0, WATER: 1, STONE: 2, TREE: 3, WALL: 4, BUILDING: 5, FLOOR: 6, DUNGEON_WALL: 7, PATH: 8,
+  FACADE: 15, SAND: 20, MOUNTAIN: 22, ROCK: 23, ASH: 31, PUMICE: 32, DEAD_TREE: 34,
+  RUINS_WALL: 36, COLUMN: 37, BRIDGE: 38
+};
+const WALKABLE = new Set([0, 6, 8, 9, 11, 14, 17, 19, 20, 21, 28, 31, 32, 38]);
+
+// Edge exits: 4-tile gaps, identical coordinates on both sides of every border
+const EXIT = {
+  north: { xs: [28, 29, 30, 31], y: 0 },
+  south: { xs: [28, 29, 30, 31], y: H - 1 },
+  east: { ys: [18, 19, 20, 21], x: W - 1 },
+  west: { ys: [18, 19, 20, 21], x: 0 }
+};
+const OPPOSITE = { north: 'south', south: 'north', east: 'west', west: 'east' };
+
+// ---------------------------------------------------------------- utilities
+function rng(seed) {
+  let s = 0;
+  for (const c of seed) s = (s * 31 + c.charCodeAt(0)) >>> 0;
+  return () => {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const grid = (v) => Array.from({ length: H }, () => new Array(W).fill(v));
+const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+
+function blob(g, cx, cy, r, tile, rand, protect) {
+  r = Math.round(r);
+  for (let y = cy - r - 1; y <= cy + r + 1; y++) {
+    for (let x = cx - r - 1; x <= cx + r + 1; x++) {
+      if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue;
+      const d = Math.hypot(x - cx, y - cy) + rand() * 1.2;
+      if (d <= r && !(protect && protect(x, y))) g[y][x] = tile;
+    }
+  }
+}
+
+/** Winding 2-wide road from a to b (L-shaped with random jitter). */
+function carveRoad(g, a, b, rand, tile = T.PATH, width = 2) {
+  let { x, y } = a;
+  const put = (px, py) => {
+    for (let oy = 0; oy < width; oy++) {
+      for (let ox = 0; ox < width; ox++) {
+        const tx = px + ox, ty = py + oy;
+        if (!inside(tx, ty)) continue;
+        const cur = g[ty][tx];
+        if (cur === T.WATER || cur === T.BRIDGE) g[ty][tx] = tile === T.PATH ? T.BRIDGE : tile;
+        else g[ty][tx] = tile;
+      }
+    }
+  };
+  put(x, y);
+  let guard = 0;
+  while ((x !== b.x || y !== b.y) && guard++ < 1000) {
+    const dx = Math.sign(b.x - x), dy = Math.sign(b.y - y);
+    const horizontal = dx !== 0 && (dy === 0 || rand() < Math.abs(b.x - x) / (Math.abs(b.x - x) + Math.abs(b.y - y)));
+    if (horizontal) x += dx; else y += dy;
+    put(x, y);
+  }
+}
+
+function clearArea(g, cx, cy, r, tile) {
+  for (let y = cy - r; y <= cy + r; y++) {
+    for (let x = cx - r; x <= cx + r; x++) {
+      if (x > 0 && y > 0 && x < W - 1 && y < H - 1) g[y][x] = tile;
+    }
+  }
+}
+
+function exitPoint(dir) {
+  // Inner point (one step into the map) where the road for that exit ends
+  if (dir === 'north') return { x: 29, y: 0 };
+  if (dir === 'south') return { x: 29, y: H - 2 };
+  if (dir === 'east') return { x: W - 2, y: 19 };
+  return { x: 0, y: 19 };
+}
+
+function openExits(g, adjacent, tile) {
+  for (const [dir, target] of Object.entries(adjacent)) {
+    if (!target) continue;
+    const e = EXIT[dir];
+    if (e.xs) for (const x of e.xs) { g[e.y][x] = tile; g[e.y === 0 ? 1 : H - 2][x] = tile; }
+    else for (const y of e.ys) { g[y][e.x] = tile; g[y][e.x === 0 ? 1 : W - 2] = tile; }
+  }
+}
+
+// ---------------------------------------------------------------- generators
+const BIOMES = {
+  field: { ground: T.GRASS, border: T.TREE, obstacles: [[T.TREE, 0.05], [T.STONE, 0.015]], ponds: 2, glades: 0 },
+  forest: { ground: T.GRASS, border: T.TREE, obstacles: [[T.TREE, 0.22], [T.STONE, 0.01]], ponds: 1, glades: 4 },
+  dark_forest: { ground: T.GRASS, border: T.TREE, obstacles: [[T.TREE, 0.3], [T.DEAD_TREE, 0.08]], ponds: 2, glades: 5 },
+  mountain: { ground: T.PUMICE, border: T.MOUNTAIN, obstacles: [[T.ROCK, 0.12], [T.MOUNTAIN, 0.1]], ponds: 0, glades: 4, ridges: 3 },
+  peak: { ground: T.ASH, border: T.MOUNTAIN, obstacles: [[T.ROCK, 0.1], [T.MOUNTAIN, 0.06]], ponds: 0, glades: 2, ridges: 2 }
+};
+
+/** Outdoor map: noise obstacles + ponds, then roads joining every point of interest. */
+function outdoor(id, def) {
+  const rand = rng(id);
+  const b = BIOMES[def.biome];
+  const g = grid(b.ground);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (x === 0 || y === 0 || x === W - 1 || y === H - 1) { g[y][x] = b.border; continue; }
+    let r = rand();
+    for (const [tile, p] of b.obstacles) { if (r < p) { g[y][x] = tile; break; } r -= p; }
+  }
+  for (let i = 0; i < (b.ridges || 0); i++) {
+    // Rocky ridges that force the path to wind
+    const y0 = 6 + Math.floor(rand() * (H - 12));
+    const fromLeft = rand() < 0.5;
+    const len = 18 + Math.floor(rand() * 16);
+    for (let k = 0; k < len; k++) {
+      const x = fromLeft ? 1 + k : W - 2 - k;
+      for (let t = 0; t < 2; t++) if (inside(x, y0 + t)) g[y0 + t][x] = T.MOUNTAIN;
+    }
+  }
+  for (let i = 0; i < b.ponds; i++) {
+    blob(g, 8 + Math.floor(rand() * (W - 16)), 6 + Math.floor(rand() * (H - 12)), 2 + Math.floor(rand() * 3), T.WATER, rand);
+  }
+  for (let i = 0; i < b.glades; i++) {
+    blob(g, 6 + Math.floor(rand() * (W - 12)), 5 + Math.floor(rand() * (H - 10)), 2 + Math.floor(rand() * 3), b.ground, rand);
+  }
+  return finishOutdoor(g, def, rand, b.ground);
+}
+
+/** Small fortified town (mountain_city): plaza, buildings and roads to the gates. */
+function town(id, def) {
+  const rand = rng(id);
+  const g = grid(T.GRASS);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (x === 0 || y === 0 || x === W - 1 || y === H - 1) g[y][x] = T.WALL;
+  }
+  // Buildings (solid blocks with a facade row)
+  const houses = [[5, 4, 10, 6], [20, 4, 9, 5], [40, 4, 12, 6], [5, 28, 10, 7], [22, 29, 8, 6], [40, 28, 12, 7]];
+  for (const [x0, y0, w, h] of houses) {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) g[y][x] = y === y0 + h - 1 ? T.FACADE : T.BUILDING;
+  }
+  // Plaza
+  clearArea(g, 30, 19, 6, T.FLOOR);
+  g[19][30] = T.STONE; // fountain/monument
+  return finishOutdoor(g, def, rand, T.GRASS);
+}
+
+function finishOutdoor(g, def, rand, ground) {
+  const hub = def.hub || { x: 29, y: 19 };
+  clearArea(g, hub.x, hub.y, 2, g[hub.y][hub.x] === T.FLOOR ? T.FLOOR : T.PATH);
+  for (const dir of Object.keys(def.adjacent)) carveRoad(g, hub, exitPoint(dir), rand);
+  openExits(g, def.adjacent, T.PATH);
+  for (const p of poi(def)) {
+    carveRoad(g, hub, { x: p.x, y: p.y }, rand);
+    clearArea(g, p.x, p.y, 1, T.PATH);
+  }
+  return g;
+}
+
+/** Points of interest that must be reachable: portals (+ arrival tile), NPCs, treasures, spawn. */
+function poi(def) {
+  const pts = [];
+  for (const p of def.portals || []) pts.push({ x: p.x, y: p.y });
+  for (const n of def.npcs || []) pts.push({ x: n.x, y: n.y });
+  for (const t of def.treasures || []) pts.push({ x: t.x, y: t.y });
+  if (def.spawn) pts.push(def.spawn);
+  return pts;
+}
+
+/** Underground map (cave or dungeon): rooms joined in order by corridors. */
+function underground(id, def) {
+  const rand = rng(id);
+  const cave = def.kind === 'cave';
+  const wall = cave ? T.MOUNTAIN : T.DUNGEON_WALL;
+  const floor = cave ? T.ASH : T.FLOOR;
+  const g = grid(wall);
+  const rooms = def.rooms; // [{x,y,w,h}] centre-based, in path order
+  for (const r of rooms) {
+    if (cave) blob(g, r.x, r.y, Math.max(2, Math.min(r.w, r.h) / 2 + 1), floor, rand);
+    else for (let y = r.y - (r.h >> 1); y <= r.y + (r.h >> 1); y++) for (let x = r.x - (r.w >> 1); x <= r.x + (r.w >> 1); x++) if (x > 0 && y > 0 && x < W - 1 && y < H - 1) g[y][x] = floor;
+    if (!cave && r.w >= 9 && r.h >= 7) {
+      // Columns in the corners of the big halls
+      for (const [ox, oy] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) g[r.y + oy][r.x + ox] = T.COLUMN;
+    }
+  }
+  for (let i = 1; i < rooms.length; i++) carveRoad(g, rooms[i - 1], rooms[i], rand, floor, cave ? 3 : 2);
+  for (const extra of def.links || []) carveRoad(g, rooms[extra[0]], rooms[extra[1]], rand, floor, 2);
+  for (const p of poi(def)) clearArea(g, p.x, p.y, 1, floor);
+  if (!cave) for (const r of rooms) for (const [ox, oy] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) {
+    if (r.w >= 9 && r.h >= 7 && !poi(def).some(p => Math.abs(p.x - r.x - ox) <= 1 && Math.abs(p.y - r.y - oy) <= 1)) g[r.y + oy][r.x + ox] = T.COLUMN;
+  }
+  // Keep the outer frame solid
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (x === 0 || y === 0 || x === W - 1 || y === H - 1) g[y][x] = wall;
+  return g;
+}
+
+// ---------------------------------------------------------------- world data
+const enemies = (spawnAreas, types) => ({ enabled: true, types: types.map(([type, count, minLevel, maxLevel]) => ({ type, count, minLevel, maxLevel })), spawnAreas, respawnTime: 180000 });
+const portal = (x, y, targetMap, targetX, targetY, name) => ({ x, y, targetMap, targetX, targetY, name });
+const chest = (x, y, contents) => ({ x, y, type: 'chest', contents });
+
+const WAY = '🌀 Piedra de viaje';
+
+const WORLD = {
+  training_fields: {
+    name: '🏞️ Campos de Entrenamiento', description: 'Praderas al este de Ullathorpe. Niveles 1-4.', type: 'field', biome: 'field',
+    pos: [1, 8], adjacent: { west: 'newbie_city', north: 'forest_outskirts_1', east: 'forest_outskirts_2' },
+    spawn: { x: 3, y: 19 },
+    npcs: [{ type: 'training_master', x: 24, y: 14, name: 'Maestro de Armas' }],
+    enemies: enemies('field', [['slime', 8, 1, 3], ['goblin', 5, 2, 4]])
+  },
+  forest_outskirts_2: {
+    name: '🌲 Linde del Bosque', description: 'Bosque claro con limos y lobos jóvenes. Niveles 2-5.', type: 'forest', biome: 'forest',
+    pos: [2, 8], adjacent: { west: 'training_fields', east: 'forest_outskirts_3' },
+    enemies: enemies('forest', [['slime', 6, 2, 4], ['wolf', 4, 3, 5]])
+  },
+  forest_outskirts_3: {
+    name: '🌲 Bosque de los Bandidos', description: 'El bosque se cierra; los bandidos se esconden en una cueva. Niveles 4-7.', type: 'forest', biome: 'forest',
+    pos: [3, 8], adjacent: { west: 'forest_outskirts_2' },
+    portals: [portal(48, 10, 'bandit_cave', 8, 33, '🕳️ Cueva de los Bandidos')],
+    enemies: enemies('forest', [['wolf', 6, 4, 7], ['goblin', 5, 4, 7]])
+  },
+  bandit_cave: {
+    name: '🕳️ Cueva de los Bandidos', description: 'Primera cueva: goblins, murciélagos y el botín de los bandidos. Niveles 6-9.', type: 'dungeon', kind: 'cave',
+    pos: [3, 9], adjacent: {}, spawn: { x: 8, y: 33 },
+    rooms: [{ x: 8, y: 32, w: 6, h: 6 }, { x: 20, y: 26, w: 8, h: 6 }, { x: 18, y: 12, w: 8, h: 7 }, { x: 36, y: 16, w: 9, h: 7 }, { x: 50, y: 28, w: 9, h: 8 }],
+    links: [[1, 3]],
+    portals: [portal(8, 35, 'forest_outskirts_3', 48, 11, '🌲 Salida al bosque')],
+    treasures: [chest(52, 27, [{ type: 'gold', quantity: 120 }, { type: 'consumable', id: 'health_potion', quantity: 3 }])],
+    enemies: enemies('dungeon', [['goblin', 8, 6, 9], ['bat', 6, 6, 8]])
+  },
+  forest_outskirts_1: {
+    name: '🌲 Sendero del Norte', description: 'Camino forestal hacia el Bosque Oscuro. Niveles 3-6.', type: 'forest', biome: 'forest',
+    pos: [1, 7], adjacent: { south: 'training_fields', north: 'dark_forest_south' },
+    enemies: enemies('forest', [['slime', 6, 3, 5], ['wolf', 6, 4, 6], ['spider', 4, 4, 6]])
+  },
+  dark_forest_south: {
+    name: '🌲🌑 Bosque Oscuro (Sur)', description: 'La luz apenas atraviesa las copas. Niveles 7-10.', type: 'forest', biome: 'dark_forest',
+    pos: [1, 6], adjacent: { south: 'forest_outskirts_1', north: 'dark_forest_center' },
+    enemies: enemies('forest', [['wolf', 8, 7, 10], ['spider', 6, 7, 10]])
+  },
+  dark_forest_center: {
+    name: '🌲🌑 Claro del Ermitaño', description: 'Campamento seguro en el corazón del Bosque Oscuro, con piedra de viaje. Niveles 9-12.', type: 'forest', biome: 'dark_forest',
+    pos: [1, 5], adjacent: { south: 'dark_forest_south', north: 'dark_forest_north', east: 'dark_forest_east' },
+    spawn: { x: 30, y: 22 },
+    npcs: [
+      { type: 'guide', x: 26, y: 16, name: 'Guía del Bosque' },
+      { type: 'priest', x: 33, y: 16, name: 'Ermitaño Sanador', dialogue: { greeting: 'La luz también llega al bosque. ¿Necesitas volver a la vida?' } }
+    ],
+    portals: [
+      portal(27, 23, 'newbie_city', 26, 26, `${WAY}: Ullathorpe`),
+      portal(32, 23, 'mountain_city', 28, 25, `${WAY}: Piedra Alta`),
+      portal(8, 8, 'forest_crypt', 8, 33, '⚰️ Cripta Olvidada')
+    ],
+    treasures: [chest(50, 32, [{ type: 'gold', quantity: 150 }, { type: 'consumable', id: 'health_potion', quantity: 2 }])],
+    enemies: enemies('forest', [['wolf', 6, 9, 12], ['spider', 6, 9, 12], ['bear', 4, 10, 12]])
+  },
+  forest_crypt: {
+    name: '⚰️ Cripta Olvidada', description: 'Mazmorra bajo el bosque: pasillos de piedra y no muertos. Niveles 12-16.', type: 'dungeon', kind: 'dungeon',
+    pos: [0, 5], adjacent: {}, spawn: { x: 8, y: 33 },
+    rooms: [{ x: 8, y: 32, w: 7, h: 7 }, { x: 8, y: 14, w: 7, h: 9 }, { x: 24, y: 8, w: 11, h: 7 }, { x: 28, y: 24, w: 11, h: 9 }, { x: 46, y: 12, w: 9, h: 9 }, { x: 48, y: 31, w: 13, h: 9 }],
+    links: [[0, 3]],
+    portals: [portal(8, 35, 'dark_forest_center', 8, 9, '🌲 Subir al bosque')],
+    treasures: [chest(52, 31, [{ type: 'gold', quantity: 300 }, { type: 'consumable', id: 'mana_potion', quantity: 3 }])],
+    enemies: enemies('dungeon', [['orc', 6, 12, 15], ['cave_troll', 3, 14, 16], ['bat', 6, 12, 14]])
+  },
+  dark_forest_east: {
+    name: '🌲🌑 Bosque Oscuro (Este)', description: 'Telarañas por todas partes; al fondo, la entrada a una cueva. Niveles 10-13.', type: 'forest', biome: 'dark_forest',
+    pos: [2, 5], adjacent: { west: 'dark_forest_center' },
+    portals: [portal(50, 30, 'forest_cave', 30, 34, '🕳️ Cueva de las Arañas')],
+    enemies: enemies('forest', [['wolf', 6, 10, 13], ['spider', 8, 10, 13]])
+  },
+  forest_cave: {
+    name: '🕳️ Cueva de las Arañas', description: 'Cueva húmeda llena de arañas gigantes. Niveles 11-14.', type: 'dungeon', kind: 'cave',
+    pos: [3, 5], adjacent: {}, spawn: { x: 30, y: 34 },
+    rooms: [{ x: 30, y: 33, w: 7, h: 6 }, { x: 14, y: 26, w: 9, h: 8 }, { x: 12, y: 9, w: 8, h: 7 }, { x: 30, y: 14, w: 10, h: 8 }, { x: 48, y: 9, w: 8, h: 7 }, { x: 47, y: 27, w: 10, h: 8 }],
+    links: [[0, 3]],
+    portals: [portal(30, 36, 'dark_forest_east', 50, 31, '🌲 Salida al bosque')],
+    treasures: [chest(48, 8, [{ type: 'gold', quantity: 200 }, { type: 'consumable', id: 'health_potion', quantity: 3 }])],
+    enemies: enemies('dungeon', [['spider', 10, 11, 14], ['bat', 8, 11, 13], ['cave_troll', 2, 13, 14]])
+  },
+  dark_forest_north: {
+    name: '🌲🌑 Bosque Oscuro (Norte)', description: 'El bosque se abre hacia las montañas. Niveles 12-15.', type: 'forest', biome: 'dark_forest',
+    pos: [1, 4], adjacent: { south: 'dark_forest_center', north: 'mountain_pass_lower' },
+    enemies: enemies('forest', [['wolf', 6, 12, 15], ['bear', 5, 12, 15], ['spider', 5, 12, 14]])
+  },
+  mountain_pass_lower: {
+    name: '⛰️ Paso de Montaña Inferior', description: 'Inicio del ascenso; al oeste, la ciudad de Piedra Alta. Niveles 15-18.', type: 'mountain', biome: 'mountain',
+    pos: [1, 3], adjacent: { south: 'dark_forest_north', north: 'mountain_pass_middle', west: 'mountain_city' },
+    npcs: [{ type: 'merchant', x: 22, y: 24, name: 'Mercader de Montaña' }],
+    enemies: enemies('mountain', [['mountain_goat', 8, 15, 18], ['orc', 6, 15, 18], ['troll', 2, 17, 18]])
+  },
+  mountain_city: {
+    name: '⛰️🏘️ Ciudad de Piedra Alta', description: 'Ciudad fortificada y refugio antes de la cumbre, con piedra de viaje.', type: 'city', safeZone: true, town: true,
+    pos: [0, 3], adjacent: { east: 'mountain_pass_lower' },
+    spawn: { x: 30, y: 25 }, hub: { x: 30, y: 19 },
+    npcs: [
+      { type: 'merchant', x: 15, y: 20, name: 'Mercader de Piedra', dialogue: { greeting: 'Provisiones para la subida, ¡a buen precio!' } },
+      { type: 'blacksmith', x: 10, y: 15, name: 'Herrero de Montaña', dialogue: { greeting: 'El acero de la montaña no se rompe.' } },
+      { type: 'priest', x: 30, y: 20, name: 'Clérigo Alpino', dialogue: { greeting: 'Que la luz te guíe. ¿Buscas resucitar?' } },
+      { type: 'guard', x: 57, y: 20, name: 'Guardia de Piedra Alta', dialogue: { greeting: 'Nadie causa problemas en Piedra Alta.' } },
+      { type: 'guide', x: 45, y: 15, name: 'Guía de Montaña', dialogue: { greeting: 'La cumbre está al norte del paso. La mazmorra, en el paso alto.' } }
+    ],
+    portals: [
+      portal(27, 26, 'newbie_city', 26, 26, `${WAY}: Ullathorpe`),
+      portal(33, 26, 'dark_forest_center', 28, 24, `${WAY}: Claro del Ermitaño`)
+    ],
+    enemies: { enabled: false }
+  },
+  mountain_pass_middle: {
+    name: '⛰️ Paso de Montaña Medio', description: 'Desfiladeros entre crestas de roca. Niveles 17-20.', type: 'mountain', biome: 'mountain',
+    pos: [1, 2], adjacent: { south: 'mountain_pass_lower', north: 'mountain_pass_upper' },
+    enemies: enemies('mountain', [['mountain_goat', 6, 17, 20], ['orc', 6, 17, 20], ['troll', 3, 18, 20]])
+  },
+  mountain_pass_upper: {
+    name: '⛰️ Paso de Montaña Alto', description: 'Nieve, gigantes y la entrada a la mazmorra. Niveles 19-22.', type: 'mountain', biome: 'mountain',
+    pos: [1, 1], adjacent: { south: 'mountain_pass_middle', north: 'mountain_peak' },
+    portals: [portal(48, 12, 'mountain_dungeon', 8, 33, '🏰 Mazmorra de la Montaña')],
+    enemies: enemies('mountain', [['orc', 6, 19, 22], ['troll', 4, 19, 22], ['mountain_giant', 1, 21, 22]])
+  },
+  mountain_dungeon: {
+    name: '🏰 Mazmorra de la Montaña', description: 'Fortaleza excavada en la roca. Niveles 21-25.', type: 'dungeon', kind: 'dungeon',
+    pos: [2, 1], adjacent: {}, spawn: { x: 8, y: 33 },
+    rooms: [{ x: 8, y: 32, w: 7, h: 7 }, { x: 22, y: 30, w: 11, h: 9 }, { x: 20, y: 12, w: 13, h: 9 }, { x: 38, y: 8, w: 9, h: 7 }, { x: 40, y: 24, w: 9, h: 9 }, { x: 52, y: 32, w: 9, h: 7 }],
+    links: [[1, 4]],
+    portals: [
+      portal(8, 35, 'mountain_pass_upper', 48, 13, '⛰️ Salida al paso'),
+      portal(53, 32, 'mountain_dungeon_deep', 52, 8, '⬇️ Escaleras a las profundidades')
+    ],
+    enemies: enemies('dungeon', [['mountain_troll', 6, 21, 24], ['cave_golem', 4, 22, 25]])
+  },
+  mountain_dungeon_deep: {
+    name: '🔥 Profundidades de la Montaña', description: 'El nivel más profundo, guardado por el Guardián Ancestral. Niveles 24-28.', type: 'dungeon', kind: 'dungeon',
+    pos: [2, 2], adjacent: {}, spawn: { x: 52, y: 8 },
+    rooms: [{ x: 52, y: 7, w: 9, h: 7 }, { x: 34, y: 10, w: 9, h: 7 }, { x: 14, y: 10, w: 11, h: 9 }, { x: 14, y: 30, w: 9, h: 7 }, { x: 36, y: 29, w: 15, h: 11 }],
+    links: [[1, 4]],
+    portals: [
+      portal(52, 5, 'mountain_dungeon', 53, 33, '⬆️ Subir a la mazmorra'),
+      portal(40, 31, 'mountain_peak', 30, 30, '✨ Portal a la Cumbre')
+    ],
+    treasures: [chest(36, 31, [{ type: 'gold', quantity: 600 }, { type: 'weapon', id: 'steel_sword', quantity: 1 }])],
+    enemies: enemies('dungeon', [['cave_golem', 5, 24, 27], ['mountain_troll', 4, 24, 27], ['ancient_guardian', 1, 28, 28]])
+  },
+  mountain_peak: {
+    name: '🏔️ Cima de la Montaña', description: 'El final del viaje: la guarida del dragón. Niveles 26-30.', type: 'mountain', biome: 'peak',
+    pos: [1, 0], adjacent: { south: 'mountain_pass_upper' },
+    spawn: { x: 30, y: 30 },
+    portals: [portal(34, 33, 'newbie_city', 26, 26, `${WAY}: Ullathorpe`)],
+    treasures: [chest(29, 6, [{ type: 'gold', quantity: 1000 }, { type: 'armor', id: 'steel_armor', quantity: 1 }])],
+    enemies: enemies('mountain', [['mountain_giant', 3, 26, 29], ['ancient_guardian', 2, 27, 29], ['dragon', 1, 30, 30]])
+  }
+};
+
+/** Hand-made starting city: keep its layout, fix its links. */
+function patchNewbieCity() {
+  const file = path.join(MAPS_DIR, 'newbie_city.json');
+  const d = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const base = d.layers.base;
+  for (const y of EXIT.east.ys) { base[y][W - 1] = T.PATH; }
+  d.name = '🏘️ Ciudad de Ullathorpe';
+  d.description = 'Ciudad inicial. Al este, los Campos de Entrenamiento; en la plaza, las piedras de viaje.';
+  d.worldPosition = { x: 0, y: 8 };
+  d.adjacentMaps = { east: 'training_fields' };
+  d.playerSpawn = { x: 18, y: 15 };
+  d.portals = [
+    portal(26, 25, 'dark_forest_center', 28, 24, `${WAY}: Claro del Ermitaño`),
+    portal(34, 25, 'mountain_city', 28, 25, `${WAY}: Piedra Alta`)
+  ];
+  d.npcs = (d.npcs || []).filter(n => !String(n.type).startsWith('priest'));
+  d.npcs.push({ type: 'priest', x: 30, y: 20, name: 'Sacerdotisa Elena', dialogue: { greeting: 'Bienvenido al templo de Ullathorpe. ¿Necesitas resucitar?' } });
+  d.enemies = { enabled: false };
+  return d;
+}
+
+function buildMap(id, def) {
+  const base = def.town ? town(id, def) : def.kind ? underground(id, def) : outdoor(id, def);
+  const empty = () => grid(0);
+  return {
+    name: def.name,
+    description: def.description,
+    type: def.type,
+    safeZone: !!def.safeZone,
+    worldPosition: { x: def.pos[0], y: def.pos[1] },
+    layers: { base, props: [], roofs: empty(), doors: empty(), windows: empty() },
+    portals: def.portals || [],
+    npcs: def.npcs || [],
+    adjacentMaps: def.adjacent,
+    enemies: def.enemies || { enabled: false },
+    playerSpawn: def.spawn || { x: 29, y: 20 },
+    ...(def.treasures ? { treasures: def.treasures } : {})
+  };
+}
+
+function serialize(map) {
+  // Compact rows so each grid line stays readable in diffs
+  const json = JSON.stringify(map, (k, v) => (Array.isArray(v) && v.length === W && typeof v[0] === 'number' ? `@@${v.join(',')}@@` : v), 2);
+  return json.replace(/"@@([0-9,]*)@@"/g, '[$1]') + '\n';
+}
+
+function main() {
+  const out = { newbie_city: patchNewbieCity() };
+  for (const [id, def] of Object.entries(WORLD)) out[id] = buildMap(id, def);
+  const dirs = [MAPS_DIR, ...process.argv.slice(2).map(p => path.resolve(p))];
+  for (const dir of dirs) {
+    for (const [id, map] of Object.entries(out)) fs.writeFileSync(path.join(dir, `${id}.json`), serialize(map));
+    console.log(`🗺️  ${Object.keys(out).length} mapas escritos en ${dir}`);
+  }
+}
+
+export { WORLD, WALKABLE, W, H };
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

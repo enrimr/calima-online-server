@@ -12,6 +12,8 @@
     "test:guards": "node src/tests/testGuards.js",
     "test:health": "node src/tests/testHealth.js",
     "test:priest": "node src/tests/testPriest.js",
+    "test:world": "node src/tests/testWorld.js",
+    "build:world": "node src/scripts/buildWorld.js",
     "seed:npcs": "node src/scripts/seedNPCs.js",
     "seed:npcs:local": "node src/scripts/seedNPCs.js --env=.env.local",
     "test": "echo \"Error: no test specified\" && exit 1"

@@ -12,7 +12,7 @@ assert.ok(findNearbyPriest(mapManager, 'mountain_city', 30, 20), 'en su casilla'
 assert.ok(findNearbyPriest(mapManager, 'mountain_city', 31, 21), 'margen de 1 casilla por latencia');
 assert.strictEqual(findNearbyPriest(mapManager, 'mountain_city', 33, 20), null, 'lejos del sacerdote');
 assert.strictEqual(findNearbyPriest(mapManager, 'mountain_city', 57, 21), null, 'un guardia no resucita');
-assert.strictEqual(findNearbyPriest(mapManager, 'newbie_city', 30, 20), null, 'otro mapa sin sacerdote');
+assert.strictEqual(findNearbyPriest(mapManager, 'newbie_city', 31, 20), null, 'otro mapa: el sacerdote del mock no está en newbie_city');
 assert.strictEqual(findNearbyPriest(mapManager, 'mountain_city', undefined, 20), null, 'sin posición');
 
 // Con los mapas reales del servidor
