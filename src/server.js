@@ -16,7 +16,7 @@ import NPCManager from './systems/NPCManager.js';
 import { getInstance as getMapManager } from './systems/MapManager.js';
 import PureWebSocketBridge from './systems/PureWebSocketBridge.js';
 import { GuardSystem } from './systems/GuardSystem.js';
-import { validateReportedHp, validateReportedMaxHp } from './systems/HealthValidator.js';
+import { validateReportedStats, isDead } from './systems/HealthValidator.js';
 import { STATUS_SPELLS } from './systems/StatusEffects.js';
 
 // Cargar variables de entorno
@@ -494,27 +494,32 @@ io.on('connection', (socket) => {
 
       // Actualizar stats (HP, Mana, Stamina, Level, Experience, Gold, etc.)
       if (data.stats) {
-        const stats = { ...data.stats };
-        // La vida no se acepta a ciegas: ver HealthValidator (el servidor lleva su propia vida)
-        const maxHp = 'maxHp' in stats
-          ? validateReportedMaxHp(character.stats.maxHp, character.stats.level, stats.maxHp, stats.level ?? character.stats.level)
-          : character.stats.maxHp;
-        stats.maxHp = maxHp;
-        player.maxHp = maxHp;
-        if ('hp' in stats) {
-          const reported = stats.hp;
-          stats.hp = validateReportedHp(player, reported, maxHp);
-          if (Number(reported) !== stats.hp) {
-            console.warn(`⚠️ [${player.username}] HP reportada ${reported} corregida a ${stats.hp}/${maxHp}`);
-            socket.emit('hp_corrected', { hp: stats.hp, maxHp });
-          }
-        }
+        // El cliente solo puede reportar vida, maná, aguante y oro, y con límites (ver HealthValidator).
+        // Nivel, experiencia, máximos y atributos los decide el servidor.
+        const reported = data.stats;
+        const { stats, corrected } = validateReportedStats(player, character.stats, reported);
         Object.assign(character.stats, stats);
+        player.maxHp = character.stats.maxHp;
+        if (corrected) {
+          console.warn(`⚠️ [${player.username}] stats reportados corregidos: hp ${reported.hp}→${stats.hp}, mana ${reported.mana}→${stats.mana}, oro ${reported.gold}→${stats.gold}, nivel ${reported.level}→${character.stats.level}`);
+          const c = character.stats;
+          const authoritative = {
+            hp: c.hp, maxHp: c.maxHp, mana: c.mana, maxMana: c.maxMana, gold: c.gold,
+            level: c.level, experience: c.experience, expForNext: character.getExpForNextLevel()
+          };
+          if ('hp' in stats) socket.emit('hp_corrected', { hp: c.hp, maxHp: c.maxHp });
+          socket.emit('stats_update', authoritative);
+        }
       }
 
       // Actualizar estado (isAlive, isMeditating, etc.)
+      // (isAlive no: solo se muere por vida 0 y solo se revive con player_resurrect)
       if (data.state) {
-        Object.assign(character.state, data.state);
+        const { isAlive, ...state } = data.state;
+        Object.assign(character.state, state);
+      }
+      if (isDead(player)) {
+        character.stats.hp = 0;
       }
 
       // IMPORTANTE: Asegurar consistencia entre HP y estado isAlive
@@ -546,10 +551,8 @@ io.on('connection', (socket) => {
           
           console.log(`✅ Limpieza de NPCs completada para ${player.username}`);
         }
-      } else if (character.stats.hp > 0 && !character.state.isAlive) {
-        // Si tiene HP pero isAlive es false, significa que fue resucitado
-        character.state.isAlive = true;
       }
+      // (Un fantasma no revive por declarar vida: solo con player_resurrect)
       // Vida en memoria (la usan los guardias para elegir objetivo)
       if (character.stats.hp > 0 && player.isAlive !== false && !player.isGhost) {
         player.hp = character.stats.hp;
@@ -1139,7 +1142,8 @@ io.on('connection', (socket) => {
       }
 
       // Verificar que está muerto
-      if (character.stats.hp > 0 && character.state.isAlive) {
+      // Muerto si lo dice la BD o la memoria (el daño del servidor puede no haberse guardado aún)
+      if (character.stats.hp > 0 && character.state.isAlive && !isDead(player)) {
         console.log('❌ Jugador ya está vivo, rechazando resurrección');
         socket.emit('resurrect_result', {
           success: false,
@@ -1148,10 +1152,19 @@ io.on('connection', (socket) => {
         return;
       }
 
+      // Muerte que el servidor aún no había procesado (el cliente no llegó a reportar vida 0)
+      if (!player.isGhost) {
+        player.isAlive = false;
+        player.isGhost = true;
+        await npcManager.clearPlayerAsTarget(socket.id);
+        if (guardSystem.onPlayerDied(socket.id) > 0) character.criminalStatus = player.criminalStatus;
+      }
+
       // Resucitar: restaurar HP y estado
       character.stats.hp = character.stats.maxHp;
       character.state.isAlive = true;
       await character.save();
+
       console.log(`💾 Estado guardado en BD: hp=${character.stats.hp}, isAlive=true`);
 
       // Actualizar en connectedPlayers

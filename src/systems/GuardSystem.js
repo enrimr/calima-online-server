@@ -95,7 +95,8 @@ class GuardSystem {
   getGuardsInMap(mapId) {
     return [...this.guards.values()]
       .filter((g) => g.map === mapId)
-      .map((g) => ({ guardId: g.guardId, index: g.index, x: g.x, y: g.y, hp: g.hp, maxHp: g.maxHp, alive: g.alive }));
+      .map((g) => ({ guardId: g.guardId, index: g.index, x: g.x, y: g.y, hp: g.hp, maxHp: g.maxHp, alive: g.alive,
+        paralyzedMs: Math.max(0, (g.paralyzedUntil || 0) - this.now()) }));
   }
 
   /** Envía al jugador el estado de los guardias de su mapa */
