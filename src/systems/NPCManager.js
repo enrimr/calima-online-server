@@ -1082,6 +1082,9 @@ class NPCManager {
 
         // Actualizar el nivel en connectedPlayers (ya tenemos la referencia del objeto, basta con mutarlo)
         player.level = result.currentLevel;
+        // La subida de nivel cura del todo: la vida en memoria del servidor también (ver HealthValidator)
+        player.maxHp = character.stats.maxHp;
+        if (!player.isGhost && player.isAlive !== false) player.hp = character.stats.hp;
       }
 
       // Siempre enviar actualización de stats (incluso sin level up)
