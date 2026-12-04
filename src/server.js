@@ -15,6 +15,7 @@ import jwt from 'jsonwebtoken';
 import NPCManager from './systems/NPCManager.js';
 import { getInstance as getMapManager } from './systems/MapManager.js';
 import PureWebSocketBridge from './systems/PureWebSocketBridge.js';
+import { GuardSystem } from './systems/GuardSystem.js';
 
 // Cargar variables de entorno
 dotenv.config();
@@ -162,6 +163,9 @@ const statusEffects = new StatusEffects({ io, npcManager, connectedPlayers });
 statusEffects.onPersist = (characterId, value) =>
   Character.findByIdAndUpdate(characterId, { 'state.isPoisoned': value }).exec();
 npcManager.statusEffects = statusEffects;
+const guardSystem = new GuardSystem({ io, mapManager: null, connectedPlayers, npcManager });
+guardSystem.onJustice = (player, criminalStatus) =>
+  Character.findByIdAndUpdate(player.characterId, { criminalStatus }).exec();
 
 // Conectar funciones auxiliares del NPCManager con los datos del servidor
 npcManager.getPlayersInMap = (mapId) => {
@@ -191,6 +195,12 @@ setTimeout(async () => {
     // Inicializar NPCManager
     await npcManager.initialize();
     console.log('✅ NPCManager inicializado correctamente');
+
+    // Guardias de ciudad (de los JSON de mapas)
+    guardSystem.mapManager = mapManager;
+    guardSystem.criminalThreshold = GAME_CONFIG.factions?.criminalThreshold ?? 50;
+    console.log(`✅ GuardSystem: ${guardSystem.load()} guardias`);
+    guardSystem.start();
     
     // Hacer NPCManager disponible globalmente para controllers
     app.locals.npcManager = npcManager;
@@ -304,7 +314,8 @@ io.on('connection', (socket) => {
         isAlive: character.state.isAlive !== false,
         isGhost: character.stats.hp === 0 || character.state.isAlive === false,
         // Facción
-        faction: character.faction || 'ciudadano'
+        faction: character.faction || 'ciudadano',
+        criminalStatus: character.criminalStatus || 0
       };
 
       connectedPlayers.set(socket.id, playerData);
@@ -345,6 +356,7 @@ io.on('connection', (socket) => {
 
       // Notificar al jugador que se unió exitosamente
       socket.emit('game_joined', gameJoinedData);
+      guardSystem.sendState(socket.id, playerData.map);
       
       console.log(`✅ [${socket.id}] game_joined enviado a ${playerData.username}`);
 
@@ -444,6 +456,7 @@ io.on('connection', (socket) => {
           playersInMap: getPlayersInMap(map, socket.id),
           npcs: npcsInNewMap
         });
+        guardSystem.sendState(socket.id, map);
         
         console.log(`🗺️ ${player.username} cambió de ${oldMap} a ${map}, enviando lista de ${getPlayersInMap(map, socket.id).length} jugadores y ${npcsInNewMap.length} NPCs`);
       }
@@ -508,12 +521,20 @@ io.on('connection', (socket) => {
           
           // Limpiar NPCs
           await npcManager.clearPlayerAsTarget(socket.id);
+
+          // Justicia si le ha matado un guardia (reduce la criminalidad)
+          const reduction = guardSystem.onPlayerDied(socket.id);
+          if (reduction > 0) character.criminalStatus = player.criminalStatus;
           
           console.log(`✅ Limpieza de NPCs completada para ${player.username}`);
         }
       } else if (character.stats.hp > 0 && !character.state.isAlive) {
         // Si tiene HP pero isAlive es false, significa que fue resucitado
         character.state.isAlive = true;
+      }
+      // Vida en memoria (la usan los guardias para elegir objetivo)
+      if (character.stats.hp > 0 && player.isAlive !== false && !player.isGhost) {
+        player.hp = character.stats.hp;
       }
 
       // Actualizar inventario completo
@@ -1150,6 +1171,7 @@ io.on('connection', (socket) => {
   // Desconexión (con guardado completo)
   socket.on('disconnect', async () => {
     statusEffects.clearPlayer(socket.id);
+    guardSystem.clearPlayer(socket.id);
     try {
       const player = connectedPlayers.get(socket.id);
       
