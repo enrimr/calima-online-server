@@ -1,3 +1,4 @@
+import { findNearbyPriest } from './systems/PriestCheck.js';
 import express from 'express';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
@@ -1148,6 +1149,18 @@ io.on('connection', (socket) => {
         socket.emit('resurrect_result', {
           success: false,
           reason: 'Ya estás vivo'
+        });
+        return;
+      }
+
+      // Solo se resucita junto a un sacerdote (no desde cualquier sitio con un cliente trucado)
+      const pos = player.position || {};
+      const priest = findNearbyPriest(mapManager, player.map, pos.x, pos.y);
+      if (!priest) {
+        console.log(`❌ ${player.username} pidió resucitar lejos de un sacerdote (${player.map} ${pos.x},${pos.y})`);
+        socket.emit('resurrect_result', {
+          success: false,
+          reason: 'Debes estar junto a un sacerdote para resucitar'
         });
         return;
       }

@@ -27,7 +27,7 @@ assert.ok(guard, 'id = mapa#índice');
 
 // Estado inicial
 gs.sendState('s1', 'town');
-assert.deepStrictEqual(of('guards_state')[0].data.guards, [{ guardId: 'town#1', index: 1, x: 5, y: 5, hp: 200, maxHp: 200, alive: true }]);
+assert.deepStrictEqual(of('guards_state')[0].data.guards, [{ guardId: 'town#1', index: 1, x: 5, y: 5, hp: 200, maxHp: 200, alive: true, paralyzedMs: 0 }]);
 
 // Ciudadano cerca: no se mueve
 players.set('s1', { username: 'Ana', map: 'town', position: { x: 8, y: 5 }, hp: 100, isAlive: true, criminalStatus: 10 });
