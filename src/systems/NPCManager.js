@@ -451,6 +451,9 @@ class NPCManager {
     const maxHit = npcType.stats.maxHit || 5;
     const damage = Math.floor(Math.random() * (maxHit - minHit + 1)) + minHit;
     
+    // El servidor lleva su propia vida del jugador (ver HealthValidator)
+    if (typeof target.hp === 'number') target.hp = Math.max(0, target.hp - damage);
+
     // Actualizar cooldown
     npcData.lastAttack = now;
     instance.target.lastAttackTime = new Date();

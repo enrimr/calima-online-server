@@ -16,6 +16,13 @@
  *  - npc_attacked_player {instanceId: guardId, npcName, damage, isGuard: true} (al jugador)
  *  - npc_combat_action   {instanceId: guardId, npcName, targetSocketId, targetName, damage} (al mapa)
  *  - guard_justice       {reduction, oldStatus, criminalStatus, guardName} (al jugador)
+ *  - guard_hp_changed    {guardId, map, index, hp, maxHp, damage, attackerName} (al mapa)
+ *  - guard_died          {guardId, map, index, killerName}                     (al mapa; reaparece a los 60 s)
+ *  - guard_respawned     {guardId, map, index, x, y, hp, maxHp}                (al mapa)
+ *  - npc_status_changed  {instanceId: guardId, guardId, index, map, effect, active, duration?, isGuard: true}
+ *
+ * Los jugadores atacan a los guardias con attack_npc / cast_status_spell usando instanceId = guardId.
+ * Quien ataca a un guardia pasa a ser su objetivo durante 30 s aunque no sea criminal.
  */
 
 const GUARD_RANGE = 8;
@@ -25,6 +32,11 @@ const GUARD_ATTACK_MS = 1000;
 const TICK_MS = 200;
 const JUSTICE_WINDOW_MS = 10000;
 const CRIMINAL_THRESHOLD = 50;
+const GUARD_HP = 200;
+const GUARD_RESPAWN_MS = 60000;
+const GUARD_AGGRO_MS = 30000; // persigue a quien le ataca aunque no sea criminal
+const MELEE_RANGE = 1;
+const RANGED_RANGE = 7;
 
 class GuardSystem {
   /**
@@ -62,7 +74,9 @@ class GuardSystem {
         const guardId = `${mapId}#${index}`;
         this.guards.set(guardId, {
           guardId, map: mapId, index, type: n.type, name: n.name || 'Guardia',
-          home: { x, y }, x, y, nextMoveAt: 0, nextAttackAt: 0, targetId: null
+          home: { x, y }, x, y, nextMoveAt: 0, nextAttackAt: 0, targetId: null,
+          hp: GUARD_HP, maxHp: GUARD_HP, alive: true, respawnAt: 0, paralyzedUntil: 0,
+          poison: null, aggro: new Map() // socketId -> hasta cuándo le persigue
         });
       });
     }
@@ -81,7 +95,7 @@ class GuardSystem {
   getGuardsInMap(mapId) {
     return [...this.guards.values()]
       .filter((g) => g.map === mapId)
-      .map((g) => ({ guardId: g.guardId, index: g.index, x: g.x, y: g.y }));
+      .map((g) => ({ guardId: g.guardId, index: g.index, x: g.x, y: g.y, hp: g.hp, maxHp: g.maxHp, alive: g.alive }));
   }
 
   /** Envía al jugador el estado de los guardias de su mapa */
@@ -93,9 +107,12 @@ class GuardSystem {
     return (player.criminalStatus || 0) >= this.criminalThreshold;
   }
 
-  _canTarget(player, mapId) {
-    return player && player.map === mapId && player.position && player.hp > 0
-      && player.isAlive !== false && !player.isGhost && this.isCriminal(player);
+  _canTarget(player, mapId, g = null, socketId = null) {
+    if (!(player && player.map === mapId && player.position && player.hp > 0
+      && player.isAlive !== false && !player.isGhost)) return false;
+    if (this.isCriminal(player)) return true;
+    const until = g && socketId ? g.aggro.get(socketId) : 0;
+    return !!until && until > this.now();
   }
 
   _playersInMap(mapId) {
@@ -111,8 +128,15 @@ class GuardSystem {
     const byMap = new Map();
     for (const g of this.guards.values()) {
       if (!byMap.has(g.map)) byMap.set(g.map, this._playersInMap(g.map));
+      if (!g.alive) {
+        if (now >= g.respawnAt) this._respawn(g);
+        continue;
+      }
+      this._tickStatus(g, now);
+      if (!g.alive) continue;
       const players = byMap.get(g.map);
       if (players.length === 0) continue; // nadie mira: no hace falta mover
+      if (g.paralyzedUntil > now) continue; // paralizado: ni se mueve ni ataca
       this._think(g, players, now);
     }
   }
@@ -121,7 +145,7 @@ class GuardSystem {
     // Objetivo: criminal más cercano dentro del rango
     let target = null, targetId = null, best = Infinity;
     for (const [socketId, p] of players) {
-      if (!this._canTarget(p, g.map)) continue;
+      if (!this._canTarget(p, g.map, g, socketId)) continue;
       const d = Math.abs(p.position.x - g.x) + Math.abs(p.position.y - g.y);
       if (d <= GUARD_RANGE && (d < best || (d === best && socketId === g.targetId))) {
         best = d; target = p; targetId = socketId;
@@ -149,6 +173,8 @@ class GuardSystem {
   _attack(g, socketId, player, now) {
     const [min, max] = GUARD_DAMAGE;
     const damage = min + Math.floor(this.rnd() * (max - min + 1));
+    // El servidor lleva su propia vida del jugador (ver HealthValidator)
+    player.hp = Math.max(0, (player.hp || 0) - damage);
     // El cliente descuenta la vida y la reporta con update_stats (como con los demás NPCs)
     this.lastGuardHit.set(socketId, { at: now, guardName: g.name });
     this.io.to(socketId).emit('npc_attacked_player', {
@@ -253,8 +279,111 @@ class GuardSystem {
     this.lastGuardHit.delete(socketId);
     for (const g of this.guards.values()) {
       if (g.targetId === socketId) g.targetId = null;
+      g.aggro.delete(socketId);
     }
+  }
+
+  // ==================== COMBATE CONTRA GUARDIAS ====================
+
+  isGuard(id) {
+    return this.guards.has(String(id));
+  }
+
+  /** Comprueba que el jugador puede actuar sobre el guardia (vivo, mismo mapa, alcance) */
+  _checkAttacker(guardId, socketId, range) {
+    const g = this.guards.get(String(guardId));
+    if (!g || !g.alive) return { error: 'El guardia no está disponible' };
+    const p = this.connectedPlayers.get(socketId);
+    if (!p || p.hp <= 0 || p.isGhost || p.isAlive === false) return { error: 'No puedes atacar estando muerto' };
+    if (p.map !== g.map) return { error: 'El guardia no está en tu mapa' };
+    if (p.position) {
+      const d = Math.abs(p.position.x - g.x) + Math.abs(p.position.y - g.y);
+      if (d > range) return { error: 'Fuera de alcance' };
+    }
+    return { g, p };
+  }
+
+  /**
+   * Un jugador ataca a un guardia. weaponType: 'melee' | 'ranged' | 'magic'.
+   * Devuelve {success, hp, maxHp, died} o {success:false, reason}.
+   */
+  damageGuard(guardId, socketId, damage, weaponType = 'melee') {
+    const range = weaponType === 'melee' ? MELEE_RANGE : RANGED_RANGE;
+    const { g, p, error } = this._checkAttacker(guardId, socketId, range);
+    if (error) return { success: false, reason: error };
+    this._hit(g, socketId, p.username, damage);
+    return { success: true, hp: g.hp, maxHp: g.maxHp, died: !g.alive };
+  }
+
+  /** Hechizo de estado sobre un guardia (spell = STATUS_SPELLS[x] de StatusEffects) */
+  castStatus(guardId, socketId, spell) {
+    if (!spell) return { success: false, reason: 'Hechizo desconocido' };
+    const { g, p, error } = this._checkAttacker(guardId, socketId, (spell.range || 6) + 1);
+    if (error) return { success: false, reason: error };
+    const now = this.now();
+    g.aggro.set(socketId, now + GUARD_AGGRO_MS);
+    if (spell.effect === 'paralyzed') {
+      g.paralyzedUntil = now + spell.duration;
+      this._emitStatus(g, 'paralyzed', true, spell.duration);
+    } else {
+      g.poison = { socketId, name: p.username, min: spell.min, max: spell.max, ticksLeft: spell.ticks,
+        interval: spell.interval, nextAt: now + spell.interval };
+      this._emitStatus(g, 'poisoned', true);
+    }
+    return { success: true, effect: spell.effect };
+  }
+
+  isParalyzed(guardId) {
+    const g = this.guards.get(String(guardId));
+    return !!g && g.paralyzedUntil > this.now();
+  }
+
+  _emitStatus(g, effect, active, duration) {
+    const data = { instanceId: g.guardId, guardId: g.guardId, index: g.index, map: g.map, effect, active, isGuard: true };
+    if (duration) data.duration = duration;
+    this.io.to(g.map).emit('npc_status_changed', data);
+  }
+
+  _tickStatus(g, now) {
+    if (g.paralyzedUntil && g.paralyzedUntil <= now) {
+      g.paralyzedUntil = 0;
+      this._emitStatus(g, 'paralyzed', false);
+    }
+    const ps = g.poison;
+    if (ps && now >= ps.nextAt) {
+      ps.ticksLeft--;
+      ps.nextAt = now + ps.interval;
+      const dmg = ps.min + Math.floor(this.rnd() * (ps.max - ps.min + 1));
+      this._hit(g, ps.socketId, ps.name, dmg);
+      if (ps.ticksLeft <= 0 && g.alive) {
+        g.poison = null;
+        this._emitStatus(g, 'poisoned', false);
+      }
+    }
+  }
+
+  _hit(g, socketId, attackerName, damage) {
+    const now = this.now();
+    g.hp = Math.max(0, g.hp - Math.max(0, Math.floor(damage)));
+    g.aggro.set(socketId, now + GUARD_AGGRO_MS);
+    this.io.to(g.map).emit('guard_hp_changed', {
+      guardId: g.guardId, map: g.map, index: g.index, hp: g.hp, maxHp: g.maxHp, damage, attackerName
+    });
+    if (g.hp === 0) {
+      g.alive = false;
+      g.respawnAt = now + GUARD_RESPAWN_MS;
+      g.targetId = null;
+      g.paralyzedUntil = 0;
+      g.poison = null;
+      g.aggro.clear();
+      this.io.to(g.map).emit('guard_died', { guardId: g.guardId, map: g.map, index: g.index, killerName: attackerName });
+    }
+  }
+
+  _respawn(g) {
+    Object.assign(g, { alive: true, hp: g.maxHp, x: g.home.x, y: g.home.y, respawnAt: 0, nextMoveAt: 0, nextAttackAt: 0 });
+    this.io.to(g.map).emit('guard_respawned', { guardId: g.guardId, map: g.map, index: g.index, x: g.x, y: g.y, hp: g.hp, maxHp: g.maxHp });
   }
 }
 
-export { GuardSystem, GUARD_RANGE, GUARD_DAMAGE, GUARD_MOVE_MS, GUARD_ATTACK_MS };
+export { GuardSystem, GUARD_RANGE, GUARD_DAMAGE, GUARD_MOVE_MS, GUARD_ATTACK_MS, GUARD_HP, GUARD_RESPAWN_MS };
