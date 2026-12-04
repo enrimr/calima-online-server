@@ -16,6 +16,8 @@ import NPCManager from './systems/NPCManager.js';
 import { getInstance as getMapManager } from './systems/MapManager.js';
 import PureWebSocketBridge from './systems/PureWebSocketBridge.js';
 import { GuardSystem } from './systems/GuardSystem.js';
+import { validateReportedHp, validateReportedMaxHp } from './systems/HealthValidator.js';
+import { STATUS_SPELLS } from './systems/StatusEffects.js';
 
 // Cargar variables de entorno
 dotenv.config();
@@ -492,7 +494,22 @@ io.on('connection', (socket) => {
 
       // Actualizar stats (HP, Mana, Stamina, Level, Experience, Gold, etc.)
       if (data.stats) {
-        Object.assign(character.stats, data.stats);
+        const stats = { ...data.stats };
+        // La vida no se acepta a ciegas: ver HealthValidator (el servidor lleva su propia vida)
+        const maxHp = 'maxHp' in stats
+          ? validateReportedMaxHp(character.stats.maxHp, character.stats.level, stats.maxHp, stats.level ?? character.stats.level)
+          : character.stats.maxHp;
+        stats.maxHp = maxHp;
+        player.maxHp = maxHp;
+        if ('hp' in stats) {
+          const reported = stats.hp;
+          stats.hp = validateReportedHp(player, reported, maxHp);
+          if (Number(reported) !== stats.hp) {
+            console.warn(`⚠️ [${player.username}] HP reportada ${reported} corregida a ${stats.hp}/${maxHp}`);
+            socket.emit('hp_corrected', { hp: stats.hp, maxHp });
+          }
+        }
+        Object.assign(character.stats, stats);
       }
 
       // Actualizar estado (isAlive, isMeditating, etc.)
@@ -501,7 +518,8 @@ io.on('connection', (socket) => {
       }
 
       // IMPORTANTE: Asegurar consistencia entre HP y estado isAlive
-      const wasAliveBeforeUpdate = player.isAlive && player.hp > 0;
+      // (player.hp puede ser ya 0 si el daño lo aplicó el servidor; lo que cuenta es el estado)
+      const wasAliveBeforeUpdate = player.isAlive !== false && !player.isGhost;
       
       if (character.stats.hp <= 0) {
         character.stats.hp = 0;
@@ -965,6 +983,7 @@ io.on('connection', (socket) => {
       }
 
       const { instanceId, weaponType, position } = data;
+      const isGuard = guardSystem.isGuard(instanceId);
       
       console.log(`\n⚔️ ===== ATAQUE A NPC =====`);
       console.log(`Atacante: ${attacker.username} (${socket.id})`);
@@ -1031,6 +1050,16 @@ io.on('connection', (socket) => {
       const finalDamage = baseDamage;
       console.log(`💥 Daño calculado: ${finalDamage}`);
 
+      // Guardias de ciudad (los gestiona GuardSystem, no NPCManager)
+      if (isGuard) {
+        const wt = spell ? 'magic' : (weaponType === 'ranged' ? 'ranged' : 'melee');
+        const r = guardSystem.damageGuard(instanceId, socket.id, finalDamage, wt);
+        socket.emit('attack_npc_result', r.success
+          ? { success: true, instanceId, isGuard: true, damage: finalDamage, npcHp: r.hp, npcMaxHp: r.maxHp, npcDied: r.died }
+          : { success: false, instanceId, isGuard: true, reason: r.reason, message: r.reason });
+        return;
+      }
+
       // Delegar al NPCManager para aplicar el daño
       const result = await npcManager.damageNPC(
         instanceId,
@@ -1073,7 +1102,10 @@ io.on('connection', (socket) => {
   // Hechizos de estado sobre NPCs (Paralizar / Envenenar): el servidor aplica el efecto
   socket.on('cast_status_spell', async (data) => {
     try {
-      const result = await statusEffects.castOnNPC(socket.id, String(data && data.instanceId), data && data.spellId);
+      const id = String(data && data.instanceId);
+      const result = guardSystem.isGuard(id)
+        ? guardSystem.castStatus(id, socket.id, STATUS_SPELLS[data && data.spellId])
+        : await statusEffects.castOnNPC(socket.id, id, data && data.spellId);
       if (!result.success) {
         socket.emit('attack_npc_result', { success: false, message: result.reason });
       }

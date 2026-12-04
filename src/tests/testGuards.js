@@ -27,7 +27,7 @@ assert.ok(guard, 'id = mapa#índice');
 
 // Estado inicial
 gs.sendState('s1', 'town');
-assert.deepStrictEqual(of('guards_state')[0].data.guards, [{ guardId: 'town#1', index: 1, x: 5, y: 5 }]);
+assert.deepStrictEqual(of('guards_state')[0].data.guards, [{ guardId: 'town#1', index: 1, x: 5, y: 5, hp: 200, maxHp: 200, alive: true }]);
 
 // Ciudadano cerca: no se mueve
 players.set('s1', { username: 'Ana', map: 'town', position: { x: 8, y: 5 }, hp: 100, isAlive: true, criminalStatus: 10 });
@@ -53,6 +53,7 @@ const atk = of('npc_attacked_player');
 assert.strictEqual(atk.length, 1, 'ataca al estar adyacente');
 assert.strictEqual(atk[0].room, 's1');
 assert.strictEqual(atk[0].data.damage, 15, 'daño en rango 15-25');
+assert.strictEqual(ana.hp, 85, 'el servidor descuenta la vida del jugador');
 now += 300; gs.tick();
 assert.strictEqual(of('npc_attacked_player').length, 1, 'respeta el cooldown de ataque');
 now += 800; gs.tick();
@@ -87,6 +88,46 @@ gs.clearPlayer('s1');
 const atk2 = of('npc_attacked_player').length;
 for (let i = 0; i < 5; i++) { now += 1000; gs.tick(); }
 assert.strictEqual(of('npc_attacked_player').length, atk2, 'no ataca en otros mapas');
+
+// ===== Atacar / paralizar / envenenar guardias =====
+ana.map = 'town'; ana.criminalStatus = 0; ana.hp = 100; ana.isGhost = false;
+Object.assign(guard, { x: 5, y: 5 });
+ana.position = { x: 9, y: 5 };
+let r = gs.damageGuard('town#1', 's1', 30, 'melee');
+assert.ok(!r.success && /alcance/.test(r.reason), 'cuerpo a cuerpo requiere estar adyacente');
+r = gs.damageGuard('town#1', 's1', 30, 'ranged');
+assert.ok(r.success && r.hp === 170 && !r.died, 'a distancia sí');
+assert.strictEqual(of('guard_hp_changed').at(-1).data.hp, 170, 'avisa al mapa de la vida del guardia');
+now += 500; gs.tick();
+assert.deepStrictEqual([guard.x, guard.y], [6, 5], 'persigue a quien le ataca aunque no sea criminal');
+
+r = gs.castStatus('town#1', 's1', { effect: 'paralyzed', duration: 5000, range: 6 });
+assert.ok(r.success && gs.isParalyzed('town#1'), 'paralizado');
+assert.ok(of('npc_status_changed').some((e) => e.data.instanceId === 'town#1' && e.data.active), 'avisa de la parálisis');
+for (let i = 0; i < 4; i++) { now += 1000; gs.tick(); }
+assert.deepStrictEqual([guard.x, guard.y], [6, 5], 'paralizado no se mueve');
+now += 1500; gs.tick();
+assert.ok(!gs.isParalyzed('town#1'), 'la parálisis termina');
+assert.ok(of('npc_status_changed').some((e) => e.data.effect === 'paralyzed' && e.data.active === false), 'avisa del fin');
+
+const hpBefore = guard.hp;
+gs.castStatus('town#1', 's1', { effect: 'poisoned', min: 3, max: 5, ticks: 2, interval: 2000, range: 6 });
+for (let i = 0; i < 5; i++) { now += 1000; gs.tick(); }
+assert.strictEqual(guard.hp, hpBefore - 6, 'el veneno hace daño por ticks (2 x 3)');
+assert.strictEqual(guard.poison, null, 'el veneno termina');
+
+ana.position = { x: guard.x + 1, y: guard.y };
+r = gs.damageGuard('town#1', 's1', 999, 'melee');
+assert.ok(r.success && r.died && !guard.alive, 'el guardia muere');
+assert.strictEqual(of('guard_died').length, 1);
+assert.strictEqual(gs.damageGuard('town#1', 's1', 10).success, false, 'muerto no se puede atacar');
+assert.strictEqual(gs.getGuardsInMap('town')[0].alive, false);
+now += 60001; gs.tick();
+assert.ok(guard.alive && guard.hp === 200 && guard.x === 5 && guard.y === 5, 'reaparece en su puesto');
+assert.strictEqual(of('guard_respawned').length, 1);
+ana.isGhost = true;
+assert.strictEqual(gs.damageGuard('town#1', 's1', 10, 'ranged').success, false, 'los fantasmas no atacan');
+ana.isGhost = false;
 
 // Mapas reales: newbie_city y mountain_city tienen guardias en casillas transitables
 const real = getMapManager();
