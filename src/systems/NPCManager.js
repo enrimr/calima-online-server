@@ -3,6 +3,7 @@ import NPCInstance from '../models/NPCInstance.js';
 import Character from '../models/Character.js';
 import { applyClassModifier } from '../config/experienceTable.js';
 import { v4 as uuidv4 } from 'uuid';
+import { EXTRA_MONSTER_TYPES, buildSpawnMaps } from '../data/onlineSpawns.js';
 
 class NPCManager {
   constructor(io) {
@@ -28,6 +29,9 @@ class NPCManager {
       await NPCInstance.deleteMany({});
       console.log('🧹 Instancias de NPCs limpiadas');
       
+      // Sincronizar tipos y puntos de aparición de monstruos con los mapas actuales
+      await this.syncOnlineSpawns();
+
       // Cargar tipos de NPCs activos
       const npcTypes = await NPC.find({ isActive: true });
       console.log(`📦 ${npcTypes.length} tipos de NPCs cargados`);
@@ -45,6 +49,28 @@ class NPCManager {
     } catch (error) {
       console.error('❌ Error al inicializar NPCManager:', error);
     }
+  }
+
+  /**
+   * Crea los tipos de monstruo que falten y sustituye spawnConfig.spawnMaps de los
+   * hostiles por el reparto de data/onlineSpawns.js (los mapas se regeneran con
+   * scripts/buildWorld.js, así que los puntos guardados en BD quedaban obsoletos).
+   */
+  async syncOnlineSpawns() {
+    if (!this.mapManager) return;
+    for (const def of EXTRA_MONSTER_TYPES) {
+      const exists = await NPC.exists({ npcTypeId: def.npcTypeId });
+      if (!exists) await NPC.create(def);
+    }
+    const byType = buildSpawnMaps(id => this.mapManager.getMap(id), (m, x, y) => this.mapManager.isWalkable(m, x, y));
+    const hostile = await NPC.find({ 'behavior.hostile': true });
+    let points = 0;
+    for (const npcType of hostile) {
+      const spawnMaps = byType.get(npcType.npcTypeId) || [];
+      points += spawnMaps.reduce((s, m) => s + m.spawnPoints.length, 0);
+      await NPC.updateOne({ _id: npcType._id }, { $set: { 'spawnConfig.spawnMaps': spawnMaps } });
+    }
+    console.log(`🗺️ Puntos de aparición sincronizados: ${points} en ${hostile.length} tipos hostiles`);
   }
 
   // ==================== SPAWN SYSTEM ====================
