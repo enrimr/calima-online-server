@@ -117,15 +117,15 @@ async function runTests() {
     console.log('\n🚪 Test 4: Detección de Portales\n');
 
     // Test 4: Portales
-    test('Debería detectar portal en training_fields', () => {
-        const portal = mapManager.getPortalAt('training_fields', 1, 20);
-        assert(portal !== null, 'Debería existir un portal en (1, 20)');
+    test('Debería detectar portal (piedra de viaje) en dark_forest_center', () => {
+        const portal = mapManager.getPortalAt('dark_forest_center', 27, 23);
+        assert(portal !== null, 'Debería existir un portal en (27, 23)');
         assert(portal.targetMap === 'newbie_city', 'El portal debería llevar a newbie_city');
         console.log(`   → Portal encontrado: ${portal.name} → ${portal.targetMap}`);
     });
 
     test('Validación de movimiento debería incluir información de portal', () => {
-        const validation = mapManager.validateMovement('training_fields', 2, 20, 1, 20);
+        const validation = mapManager.validateMovement('dark_forest_center', 27, 24, 27, 23);
         assert(validation.valid === true, 'Movimiento a portal debería ser válido');
         assert(validation.portal !== null, 'Debería incluir información del portal');
         console.log(`   → Portal detectado en validación: ${validation.portal.name}`);

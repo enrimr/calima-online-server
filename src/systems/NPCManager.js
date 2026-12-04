@@ -73,6 +73,19 @@ class NPCManager {
     }
   }
 
+  /** Casilla caminable más cercana a (x, y) dentro de un radio, o null */
+  findNearestWalkable(mapId, x, y, maxRadius = 6) {
+    for (let r = 1; r <= maxRadius; r++) {
+      for (let oy = -r; oy <= r; oy++) {
+        for (let ox = -r; ox <= r; ox++) {
+          if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
+          if (this.mapManager.isWalkable(mapId, x + ox, y + oy)) return { x: x + ox, y: y + oy };
+        }
+      }
+    }
+    return null;
+  }
+
   async spawnNPC(npcTypeId, mapId, x, y) {
     try {
       // Cargar datos del tipo de NPC
@@ -84,6 +97,11 @@ class NPCManager {
       }
       
       // Validar que la posición de spawn no está bloqueada
+      if (this.mapManager && !this.mapManager.isWalkable(mapId, x, y)) {
+        // Los mapas se regeneran (scripts/buildWorld.js): reubicar en la casilla libre más cercana
+        const near = this.findNearestWalkable(mapId, x, y, 6);
+        if (near) ({ x, y } = near);
+      }
       if (this.mapManager && !this.mapManager.isWalkable(mapId, x, y)) {
         console.error(`❌ No se puede spawnear ${npcType.name} en (${x}, ${y}) - tile bloqueado`);
         return null;
