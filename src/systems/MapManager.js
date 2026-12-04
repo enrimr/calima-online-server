@@ -122,7 +122,7 @@ class MapManager {
      * @param {number} y - Coordenada Y
      * @returns {boolean} true si es caminable, false si está bloqueado
      */
-    isWalkable(mapId, x, y) {
+    isWalkable(mapId, x, y, options = {}) {
         const map = this.maps.get(mapId);
         if (!map) {
             console.warn(`[MapManager] Mapa no encontrado: ${mapId}`);
@@ -159,9 +159,9 @@ class MapManager {
         // Verificar puertas (si están cerradas, bloquean)
         if (layers.doors && layers.doors[y] && layers.doors[y][x]) {
             const doorTile = layers.doors[y][x];
-            if (doorTile > 0) {
-                // Por ahora, todas las puertas bloquean
-                // TODO: Implementar sistema de puertas abiertas/cerradas
+            // Los jugadores abren las puertas al empujarlas (allowDoors);
+            // para NPCs/guardias siguen bloqueando para que no entren en los edificios
+            if (doorTile > 0 && !options.allowDoors) {
                 return false;
             }
         }
@@ -191,7 +191,7 @@ class MapManager {
         }
 
         // Verificar que la casilla destino sea caminable
-        if (!this.isWalkable(mapId, toX, toY)) {
+        if (!this.isWalkable(mapId, toX, toY, { allowDoors: true })) {
             return {
                 valid: false,
                 reason: 'Posición bloqueada'
