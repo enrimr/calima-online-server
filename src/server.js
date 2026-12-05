@@ -111,7 +111,9 @@ app.get('/health', (req, res) => {
     success: true,
     message: 'Servidor funcionando correctamente',
     timestamp: new Date().toISOString(),
-    uptime: process.uptime()
+    uptime: process.uptime(),
+    // Jugadores con personaje en juego (web + Godot), para el indicador de los clientes
+    onlinePlayers: connectedPlayers.size
   });
 });
 
