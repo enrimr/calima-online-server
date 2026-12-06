@@ -26,6 +26,10 @@
  *                       forest_outskirts_1
  *                            |
  *        newbie_city ─ training_fields ─ forest_outskirts_2 ─ forest_outskirts_3 ── [bandit_cave]
+ *                                             |
+ *                          desert_ruins ─ sunny_coast
+ *
+ * Side branch in the mountains: volcano_crater ─ mountain_pass_middle.
  *
  * Waystones (teleport portals): newbie_city ⇄ dark_forest_center ⇄ mountain_city,
  * mountain_peak → newbie_city, mountain_dungeon_deep → mountain_peak.
@@ -42,7 +46,8 @@ const H = 40;
 
 const T = {
   GRASS: 0, WATER: 1, STONE: 2, TREE: 3, WALL: 4, BUILDING: 5, FLOOR: 6, DUNGEON_WALL: 7, PATH: 8,
-  FACADE: 15, SAND: 20, MOUNTAIN: 22, ROCK: 23, ASH: 31, PUMICE: 32, DEAD_TREE: 34,
+  FACADE: 15, SAND: 20, DUNE: 21, MOUNTAIN: 22, ROCK: 23, VOLCANIC_ROCK: 24, LAVA: 25, PALM_TREE: 26, CACTUS: 27,
+  SEASHELL: 28, VOLCANO: 29, OBSIDIAN: 30, ASH: 31, PUMICE: 32, GEYSER: 33, DEAD_TREE: 34, CORAL: 35,
   RUINS_WALL: 36, COLUMN: 37, BRIDGE: 38
 };
 const WALKABLE = new Set([0, 6, 8, 9, 11, 14, 17, 19, 20, 21, 28, 31, 32, 38]);
@@ -137,7 +142,9 @@ const BIOMES = {
   forest: { ground: T.GRASS, border: T.TREE, obstacles: [[T.TREE, 0.22], [T.STONE, 0.01]], ponds: 1, glades: 4 },
   dark_forest: { ground: T.GRASS, border: T.TREE, obstacles: [[T.TREE, 0.3], [T.DEAD_TREE, 0.08]], ponds: 2, glades: 5 },
   mountain: { ground: T.PUMICE, border: T.MOUNTAIN, obstacles: [[T.ROCK, 0.12], [T.MOUNTAIN, 0.1]], ponds: 0, glades: 4, ridges: 3 },
-  peak: { ground: T.ASH, border: T.MOUNTAIN, obstacles: [[T.ROCK, 0.1], [T.MOUNTAIN, 0.06]], ponds: 0, glades: 2, ridges: 2 }
+  peak: { ground: T.ASH, border: T.MOUNTAIN, obstacles: [[T.ROCK, 0.1], [T.MOUNTAIN, 0.06]], ponds: 0, glades: 2, ridges: 2 },
+  desert: { ground: T.SAND, border: T.CACTUS, obstacles: [[T.CACTUS, 0.035], [T.DUNE, 0.08], [T.ROCK, 0.015]], ponds: 0, glades: 0 },
+  volcanic: { ground: T.ASH, border: T.VOLCANIC_ROCK, obstacles: [[T.VOLCANIC_ROCK, 0.06], [T.OBSIDIAN, 0.025], [T.GEYSER, 0.006]], ponds: 0, glades: 0 }
 };
 
 /** Outdoor map: noise obstacles + ponds, then roads joining every point of interest. */
@@ -167,6 +174,84 @@ function outdoor(id, def) {
     blob(g, 6 + Math.floor(rand() * (W - 12)), 5 + Math.floor(rand() * (H - 10)), 2 + Math.floor(rand() * 3), b.ground, rand);
   }
   return finishOutdoor(g, def, rand, b.ground);
+}
+
+/** Beach: meadow to the north, sand with palms, dunes and shells, sea with coral to the south. */
+function coast(id, def) {
+  const rand = rng(id);
+  const g = grid(T.SAND);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const grassLine = 8 + Math.round(Math.sin(x / 7 + 1) * 2);
+    const seaLine = 29 + Math.round(Math.sin(x / 5) * 2 + Math.sin(x / 13) * 1.5);
+    const r = rand();
+    if (y >= seaLine) g[y][x] = y <= seaLine + 2 && r < 0.16 ? T.CORAL : T.WATER;
+    else if (y < grassLine) g[y][x] = r < 0.07 ? T.TREE : T.GRASS;
+    else if (y < grassLine + 2) g[y][x] = r < 0.5 ? T.GRASS : T.SAND;
+    else g[y][x] = r < 0.045 ? T.PALM_TREE : r < 0.075 ? T.SEASHELL : r < 0.09 && y > seaLine - 4 ? T.SEASHELL : T.SAND;
+    if (x === 0 || y === 0 || x === W - 1) g[y][x] = y < grassLine ? T.TREE : y < seaLine ? T.PALM_TREE : T.WATER;
+  }
+  for (let i = 0; i < 4; i++) blob(g, 8 + Math.floor(rand() * (W - 16)), 14 + Math.floor(rand() * 8), 2 + Math.floor(rand() * 2), T.DUNE, rand);
+  // Rocky islet with a few palms
+  blob(g, 46, 35, 2, T.SAND, rand);
+  g[35][46] = T.PALM_TREE; g[34][45] = T.ROCK;
+  return finishOutdoor(g, def, rand, T.SAND);
+}
+
+/** Desert with the remains of an old walled town: broken walls, columns and flagstones. */
+function desert(id, def) {
+  const g0 = outdoor(id, def);
+  const rand = rng(`${id}:ruins`);
+  const keep = new Set(poi(def).map(p => `${p.x},${p.y}`));
+  for (const [x0, y0, w, h] of def.ruins) {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+      if (!inside(x, y) || x === 0 || y === 0 || x === W - 1 || y === H - 1) continue;
+      const edge = x === x0 || y === y0 || x === x0 + w - 1 || y === y0 + h - 1;
+      const cur = g0[y][x];
+      if (cur === T.PATH || keep.has(`${x},${y}`)) continue;
+      // Walls with gaps (collapsed stretches), floor of worn flagstones and sand drifts inside
+      if (edge) g0[y][x] = rand() < 0.72 ? T.RUINS_WALL : T.SAND;
+      else g0[y][x] = rand() < 0.75 ? T.FLOOR : T.SAND;
+    }
+    for (const [ox, oy] of [[2, 2], [w - 3, 2], [2, h - 3], [w - 3, h - 3]]) {
+      const x = x0 + ox, y = y0 + oy;
+      if (g0[y][x] === T.FLOOR && !keep.has(`${x},${y}`)) g0[y][x] = T.COLUMN;
+    }
+  }
+  // Oasis
+  blob(g0, 12, 30, 3, T.WATER, rand);
+  for (const [x, y] of [[8, 27], [16, 28], [9, 34], [15, 33]]) if (g0[y][x] === T.SAND) g0[y][x] = T.PALM_TREE;
+  return g0;
+}
+
+/** Volcanic field: ash and pumice, rivers of lava, a smoking cone and geysers. */
+function volcanic(id, def) {
+  const g0 = outdoor(id, def);
+  const rand = rng(`${id}:lava`);
+  for (let i = 0; i < 5; i++) blob(g0, 6 + Math.floor(rand() * (W - 12)), 5 + Math.floor(rand() * (H - 10)), 2 + Math.floor(rand() * 2), T.PUMICE, rand);
+  // Lava rivers that wind down from the cone
+  for (const [sx, sy, dx] of [[def.cone[0] - 2, def.cone[1] + 1, -1], [def.cone[0] + 2, def.cone[1] + 3, 1]]) {
+    let x = sx;
+    for (let y = sy; y < H - 1; y++) {
+      for (let k = 0; k < 2; k++) if (inside(x + k, y) && x + k > 0 && x + k < W - 1) g0[y][x + k] = T.LAVA;
+      if (rand() < 0.45) x += dx * (rand() < 0.8 ? 1 : -1);
+    }
+  }
+  // Cone: crater surrounded by basalt and obsidian
+  const [cx, cy] = def.cone;
+  for (let y = cy - 4; y <= cy + 4; y++) for (let x = cx - 5; x <= cx + 5; x++) {
+    const d = Math.hypot((x - cx) / 4, (y - cy) / 3);
+    // Massif of rock (drawn as mountain with cliffs), scattered basalt and obsidian at its foot
+    if (d <= 0.8) g0[y][x] = T.MOUNTAIN;
+    else if (d <= 1.15 && rand() < 0.4) g0[y][x] = rand() < 0.5 ? T.OBSIDIAN : T.VOLCANIC_ROCK;
+  }
+  // Crater lake of lava on top, small smoking vents around the foot
+  for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1], [-1, 0]]) g0[cy + oy][cx + ox] = T.LAVA;
+  for (const [ox, oy] of [[-7, 3], [7, -2], [3, 6]]) if (inside(cx + ox, cy + oy) && g0[cy + oy][cx + ox] !== T.PATH) g0[cy + oy][cx + ox] = T.VOLCANO;
+  // Roads cross the lava over cooled basalt: carve them again over the rivers
+  const hub = def.hub || { x: 29, y: 19 };
+  for (const dir of Object.keys(def.adjacent)) carveRoad(g0, hub, exitPoint(dir), rand);
+  for (const p of poi(def)) carveRoad(g0, hub, { x: p.x, y: p.y }, rand);
+  return g0;
 }
 
 /** Small fortified town (mountain_city): plaza, buildings and roads to the gates. */
@@ -253,7 +338,7 @@ const WORLD = {
   },
   forest_outskirts_2: {
     name: '🌲 Linde del Bosque', description: 'Bosque claro con limos y lobos jóvenes. Niveles 2-5.', type: 'forest', biome: 'forest',
-    pos: [2, 8], adjacent: { west: 'training_fields', east: 'forest_outskirts_3' },
+    pos: [2, 8], adjacent: { west: 'training_fields', east: 'forest_outskirts_3', south: 'sunny_coast' },
     enemies: enemies('forest', [['slime', 6, 2, 4], ['wolf', 4, 3, 5]])
   },
   forest_outskirts_3: {
@@ -351,7 +436,7 @@ const WORLD = {
   },
   mountain_pass_middle: {
     name: '⛰️ Paso de Montaña Medio', description: 'Desfiladeros entre crestas de roca. Niveles 17-20.', type: 'mountain', biome: 'mountain',
-    pos: [1, 2], adjacent: { south: 'mountain_pass_lower', north: 'mountain_pass_upper' },
+    pos: [1, 2], adjacent: { south: 'mountain_pass_lower', north: 'mountain_pass_upper', west: 'volcano_crater' },
     enemies: enemies('mountain', [['mountain_goat', 6, 17, 20], ['orc', 6, 17, 20], ['troll', 3, 18, 20]])
   },
   mountain_pass_upper: {
@@ -382,6 +467,25 @@ const WORLD = {
     ],
     treasures: [chest(36, 31, [{ type: 'gold', quantity: 600 }, { type: 'weapon', id: 'steel_sword', quantity: 1 }])],
     enemies: enemies('dungeon', [['cave_golem', 5, 24, 27], ['mountain_troll', 4, 24, 27], ['ancient_guardian', 1, 28, 28]])
+  },
+  sunny_coast: {
+    name: '🏖️ Playa de las Caracolas', description: 'Arena, palmeras y arrecifes de coral al sur del bosque. Niveles 3-6.', type: 'beach', generator: 'coast',
+    pos: [2, 9], adjacent: { north: 'forest_outskirts_2', west: 'desert_ruins' },
+    treasures: [chest(52, 24, [{ type: 'gold', quantity: 90 }, { type: 'consumable', id: 'health_potion', quantity: 2 }])],
+    enemies: enemies('beach', [['slime', 6, 3, 5], ['goblin', 4, 4, 6]])
+  },
+  desert_ruins: {
+    name: '🏜️ Ruinas del Desierto', description: 'Dunas, cactus y los muros caídos de una ciudad antigua. Niveles 5-8.', type: 'desert', biome: 'desert', generator: 'desert',
+    pos: [1, 9], adjacent: { east: 'sunny_coast' },
+    ruins: [[20, 4, 14, 9], [38, 22, 12, 9], [6, 6, 9, 7]],
+    treasures: [chest(44, 26, [{ type: 'gold', quantity: 200 }, { type: 'consumable', id: 'health_potion', quantity: 3 }])],
+    enemies: enemies('desert', [['goblin', 6, 5, 8], ['spider', 5, 5, 8]])
+  },
+  volcano_crater: {
+    name: '🌋 Cráter Ardiente', description: 'Ríos de lava, géiseres y obsidiana junto al paso de montaña. Niveles 19-22.', type: 'volcanic', biome: 'volcanic', generator: 'volcanic',
+    pos: [0, 2], adjacent: { east: 'mountain_pass_middle' }, cone: [16, 8],
+    treasures: [chest(50, 30, [{ type: 'gold', quantity: 500 }, { type: 'consumable', id: 'health_potion', quantity: 4 }])],
+    enemies: enemies('volcanic', [['orc', 6, 19, 22], ['troll', 4, 19, 22], ['mountain_giant', 1, 21, 22]])
   },
   mountain_peak: {
     name: '🏔️ Cima de la Montaña', description: 'El final del viaje: la guarida del dragón. Niveles 26-30.', type: 'mountain', biome: 'peak',
@@ -415,7 +519,8 @@ function patchNewbieCity() {
 }
 
 function buildMap(id, def) {
-  const base = def.town ? town(id, def) : def.kind ? underground(id, def) : outdoor(id, def);
+  const CUSTOM = { coast, desert, volcanic };
+  const base = def.town ? town(id, def) : def.kind ? underground(id, def) : def.generator ? CUSTOM[def.generator](id, def) : outdoor(id, def);
   const empty = () => grid(0);
   return {
     name: def.name,
