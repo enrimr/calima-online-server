@@ -54,7 +54,10 @@ export const SPAWN_TABLE = {
   mountain_pass_upper:  [[8, 4], [7, 3]],
   mountain_dungeon:     [[8, 4], [9, 3]],
   mountain_dungeon_deep:[[9, 5], [8, 2]],
-  mountain_peak:        [[9, 3], [8, 2], [10, 1]]
+  mountain_peak:        [[9, 3], [8, 2], [10, 1]],
+  sunny_coast:          [[1, 4], [3, 3]],
+  desert_ruins:         [[4, 4], [2, 3], [3, 2]],
+  volcano_crater:       [[7, 4], [8, 3]]
 };
 
 const MIN_DIST_POI = 5;   // casillas libres alrededor de portales/NPCs/aparición del jugador
