@@ -1125,6 +1125,28 @@ io.on('connection', (socket) => {
     statusEffects.curePlayer(socket.id, (data && data.effect) || 'poisoned');
   });
 
+  // Cambiar de facción: {faction} ∈ GAME_CONFIG.factions.allowed. Responde 'faction_changed'
+  // al jugador y avisa al mapa con 'player_faction_changed'.
+  socket.on('set_faction', async (data) => {
+    const player = connectedPlayers.get(socket.id);
+    const faction = data && String(data.faction || '').toLowerCase();
+    const allowed = GAME_CONFIG.factions?.allowed || [];
+    if (!player) return;
+    if (!allowed.includes(faction)) {
+      socket.emit('faction_changed', { success: false, faction: player.faction, message: 'Facción no válida' });
+      return;
+    }
+    try {
+      await Character.findByIdAndUpdate(player.characterId, { faction }).exec();
+      player.faction = faction;
+      socket.emit('faction_changed', { success: true, faction });
+      socket.to(player.map).emit('player_faction_changed', { socketId: socket.id, faction });
+    } catch (error) {
+      console.error('Error en set_faction:', error);
+      socket.emit('faction_changed', { success: false, faction: player.faction, message: 'Error guardando la facción' });
+    }
+  });
+
   socket.on('player_resurrect', async (data) => {
     try {
       const player = connectedPlayers.get(socket.id);

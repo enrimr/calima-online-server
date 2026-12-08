@@ -3,7 +3,7 @@ import NPCInstance from '../models/NPCInstance.js';
 import Character from '../models/Character.js';
 import { applyClassModifier } from '../config/experienceTable.js';
 import { v4 as uuidv4 } from 'uuid';
-import { EXTRA_MONSTER_TYPES, buildSpawnMaps } from '../data/onlineSpawns.js';
+import { EXTRA_MONSTER_TYPES, buildSpawnMaps, getMonsterLook } from '../data/onlineSpawns.js';
 
 class NPCManager {
   constructor(io) {
@@ -179,6 +179,7 @@ class NPCManager {
         instanceId,
         npcTypeId,
         name: npcType.name,
+        look: getMonsterLook(npcType),
         position: { x, y, map: mapId },
         appearance: npcType.appearance,
         stats: {
@@ -883,6 +884,7 @@ class NPCManager {
         instanceId,
         npcTypeId: npcType.npcTypeId,
         name: npcType.name,
+        look: getMonsterLook(npcType),
         position: {
           x: instance.position.x,
           y: instance.position.y,
@@ -1239,6 +1241,7 @@ class NPCManager {
           instanceId,
           npcTypeId: npcType.npcTypeId,
           name: npcType.name,
+          look: getMonsterLook(npcType),
           position: instance.position,
           appearance: npcType.appearance,
           stats: {
