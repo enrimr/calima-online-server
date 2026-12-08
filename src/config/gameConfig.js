@@ -77,7 +77,12 @@ export const GAME_CONFIG = {
     default: 'ciudadano',
     allowed: ['ciudadano', 'criminal', 'armada', 'caos', 'neutral'],
     criminalThreshold: 50, // Puntos de criminalidad para ser criminal
-    chaosThreshold: 100 // Puntos para pertenecer al caos
+    chaosThreshold: 100, // Puntos para pertenecer al caos
+    // Requisitos para unirse (abandonar a 'neutral' es gratis). Ver systems/FactionRules.js
+    joinCost: 500,
+    minLevel: 5,
+    maxCriminalForGood: 20, // Ciudadano/Armada exigen criminalidad < 20
+    goodFactions: ['ciudadano', 'armada']
   },
 
   // Configuración de nivel

@@ -99,6 +99,7 @@ app.use(express.urlencoded({ extended: true }));
 import adminRoutes from './routes/adminRoutes.js';
 import maintenanceRoutes from './routes/maintenanceRoutes.js';
 import mapRoutes from './routes/mapRoutes.js';
+import { checkFactionChange } from './systems/FactionRules.js';
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
 app.use('/api/admin', adminRoutes);
@@ -1125,21 +1126,37 @@ io.on('connection', (socket) => {
     statusEffects.curePlayer(socket.id, (data && data.effect) || 'poisoned');
   });
 
-  // Cambiar de facción: {faction} ∈ GAME_CONFIG.factions.allowed. Responde 'faction_changed'
-  // al jugador y avisa al mapa con 'player_faction_changed'.
+  // Cambiar de facción: {faction} ∈ GAME_CONFIG.factions.allowed. Las reglas (nivel, oro,
+  // criminalidad, abandonar antes) están en systems/FactionRules.js y se cobra el oro aquí.
+  // Responde 'faction_changed' {success, faction, gold, cost, message} y avisa al mapa con
+  // 'player_faction_changed'.
   socket.on('set_faction', async (data) => {
     const player = connectedPlayers.get(socket.id);
-    const faction = data && String(data.faction || '').toLowerCase();
-    const allowed = GAME_CONFIG.factions?.allowed || [];
     if (!player) return;
-    if (!allowed.includes(faction)) {
-      socket.emit('faction_changed', { success: false, faction: player.faction, message: 'Facción no válida' });
-      return;
-    }
+    const faction = data && String(data.faction || '').toLowerCase();
     try {
-      await Character.findByIdAndUpdate(player.characterId, { faction }).exec();
+      const character = await Character.findById(player.characterId);
+      if (!character) return;
+      const check = checkFactionChange({
+        faction: character.faction || player.faction,
+        level: character.stats.level,
+        gold: character.stats.gold,
+        criminalStatus: Math.max(player.criminalStatus || 0, character.criminalStatus || 0)
+      }, faction, GAME_CONFIG.factions);
+      if (!check.ok) {
+        socket.emit('faction_changed', {
+          success: false, faction: character.faction || player.faction,
+          gold: character.stats.gold, message: check.message
+        });
+        return;
+      }
+      character.faction = faction;
+      character.stats.gold = Math.max(0, (character.stats.gold || 0) - check.cost);
+      await character.save();
       player.faction = faction;
-      socket.emit('faction_changed', { success: true, faction });
+      socket.emit('faction_changed', {
+        success: true, faction, gold: character.stats.gold, cost: check.cost, message: check.message
+      });
       socket.to(player.map).emit('player_faction_changed', { socketId: socket.id, faction });
     } catch (error) {
       console.error('Error en set_faction:', error);
