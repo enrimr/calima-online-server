@@ -36,6 +36,25 @@ export const EXTRA_MONSTER_TYPES = [
   enemy(10, 'Señor de la Guerra Orco', 'El caudillo que custodia la cima', 301, 28, 1100, 40, 60, 26, 14, 1400, 250, 60000)
 ];
 
+/**
+ * Dibujo que deben usar los clientes (campo `look` en npc_spawned / npc_respawned / listas).
+ * Web y Godot eligen el dibujo por este campo, no por número de tipo ni por nombre.
+ */
+export const MONSTER_LOOKS = {
+  1: 'goblin', 2: 'spider', 3: 'wolf',
+  4: 'bandit', 5: 'wolf', 6: 'spider', 7: 'orc', 8: 'wolf', 9: 'spider', 10: 'orc',
+  100: 'priest'
+};
+const LOOK_BY_BODY = { 301: 'goblin', 302: 'spider', 303: 'wolf' };
+
+/** @returns {string|null} dibujo del tipo de NPC (por id; si no, por cuerpo base) */
+export function getMonsterLook(npcType) {
+  if (!npcType) return null;
+  if (npcType.look) return npcType.look;
+  return MONSTER_LOOKS[npcType.npcTypeId] ||
+    LOOK_BY_BODY[npcType.appearance && npcType.appearance.body] || null;
+}
+
 /** mapId -> [[npcTypeId, cantidad], ...] (progresión de nivel siguiendo el camino del mundo) */
 export const SPAWN_TABLE = {
   training_fields:      [[1, 6], [3, 2]],

@@ -5,7 +5,7 @@
  */
 import assert from 'assert';
 import { MapManager } from '../systems/MapManager.js';
-import { SPAWN_TABLE, EXTRA_MONSTER_TYPES, buildSpawnMaps } from '../data/onlineSpawns.js';
+import { SPAWN_TABLE, EXTRA_MONSTER_TYPES, buildSpawnMaps, getMonsterLook } from '../data/onlineSpawns.js';
 
 const mm = new MapManager();
 await mm.loadAllMaps();
@@ -44,6 +44,13 @@ for (const id of ['bandit_cave', 'forest_cave', 'forest_crypt', 'mountain_dungeo
 // Determinista
 const again = buildSpawnMaps(id => mm.getMap(id), (m, x, y) => mm.isWalkable(m, x, y));
 assert.deepStrictEqual([...again], [...byType]);
+
+// Cada tipo de monstruo tiene dibujo (campo look) y los nuevos no se confunden con el base
+for (const id of knownTypes) assert(getMonsterLook({ npcTypeId: id }), `look ${id}`);
+assert.strictEqual(getMonsterLook({ npcTypeId: 7 }), 'orc');
+assert.strictEqual(getMonsterLook({ npcTypeId: 8 }), 'wolf');
+assert.strictEqual(getMonsterLook({ npcTypeId: 9 }), 'spider');
+assert.strictEqual(getMonsterLook({ npcTypeId: 99, appearance: { body: 302 } }), 'spider');
 
 console.log(`✅ testOnlineSpawns: ${Object.keys(perMap).length} mapas, ${Object.values(perMap).reduce((a, b) => a + b, 0)} puntos`);
 console.log(Object.entries(perMap).map(([k, v]) => `${k}:${v}`).join(' '));
