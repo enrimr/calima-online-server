@@ -15,6 +15,7 @@
     "test:world": "node src/tests/testWorld.js",
     "test:factions": "node src/tests/testFactions.js",
     "test:spawns": "node src/tests/testOnlineSpawns.js",
+    "test:cors": "node src/tests/testCors.js",
     "build:world": "node src/scripts/buildWorld.js",
     "seed:npcs": "node src/scripts/seedNPCs.js",
     "seed:npcs:local": "node src/scripts/seedNPCs.js --env=.env.local",
