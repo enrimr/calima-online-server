@@ -11,7 +11,7 @@ WORKDIR /app
 COPY package*.json ./
 
 # Instalar dependencias
-RUN npm ci
+RUN npm ci --omit=dev
 
 # Copiar el resto del código
 COPY . .
@@ -20,4 +20,5 @@ COPY . .
 EXPOSE 3000
 
 # Comando por defecto (puede ser sobrescrito por docker-compose)
-CMD ["npm", "run", "dev"]
+ENV NODE_ENV=production
+CMD ["node", "src/server.js"]
