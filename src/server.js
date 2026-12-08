@@ -19,6 +19,7 @@ import PureWebSocketBridge from './systems/PureWebSocketBridge.js';
 import { GuardSystem } from './systems/GuardSystem.js';
 import { validateReportedStats, isDead } from './systems/HealthValidator.js';
 import { STATUS_SPELLS } from './systems/StatusEffects.js';
+import { loadCorsConfig } from './config/cors.js';
 
 // Cargar variables de entorno
 dotenv.config();
@@ -29,20 +30,9 @@ validateConfig();
 // Conectar a la base de datos
 connectDB();
 
-// Procesar CORS_ORIGIN (puede ser una URL o múltiples separadas por comas)
-const corsOriginList = process.env.CORS_ORIGIN
-  ? process.env.CORS_ORIGIN.split(',').map(origin => origin.trim())
-  : ['http://localhost:8080'];
-
-// Función de validación de origen CORS:
-// - Permite orígenes exactos definidos en CORS_ORIGIN
-// - Permite cualquier subdominio de *.enri.me (http y https)
-function isAllowedOrigin(origin) {
-  if (!origin) return true; // Peticiones sin origin (curl, Postman, etc.)
-  if (corsOriginList.includes(origin)) return true;
-  if (/^https?:\/\/([a-z0-9-]+\.)*enri\.me(:\d+)?$/.test(origin)) return true;
-  return false;
-}
+// Orígenes CORS: CORS_ORIGIN / FRONTEND_URLS (ver src/config/cors.js)
+const { origins: corsOriginList, isAllowedOrigin } = loadCorsConfig();
+console.log(`🌐 CORS orígenes permitidos: ${corsOriginList.join(', ')} (+ *.enri.me)`);
 
 const corsOptions = {
   origin: (origin, callback) => {
