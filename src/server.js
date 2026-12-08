@@ -6,7 +6,7 @@ import dotenv from 'dotenv';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
-import connectDB from './config/database.js';
+import connectDB, { isDBConnected } from './config/database.js';
 import { GAME_CONFIG, validateConfig } from './config/gameConfig.js';
 import authRoutes from './routes/authRoutes.js';
 import characterRoutes from './routes/characterRoutes.js';
@@ -103,6 +103,7 @@ app.get('/health', (req, res) => {
     message: 'Servidor funcionando correctamente',
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
+    database: isDBConnected() ? 'connected' : 'disconnected',
     // Jugadores con personaje en juego (web + Godot), para el indicador de los clientes
     onlinePlayers: connectedPlayers.size
   });
