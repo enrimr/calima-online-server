@@ -164,6 +164,13 @@ const characterSchema = new mongoose.Schema({
     distanceTraveled: { type: Number, default: 0 }
   },
   
+  // Misión de bienvenida «Primeros pasos» (ver systems/Tutorial.js)
+  tutorial: {
+    step: { type: Number, default: 0 },
+    progress: { type: Number, default: 0 },
+    done: { type: Boolean, default: false }
+  },
+
   // Flags de sistema
   flags: {
     isNewbie: { type: Boolean, default: true },

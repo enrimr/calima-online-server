@@ -91,6 +91,7 @@ import adminRoutes from './routes/adminRoutes.js';
 import maintenanceRoutes from './routes/maintenanceRoutes.js';
 import mapRoutes from './routes/mapRoutes.js';
 import { checkFactionChange } from './systems/FactionRules.js';
+import { TUTORIAL_QUEST, recordTutorialEvent, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from './systems/Tutorial.js';
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
 app.use('/api/admin', adminRoutes);
@@ -169,6 +170,14 @@ guardSystem.onJustice = (player, criminalStatus) =>
 npcManager.getPlayersInMap = (mapId) => {
   return getPlayersInMap(mapId);
 };
+
+// Misión de bienvenida: registrar un evento para un jugador conectado
+function tutorialEvent(socketId, event, amount = 1) {
+  const player = connectedPlayers.get(socketId);
+  return recordTutorialEvent({ io, Character, player, socketId }, event, amount)
+    .catch(err => console.error('Error en tutorial:', err));
+}
+npcManager.onNPCKillReward = (socketId) => tutorialEvent(socketId, 'kill');
 
 npcManager.getPlayer = (socketId) => {
   return connectedPlayers.get(socketId) || null;
@@ -310,6 +319,11 @@ io.on('connection', (socket) => {
         criminalStatus: character.criminalStatus || 0
       };
 
+      playerData.tutorial = normalizeTutorialState(character.tutorial);
+      // Personajes veteranos (anteriores a la misión) no la empiezan
+      if (playerData.tutorial.step === 0 && playerData.tutorial.progress === 0 && (character.stats.level || 1) >= 5) {
+        playerData.tutorial = { step: TUTORIAL_QUEST.steps.length, progress: 0, done: true };
+      }
       connectedPlayers.set(socket.id, playerData);
       
       // Registrar mapeo characterId -> socketId para desconexión forzada
@@ -348,6 +362,7 @@ io.on('connection', (socket) => {
 
       // Notificar al jugador que se unió exitosamente
       socket.emit('game_joined', gameJoinedData);
+      socket.emit('quest_update', tutorialSnapshot(playerData.tutorial));
       guardSystem.sendState(socket.id, playerData.map);
       
       console.log(`✅ [${socket.id}] game_joined enviado a ${playerData.username}`);
@@ -468,6 +483,7 @@ io.on('connection', (socket) => {
         socketId: socket.id,
         position: player.position
       });
+      tutorialEvent(socket.id, 'move');
     } catch (error) {
       console.error('Error en player_move:', error);
     }
@@ -617,6 +633,8 @@ io.on('connection', (socket) => {
         type,
         timestamp: Date.now()
       };
+
+      if (typeof message === 'string' && message.trim()) tutorialEvent(socket.id, 'chat');
 
       switch (type) {
         case 'global':
@@ -1098,6 +1116,12 @@ io.on('connection', (socket) => {
     } catch (error) {
       console.error('Error en cast_status_spell:', error);
     }
+  });
+
+  // Misión de bienvenida: acciones que solo ve el cliente ({action} ∈ CLIENT_TUTORIAL_ACTIONS)
+  socket.on('tutorial_action', (data) => {
+    const action = data && data.action;
+    if (CLIENT_TUTORIAL_ACTIONS.includes(action)) tutorialEvent(socket.id, action);
   });
 
   // Curar estados del jugador (Antídoto / Poción Verde)
