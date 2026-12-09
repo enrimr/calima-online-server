@@ -2,6 +2,7 @@ import Character from '../models/Character.js';
 import User from '../models/User.js';
 import { GAME_CONFIG } from '../config/gameConfig.js';
 import { CLASS_START_STATS, resolveClass } from '../config/classes.js';
+import { startingInventory, startingEquipment } from '../config/startingKits.js';
 
 // @desc    Obtener todos los personajes del usuario
 // @route   GET /api/characters
@@ -122,12 +123,9 @@ export const createCharacter = async (req, res) => {
         evasion: 0,
         accuracy: 50
       },
-      // Inventario inicial desde configuración
-      inventory: GAME_CONFIG.inventory.initialItems.map((item, index) => ({
-        slot: index + 1,
-        itemId: item.itemId,
-        quantity: item.quantity
-      }))
+      // Objetos de inicio de la clase (config/startingKits.js) + extra de configuración
+      inventory: startingInventory(resolveClass(charClass), GAME_CONFIG.inventory.initialItems),
+      equipment: startingEquipment(resolveClass(charClass))
     });
 
     console.log(`✅ Personaje creado: ${character.name} (${charClass}) en ${character.position.map} (${character.position.x}, ${character.position.y})`);

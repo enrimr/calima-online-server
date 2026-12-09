@@ -11,6 +11,7 @@
 import { MONSTER_BALANCE, playerMeleeDamage, applyArmor, SHOP_REFERENCE, SPELL_BALANCE, spellDamage } from '../config/balance.js';
 import { classMaxStats, resolveClass } from '../config/classes.js';
 import { getExpForNextLevel } from '../config/experienceTable.js';
+import { startingKit } from '../config/startingKits.js';
 
 const PLAYER_ATTACK_EVERY = 1.5;
 const NPC_ATTACK_EVERY = 1;
@@ -130,8 +131,9 @@ export function zoneMonsterFor(level) {
 /**
  * Partida completa de una clase de nivel 1 a targetLevel, cazando siempre en su zona,
  * curándose (pociones o Curar Heridas), meditando y comprando equipo con el oro que gana.
+ * kit: empieza con los objetos de inicio de su clase (config/startingKits.js); false = sin nada.
  */
-export function simulateRun({ targetLevel = 28, seed = 42, startGold = 100, cls = 'guerrero' } = {}) {
+export function simulateRun({ targetLevel = 28, seed = 42, startGold = 100, cls = 'guerrero', kit = true } = {}) {
   cls = resolveClass(cls);
   const pl = CLASS_PLAYSTYLE[cls];
   const rand = rng(seed);
@@ -144,6 +146,16 @@ export function simulateRun({ targetLevel = 28, seed = 42, startGold = 100, cls 
   let levelStart = { kills: 0, seconds: 0 };
   const owned = new Set();
   const shopping = shoppingList(cls);
+  let potionStock = 0, arrowStock = 0;
+  if (kit) {
+    const k = startingKit(cls);
+    for (const [slot, id] of Object.entries(k.equipment)) {
+      owned.add(id);
+      if (slot === 'weapon') p.weapon = id; else p.equipment[slot] = id;
+    }
+    potionStock = k.items.POTION_RED || 0;
+    arrowStock = k.items.ARROW || 0;
+  }
 
   while (p.level < targetLevel && s.kills < 100000) {
     const typeId = zoneMonsterFor(p.level);
@@ -151,7 +163,8 @@ export function simulateRun({ targetLevel = 28, seed = 42, startGold = 100, cls 
     const r = fight({ level: p.level, hp: p.hp, weapon: p.weapon, equipment: p.equipment, typeId, rand, cls, mana: p.mana, spells: p.spells });
     s.seconds += r.seconds + WALK_SECONDS_PER_KILL;
     p.hp -= r.damageTaken; p.mana -= r.manaUsed;
-    p.gold -= r.arrows; s.arrowGold += r.arrows;
+    const freeArrows = Math.min(arrowStock, r.arrows); arrowStock -= freeArrows;
+    p.gold -= r.arrows - freeArrows; s.arrowGold += r.arrows - freeArrows;
     if (!r.won) { s.deaths++; p.hp = p.maxHp; p.mana = p.maxMana; s.seconds += 60; continue; }
 
     s.kills++; p.gold += m.gold; s.earned += m.gold; p.exp += m.experience;
@@ -168,7 +181,8 @@ export function simulateRun({ targetLevel = 28, seed = 42, startGold = 100, cls 
       if (pl.heals && p.mana >= heal.mana && (pl.style === 'caster' || p.mana >= p.maxMana * 0.5)) {
         p.mana -= heal.mana; s.heals++; s.seconds += heal.cooldown;
         p.hp = Math.min(p.maxHp, p.hp + heal.heal[0] + Math.floor(rand() * (heal.heal[1] - heal.heal[0] + 1)) + heal.healPerLevel * p.level);
-      } else if (p.gold >= potion.price) { p.gold -= potion.price; s.potions++; s.potionGold += potion.price; p.hp = Math.min(p.maxHp, p.hp + potion.heal); }
+      } else if (potionStock > 0) { potionStock--; s.potions++; p.hp = Math.min(p.maxHp, p.hp + potion.heal); }
+      else if (p.gold >= potion.price) { p.gold -= potion.price; s.potions++; s.potionGold += potion.price; p.hp = Math.min(p.maxHp, p.hp + potion.heal); }
       else { s.priestVisits++; s.seconds += 90; p.hp = p.maxHp; }
     }
     // Meditar si el maná baja de la mitad (solo quien lo usa)
