@@ -1,6 +1,7 @@
 import Character from '../models/Character.js';
 import User from '../models/User.js';
 import { GAME_CONFIG } from '../config/gameConfig.js';
+import { CLASS_START_STATS, resolveClass } from '../config/classes.js';
 
 // @desc    Obtener todos los personajes del usuario
 // @route   GET /api/characters
@@ -94,92 +95,7 @@ export const createCharacter = async (req, res) => {
     }
 
     // Calcular stats iniciales según clase
-    const classStats = {
-      guerrero: {
-        strength: 20,
-        dexterity: 15,
-        intelligence: 12,
-        constitution: 20,
-        charisma: 14,
-        maxHp: 120,
-        maxMana: 40,
-        minDamage: 2,
-        maxDamage: 5
-      },
-      mago: {
-        strength: 12,
-        dexterity: 14,
-        intelligence: 22,
-        constitution: 13,
-        charisma: 16,
-        maxHp: 80,
-        maxMana: 120,
-        minDamage: 1,
-        maxDamage: 3
-      },
-      arquero: {
-        strength: 14,
-        dexterity: 22,
-        intelligence: 14,
-        constitution: 16,
-        charisma: 15,
-        maxHp: 100,
-        maxMana: 60,
-        minDamage: 2,
-        maxDamage: 4
-      },
-      clerigo: {
-        strength: 14,
-        dexterity: 13,
-        intelligence: 18,
-        constitution: 16,
-        charisma: 20,
-        maxHp: 100,
-        maxMana: 100,
-        minDamage: 1,
-        maxDamage: 4
-      },
-      asesino: {
-        strength: 16,
-        dexterity: 22,
-        intelligence: 14,
-        constitution: 14,
-        charisma: 13,
-        maxHp: 90,
-        maxMana: 50,
-        minDamage: 2,
-        maxDamage: 6
-      },
-      paladin: {
-        strength: 18,
-        dexterity: 14,
-        intelligence: 14,
-        constitution: 20,
-        charisma: 18,
-        maxHp: 115,
-        maxMana: 70,
-        minDamage: 2,
-        maxDamage: 5
-      },
-      bardo: {
-        strength: 13,
-        dexterity: 16,
-        intelligence: 16,
-        constitution: 14,
-        charisma: 22,
-        maxHp: 95,
-        maxMana: 85,
-        minDamage: 1,
-        maxDamage: 4
-      }
-    };
-
-    // Alias de clases en inglés (cliente Godot) a las claves en español
-    const classAliases = {
-      warrior: 'guerrero', mage: 'mago', archer: 'arquero',
-      cleric: 'clerigo', thief: 'ladron', bard: 'bardo'
-    };
-    const stats = classStats[charClass] || classStats[classAliases[charClass]] || classStats.guerrero;
+    const stats = CLASS_START_STATS[resolveClass(charClass)];
 
     // Crear personaje con posición inicial desde configuración
     const character = await Character.create({
