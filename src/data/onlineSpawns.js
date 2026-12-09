@@ -9,6 +9,8 @@
  * portales, NPCs estáticos, la aparición del jugador y fuera de zonas seguras.
  */
 
+import { applyMonsterBalance } from '../config/balance.js';
+
 const enemy = (npcTypeId, name, description, body, level, hp, minHit, maxHit, defense, evasion, experience, gold, respawnTime, extra = {}) => ({
   npcTypeId, name, description, type: 'enemy',
   appearance: { body, head: 0, heading: 3 },
@@ -20,6 +22,7 @@ const enemy = (npcTypeId, name, description, body, level, hp, minHit, maxHit, de
   sounds: { idle: 0, attack: 0, death: 0 },
   isActive: true
 });
+// Los números de cada enemy(...) son orientativos: los definitivos salen de config/balance.js
 
 /**
  * Variantes más fuertes para las zonas nuevas. Reutilizan los cuerpos de los tipos base
@@ -35,6 +38,7 @@ export const EXTRA_MONSTER_TYPES = [
   enemy(9, 'Tejedora Abisal', 'Araña colosal de las mazmorras profundas', 302, 24, 700, 32, 48, 20, 18, 820, 130, 35000, { canPoison: true, poisonDamage: 8 }),
   enemy(10, 'Señor de la Guerra Orco', 'El caudillo que custodia la cima', 301, 28, 1100, 40, 60, 26, 14, 1400, 250, 60000)
 ];
+EXTRA_MONSTER_TYPES.forEach(applyMonsterBalance);
 
 /**
  * Dibujo que deben usar los clientes (campo `look` en npc_spawned / npc_respawned / listas).

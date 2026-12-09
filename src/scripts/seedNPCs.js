@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import NPC from '../models/NPC.js';
 import { EXTRA_MONSTER_TYPES } from '../data/onlineSpawns.js';
+import { applyMonsterBalance } from '../config/balance.js';
 
 // Cargar variables de entorno
 // Si se especifica DOTENV_CONFIG_PATH, usar ese archivo
@@ -357,7 +358,7 @@ async function seedNPCs() {
     // Insertar nuevos NPCs
     console.log(`📥 Insertando ${sampleNPCs.length} NPCs...`);
     // Los puntos de aparición reales los fija NPCManager.syncOnlineSpawns() al arrancar (data/onlineSpawns.js)
-    const result = await NPC.insertMany([...sampleNPCs, ...EXTRA_MONSTER_TYPES]);
+    const result = await NPC.insertMany([...sampleNPCs.map(applyMonsterBalance), ...EXTRA_MONSTER_TYPES]);
     console.log(`✅ ${result.length} NPCs creados exitosamente`);
     
     // Verificar que se guardaron
