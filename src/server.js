@@ -20,6 +20,7 @@ import { GuardSystem } from './systems/GuardSystem.js';
 import { validateReportedStats, isDead } from './systems/HealthValidator.js';
 import { STATUS_SPELLS } from './systems/StatusEffects.js';
 import { loadCorsConfig } from './config/cors.js';
+import { playerMeleeDamage } from './config/balance.js';
 
 // Cargar variables de entorno
 dotenv.config();
@@ -561,6 +562,8 @@ io.on('connection', (socket) => {
       // Actualizar equipamiento
       if (data.equipment) {
         Object.assign(character.equipment, data.equipment);
+        // El daño de los NPCs usa la armadura del jugador en memoria
+        player.equipment = { ...(player.equipment || {}), ...data.equipment };
       }
 
       // Actualizar hechizos
@@ -1031,18 +1034,13 @@ io.on('connection', (socket) => {
         return;
       }
 
-      // Calcular daño
-      let baseDamage = 10 + Math.floor(Math.random() * 11); // 10-20
-      baseDamage += attackerCharacter.stats.level * 2;
+      // Calcular daño (config/balance.js): 10-20 + 2/nivel + bonus del arma
+      const weaponId = attackerCharacter.equipment && attackerCharacter.equipment.weapon;
+      let baseDamage = playerMeleeDamage(attackerCharacter.stats.level, weaponId);
       // Hechizos ofensivos (clientes Godot/web): daño según el hechizo (SpellTypes.js del web)
       const spell = data.spellId ? SPELL_DAMAGE[data.spellId] : null;
       if (spell) {
         baseDamage = spell[0] + Math.floor(Math.random() * (spell[1] - spell[0] + 1)) + attackerCharacter.stats.level;
-      }
-
-      // Bonus de arma equipada
-      if (attackerCharacter.equipment && attackerCharacter.equipment.weapon) {
-        if (!spell) baseDamage += 5; // Bonus temporal
       }
 
       const finalDamage = baseDamage;

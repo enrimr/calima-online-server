@@ -1,0 +1,96 @@
+/**
+ * Equilibrio de juego (online): monstruos, daño del jugador y armaduras.
+ *
+ * Valores ajustados con el simulador (npm run sim:balance, systems/BalanceSim.js):
+ *  - Un guerrero con arma básica, al nivel de diseño de cada zona, pierde ~22-42% de vida
+ *    por combate contra el monstruo de esa zona (el jefe final ~85%).
+ *  - Subir de nivel en la zona que toca cuesta ~5 combates a nivel 1 y ~40 a nivel 28.
+ *  - El oro por combate cubre las pociones que gasta y deja ~40-60% para equipo.
+ *
+ * Fuente de verdad: al arrancar, NPCManager.syncOnlineSpawns copia estos valores a la BD.
+ */
+
+/**
+ * npcTypeId -> stats, recompensas y reaparición.
+ * designLevel: nivel del jugador para el que está pensada la zona (no lo usa el juego, solo el simulador).
+ */
+export const MONSTER_BALANCE = {
+  1:  { designLevel: 1,  level: 1,  hp: 60,  minHit: 4,  maxHit: 7,  defense: 2,  evasion: 5,  experience: 20,   gold: 18,  respawnTime: 15000 }, // Goblin
+  3:  { designLevel: 2,  level: 2,  hp: 60,  minHit: 5,  maxHit: 9,  defense: 3,  evasion: 6,  experience: 28,   gold: 22,  respawnTime: 18000 }, // Lobo Salvaje
+  2:  { designLevel: 3,  level: 3,  hp: 90,  minHit: 5,  maxHit: 8,  defense: 4,  evasion: 6,  experience: 40,   gold: 30,  respawnTime: 20000 }, // Araña Gigante
+  4:  { designLevel: 6,  level: 6,  hp: 140, minHit: 5,  maxHit: 9,  defense: 6,  evasion: 8,  experience: 75,   gold: 40,  respawnTime: 25000 }, // Goblin Bandido
+  5:  { designLevel: 9,  level: 9,  hp: 170, minHit: 7,  maxHit: 11, defense: 8,  evasion: 12, experience: 120,  gold: 50,  respawnTime: 25000 }, // Lobo Sombrío
+  6:  { designLevel: 12, level: 12, hp: 240, minHit: 7,  maxHit: 12, defense: 9,  evasion: 14, experience: 180,  gold: 65,  respawnTime: 25000 }, // Araña de Cueva
+  7:  { designLevel: 16, level: 16, hp: 290, minHit: 9,  maxHit: 15, defense: 14, evasion: 10, experience: 280,  gold: 70,  respawnTime: 30000 }, // Orco Guerrero
+  8:  { designLevel: 20, level: 20, hp: 390, minHit: 9,  maxHit: 15, defense: 16, evasion: 16, experience: 400,  gold: 80,  respawnTime: 30000 }, // Huargo de Montaña
+  9:  { designLevel: 24, level: 24, hp: 440, minHit: 11, maxHit: 19, defense: 20, evasion: 18, experience: 560,  gold: 95,  respawnTime: 35000 }, // Tejedora Abisal
+  10: { designLevel: 28, level: 28, hp: 870, minHit: 14, maxHit: 24, defense: 26, evasion: 14, experience: 2500, gold: 300, respawnTime: 60000, boss: true } // Señor de la Guerra Orco
+};
+
+/** Copia stats/recompensas/reaparición de MONSTER_BALANCE sobre una definición de tipo de NPC (muta y devuelve def). */
+export function applyMonsterBalance(def) {
+  const b = MONSTER_BALANCE[def.npcTypeId];
+  if (!b) return def;
+  def.stats = {
+    ...(def.stats || {}),
+    level: b.level, hp: b.hp, maxHp: b.hp, minHit: b.minHit, maxHit: b.maxHit,
+    defense: b.defense, magicDefense: Math.floor(b.defense / 2), evasion: b.evasion
+  };
+  def.rewards = { ...(def.rewards || {}), experience: b.experience, gold: b.gold };
+  def.spawnConfig = { ...(def.spawnConfig || {}), respawnTime: b.respawnTime };
+  return def;
+}
+
+/** Daño cuerpo a cuerpo del jugador: 10-20 + 2/nivel + bonus del arma equipada. */
+export const PLAYER_MELEE = { min: 10, max: 20, perLevel: 2 };
+
+/** Bonus de daño por arma (ids de js/systems/ItemTypes.js del web). Arma desconocida: DEFAULT_WEAPON_BONUS. */
+export const WEAPON_BONUS = {
+  SWORD: 5, SWORD_IRON: 10, BOW: 4, BOW_ELVEN: 8,
+  AXE: 3, AXE_IRON: 5, PICKAXE: 2, PICKAXE_IRON: 4, FISHING_ROD: 0, FISHING_ROD_GOOD: 0
+};
+export const DEFAULT_WEAPON_BONUS = 3;
+
+/** Reducción de daño recibido (%) por pieza equipada. Se suman y se limitan a MAX_ARMOR_REDUCTION. */
+export const ARMOR_REDUCTION = {
+  SHIELD: 5, SHIELD_IRON: 10,
+  ARMOR_LEATHER: 8, ARMOR_PLATE: 15, ARMOR_PLATE_GOLD: 20, ROBE_MAGE: 3,
+  HELMET_LEATHER: 4, HELMET_FULL: 7, HELMET_GOLD: 10, HOOD_MAGE: 2
+};
+export const MAX_ARMOR_REDUCTION = 45;
+
+export function weaponBonus(weaponId) {
+  if (!weaponId) return 0;
+  return WEAPON_BONUS[weaponId] ?? DEFAULT_WEAPON_BONUS;
+}
+
+/** @param {number} level @param {string|null} weaponId @param {() => number} rand */
+export function playerMeleeDamage(level, weaponId, rand = Math.random) {
+  const { min, max, perLevel } = PLAYER_MELEE;
+  return min + Math.floor(rand() * (max - min + 1)) + perLevel * (level || 1) + weaponBonus(weaponId);
+}
+
+/** % de reducción de daño por el equipo (objeto { slot: itemId }; se ignoran los slots desconocidos). */
+export function armorReduction(equipment) {
+  if (!equipment || typeof equipment !== 'object') return 0;
+  let total = 0;
+  for (const id of Object.values(equipment)) {
+    if (typeof id === 'string') total += ARMOR_REDUCTION[id] || 0;
+  }
+  return Math.min(MAX_ARMOR_REDUCTION, total);
+}
+
+/** Daño de un NPC tras la armadura del objetivo (mínimo 1). */
+export function applyArmor(damage, equipment) {
+  const pct = armorReduction(equipment);
+  return Math.max(1, Math.round(damage * (100 - pct) / 100));
+}
+
+/** Precios de tienda que usa el simulador (deben coincidir con js/entities/NPCTypes.js del web). */
+export const SHOP_REFERENCE = {
+  POTION_RED: { price: 20, heal: 50 },
+  SWORD: 250, SWORD_IRON: 900,
+  SHIELD: 200, SHIELD_IRON: 1200,
+  HELMET_LEATHER: 150, HELMET_FULL: 1000, HELMET_GOLD: 4000,
+  ARMOR_LEATHER: 400, ARMOR_PLATE: 2500, ARMOR_PLATE_GOLD: 8000
+};

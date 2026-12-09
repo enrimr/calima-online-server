@@ -2,6 +2,7 @@ import NPC from '../models/NPC.js';
 import NPCInstance from '../models/NPCInstance.js';
 import Character from '../models/Character.js';
 import { applyClassModifier } from '../config/experienceTable.js';
+import { MONSTER_BALANCE, applyMonsterBalance, applyArmor } from '../config/balance.js';
 import { v4 as uuidv4 } from 'uuid';
 import { EXTRA_MONSTER_TYPES, buildSpawnMaps, getMonsterLook } from '../data/onlineSpawns.js';
 
@@ -61,6 +62,17 @@ class NPCManager {
     for (const def of EXTRA_MONSTER_TYPES) {
       const exists = await NPC.exists({ npcTypeId: def.npcTypeId });
       if (!exists) await NPC.create(def);
+    }
+    // Equilibrio (config/balance.js): stats, recompensas y reaparición siempre según el código
+    for (const id of Object.keys(MONSTER_BALANCE)) {
+      const b = applyMonsterBalance({ npcTypeId: Number(id) });
+      await NPC.updateOne({ npcTypeId: Number(id) }, { $set: {
+        'stats.level': b.stats.level, 'stats.hp': b.stats.hp, 'stats.maxHp': b.stats.maxHp,
+        'stats.minHit': b.stats.minHit, 'stats.maxHit': b.stats.maxHit, 'stats.defense': b.stats.defense,
+        'stats.magicDefense': b.stats.magicDefense, 'stats.evasion': b.stats.evasion,
+        'rewards.experience': b.rewards.experience, 'rewards.gold': b.rewards.gold,
+        'spawnConfig.respawnTime': b.spawnConfig.respawnTime
+      } });
     }
     const byType = buildSpawnMaps(id => this.mapManager.getMap(id), (m, x, y) => this.mapManager.isWalkable(m, x, y));
     const hostile = await NPC.find({ 'behavior.hostile': true });
@@ -494,7 +506,8 @@ class NPCManager {
     // Calcular daño
     const minHit = npcType.stats.minHit || 1;
     const maxHit = npcType.stats.maxHit || 5;
-    const damage = Math.floor(Math.random() * (maxHit - minHit + 1)) + minHit;
+    const rawDamage = Math.floor(Math.random() * (maxHit - minHit + 1)) + minHit;
+    const damage = applyArmor(rawDamage, target.equipment);
     
     // El servidor lleva su propia vida del jugador (ver HealthValidator)
     if (typeof target.hp === 'number') target.hp = Math.max(0, target.hp - damage);
