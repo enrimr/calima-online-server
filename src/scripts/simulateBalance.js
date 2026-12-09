@@ -1,8 +1,8 @@
 /**
- * Informe del simulador de equilibrio: node src/scripts/simulateBalance.js [nivelObjetivo]
+ * Informe del simulador de equilibrio: node src/scripts/simulateBalance.js [nivelObjetivo] [clase]
  */
 import { MONSTER_BALANCE } from '../config/balance.js';
-import { fightStats, simulateRun } from '../systems/BalanceSim.js';
+import { fightStats, simulateRun, SIM_CLASSES, CLASS_PLAYSTYLE } from '../systems/BalanceSim.js';
 
 const NAMES = { 1: 'Goblin', 2: 'Araña Gigante', 3: 'Lobo Salvaje', 4: 'Goblin Bandido', 5: 'Lobo Sombrío',
   6: 'Araña de Cueva', 7: 'Orco Guerrero', 8: 'Huargo de Montaña', 9: 'Tejedora Abisal', 10: 'Señor de la Guerra' };
@@ -19,11 +19,24 @@ for (const [id, m] of Object.entries(MONSTER_BALANCE).sort((a, b) => a[1].design
 }
 
 const target = Number(process.argv[2]) || 28;
-const run = simulateRun({ targetLevel: target });
-console.log(`\n== Partida simulada de guerrero hasta nivel ${target} ==`);
+const cls = process.argv[3] || 'guerrero';
+const run = simulateRun({ targetLevel: target, cls });
+console.log(`\n== Partida simulada de ${cls} hasta nivel ${target} ==`);
 console.log('nivel combates minutos total(h) oro  equipo');
 for (const l of run.levels) {
   console.log(String(l.level).padEnd(5), String(l.kills).padEnd(8), l.minutes.toFixed(1).padEnd(7), (l.totalMinutes / 60).toFixed(1).padEnd(8), String(l.gold).padEnd(4), l.gear);
 }
 const s = run.stats;
 console.log(`\nCombates: ${s.kills}, muertes: ${s.deaths}, pociones: ${s.potions} (${s.potionGold} de ${s.earned} oro ganado = ${(s.potionGold / s.earned * 100).toFixed(0)}%), visitas al sacerdote: ${s.priestVisits}`);
+
+console.log(`\n== Todas las clases hasta nivel ${target} ==`);
+console.log('clase'.padEnd(11), 'estilo'.padEnd(7), 'horas', 'muertes', 'pociones%', 'flechas%', 'meditando%', 'vida perdida/combate (niv 1/6/12/20/24)');
+for (const c of SIM_CLASSES) {
+  const r = simulateRun({ targetLevel: target, cls: c });
+  const st = r.stats, last = r.levels[r.levels.length - 1];
+  const loss = [[1, 1], [6, 4], [12, 6], [20, 8], [24, 9]]
+    .map(([L, id]) => fightStats({ level: L, typeId: id, cls: c, weapon: 'SWORD', spells: ['MAGIC_ARROW', 'FIREBALL'] }).hpLossPct.toFixed(0) + '%').join(' ');
+  const pct = v => `${(v * 100).toFixed(0)}%`;
+  console.log(c.padEnd(11), CLASS_PLAYSTYLE[c].style.padEnd(7), (last.totalMinutes / 60).toFixed(1).padEnd(5), String(st.deaths).padEnd(7),
+    pct(st.potionGold / st.earned).padEnd(9), pct(st.arrowGold / st.earned).padEnd(8), pct(st.restSeconds / st.seconds).padEnd(10), loss);
+}

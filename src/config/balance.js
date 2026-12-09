@@ -94,3 +94,23 @@ export const SHOP_REFERENCE = {
   HELMET_LEATHER: 150, HELMET_FULL: 1000, HELMET_GOLD: 4000,
   ARMOR_LEATHER: 400, ARMOR_PLATE: 2500, ARMOR_PLATE_GOLD: 8000
 };
+
+/**
+ * Hechizos (valores de js/systems/SpellTypes.js del web): daño = min..max + perLevel * nivel.
+ * Ofensivos a +3/nivel (con +1 los magos tardaban 3x en subir y morían). Curar Heridas cura
+ * heal + healPerLevel*nivel: la calcula el cliente (MagicSystem web / NPCController Godot).
+ */
+export const SPELL_BALANCE = {
+  MAGIC_ARROW: { min: 8,  max: 15, perLevel: 3, mana: 10, cooldown: 2 },
+  FIREBALL:    { min: 15, max: 25, perLevel: 3, mana: 20, cooldown: 3 },
+  LIGHTNING:   { min: 25, max: 40, perLevel: 3, mana: 35, cooldown: 4 },
+  POISON:      { min: 3,  max: 5,  perLevel: 0, mana: 22, cooldown: 8 },
+  HEAL_WOUNDS: { heal: [15, 25], healPerLevel: 3, mana: 15, cooldown: 3 }
+};
+
+/** Daño de un hechizo ofensivo, o null si no es ofensivo/no existe. */
+export function spellDamage(spellId, level, rand = Math.random) {
+  const s = SPELL_BALANCE[spellId];
+  if (!s || s.min === undefined) return null;
+  return s.min + Math.floor(rand() * (s.max - s.min + 1)) + Math.round(s.perLevel * (level || 1));
+}

@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { getExpForNextLevel } from '../config/experienceTable.js';
+import { CLASS_LEVEL_MODS, resolveClass } from '../config/classes.js';
 
 const characterSchema = new mongoose.Schema({
   userId: {
@@ -196,32 +197,8 @@ characterSchema.methods.levelUp = function() {
   const oldLevel = this.stats.level;
   this.stats.level += 1;
   
-  // Aumentar stats base según clase (basado en AO)
-  const classModifiers = {
-    // Clases en inglés (Godot client)
-    warrior: { str: 3, dex: 1, int: 0, con: 3, cha: 1, hp: 10, mana: 3 },
-    mage: { str: 0, dex: 1, int: 3, con: 1, cha: 2, hp: 7, mana: 8 },
-    archer: { str: 1, dex: 3, int: 1, con: 2, cha: 1, hp: 9, mana: 4 },
-    cleric: { str: 1, dex: 1, int: 2, con: 2, cha: 3, hp: 8, mana: 7 },
-    thief: { str: 1, dex: 4, int: 1, con: 0, cha: 1, hp: 10, mana: 2 },
-    bard: { str: 1, dex: 2, int: 2, con: 1, cha: 3, hp: 8, mana: 6 },
-    // Clases en español (legacy)
-    guerrero: { str: 3, dex: 1, int: 0, con: 3, cha: 1, hp: 10, mana: 3 },
-    mago: { str: 0, dex: 1, int: 3, con: 1, cha: 2, hp: 7, mana: 8 },
-    arquero: { str: 1, dex: 3, int: 1, con: 2, cha: 1, hp: 9, mana: 4 },
-    clerigo: { str: 1, dex: 1, int: 2, con: 2, cha: 3, hp: 8, mana: 7 },
-    asesino: { str: 2, dex: 3, int: 1, con: 1, cha: 1, hp: 8, mana: 3 },
-    paladin: { str: 2, dex: 1, int: 1, con: 3, cha: 2, hp: 9, mana: 5 },
-    bardo: { str: 1, dex: 2, int: 2, con: 1, cha: 3, hp: 8, mana: 6 },
-    ladron: { str: 1, dex: 4, int: 1, con: 0, cha: 1, hp: 10, mana: 2 },
-    bandido: { str: 2, dex: 2, int: 0, con: 2, cha: 1, hp: 9, mana: 2 },
-    cazador: { str: 2, dex: 3, int: 0, con: 1, cha: 1, hp: 9, mana: 3 },
-    druida: { str: 1, dex: 1, int: 3, con: 1, cha: 2, hp: 8, mana: 7 },
-    trabajador: { str: 2, dex: 2, int: 1, con: 2, cha: 1, hp: 9, mana: 3 },
-    pirata: { str: 2, dex: 2, int: 0, con: 2, cha: 1, hp: 9, mana: 2 }
-  };
-  
-  const mods = classModifiers[this.class] || classModifiers.guerrero;
+  // Aumentar stats base según clase (config/classes.js, basado en AO)
+  const mods = CLASS_LEVEL_MODS[resolveClass(this.class)];
   
   // Aumentar stats (máximo 99)
   this.stats.strength = Math.min(99, this.stats.strength + mods.str);
