@@ -25,7 +25,7 @@ export const TUTORIAL_QUEST = {
       event: 'chat', count: 1,
       title: 'Saluda a los demás',
       description: 'Escribe un mensaje en el chat.',
-      hint: 'Pulsa Enter, escribe un saludo y vuelve a pulsar Enter.',
+      hint: 'Pulsa Enter, escribe un saludo y vuelve a pulsar Enter; en el móvil, toca el botón de chat, escribe y pulsa Enviar.',
       reward: { gold: 10, experience: 10 }
     },
     {
