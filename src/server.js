@@ -1056,7 +1056,7 @@ io.on('connection', (socket) => {
 
       // Guardias de ciudad (los gestiona GuardSystem, no NPCManager)
       if (isGuard) {
-        const wt = spell ? 'magic' : (weaponType === 'ranged' ? 'ranged' : 'melee');
+        const wt = data.spellId ? 'magic' : (weaponType === 'ranged' ? 'ranged' : 'melee');
         const r = guardSystem.damageGuard(instanceId, socket.id, finalDamage, wt);
         socket.emit('attack_npc_result', r.success
           ? { success: true, instanceId, isGuard: true, damage: finalDamage, npcHp: r.hp, npcMaxHp: r.maxHp, npcDied: r.died }
@@ -1075,6 +1075,9 @@ io.on('connection', (socket) => {
       if (!result.success) {
         socket.emit('attack_npc_result', {
           success: false,
+          instanceId,
+          // El cliente quita el NPC si ya no existe/está muerto (evita "cadáveres" visibles)
+          npcGone: true,
           reason: result.reason
         });
         return;
@@ -1111,7 +1114,10 @@ io.on('connection', (socket) => {
         ? guardSystem.castStatus(id, socket.id, STATUS_SPELLS[data && data.spellId])
         : await statusEffects.castOnNPC(socket.id, id, data && data.spellId);
       if (!result.success) {
-        socket.emit('attack_npc_result', { success: false, message: result.reason });
+        socket.emit('attack_npc_result', {
+          success: false, instanceId: id, message: result.reason,
+          npcGone: result.reason === 'NPC no encontrado'
+        });
       }
     } catch (error) {
       console.error('Error en cast_status_spell:', error);
