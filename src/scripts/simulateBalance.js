@@ -40,3 +40,13 @@ for (const c of SIM_CLASSES) {
   console.log(c.padEnd(11), CLASS_PLAYSTYLE[c].style.padEnd(7), (last.totalMinutes / 60).toFixed(1).padEnd(5), String(st.deaths).padEnd(7),
     pct(st.potionGold / st.earned).padEnd(9), pct(st.arrowGold / st.earned).padEnd(8), pct(st.restSeconds / st.seconds).padEnd(10), loss);
 }
+
+console.log('\n== Objetos de inicio (config/startingKits.js): sin kit -> con kit ==');
+console.log('clase'.padEnd(11), 'min a niv 5'.padEnd(14), 'min a niv 10'.padEnd(14), 'oro a niv 10'.padEnd(14), 'horas a niv', target);
+const at = (r, L) => r.levels.find(l => l.level === L) || r.levels[r.levels.length - 1];
+for (const c of SIM_CLASSES) {
+  const [a, b] = [false, true].map(kit => simulateRun({ targetLevel: target, cls: c, kit }));
+  const cmp = (f) => `${f(a)} -> ${f(b)}`.padEnd(14);
+  console.log(c.padEnd(11), cmp(r => at(r, 5).totalMinutes.toFixed(0)), cmp(r => at(r, 10).totalMinutes.toFixed(0)),
+    cmp(r => at(r, 10).gold), cmp(r => (at(r, target).totalMinutes / 60).toFixed(1)));
+}

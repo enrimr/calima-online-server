@@ -9,6 +9,9 @@ import { EXTRA_MONSTER_TYPES, SPAWN_TABLE } from '../data/onlineSpawns.js';
 import { fightStats, simulateRun, SIM_CLASSES } from '../systems/BalanceSim.js';
 import { CLASS_START_STATS, CLASS_LEVEL_MODS, CLASS_ALIASES, resolveClass, classMaxStats } from '../config/classes.js';
 import { spellDamage } from '../config/balance.js';
+import { CLASS_STARTING_KITS, startingInventory, startingEquipment } from '../config/startingKits.js';
+import { CLASS_PLAYSTYLE } from '../systems/BalanceSim.js';
+import { GAME_CONFIG } from '../config/gameConfig.js';
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log(`✅ ${name}`); };
@@ -103,6 +106,41 @@ test('cada clase pierde como mucho un 40% de vida por combate en su zona', () =>
     const r = fightStats({ level: m.designLevel, typeId: Number(id), cls: c, weapon: 'SWORD', spells: ['MAGIC_ARROW', 'FIREBALL'] });
     assert.strictEqual(r.winRate, 1, `${c} pierde contra ${id}`);
     assert(r.hpLossPct <= 40, `${c} vs ${id}: ${r.hpLossPct.toFixed(1)}%`);
+  }
+});
+
+// Ids de js/systems/ItemTypes.js del web que pueden darse al empezar
+const WEB_ITEMS = new Set(['POTION_RED', 'POTION_BLUE', 'ARROW', 'AXE', 'PICKAXE', 'FISHING_ROD', 'SWORD', 'BOW',
+  'SHIELD', 'ARMOR_LEATHER', 'ROBE_MAGE', 'HELMET_LEATHER', 'HOOD_MAGE']);
+const HEAVY_ITEMS = ['SHIELD_IRON', 'ARMOR_PLATE', 'ARMOR_PLATE_GOLD', 'HELMET_FULL', 'HELMET_GOLD'];
+
+test('cada clase tiene objetos de inicio válidos, equipados y sin equipo de hierro', () => {
+  assert.deepStrictEqual(Object.keys(CLASS_STARTING_KITS).sort(), Object.keys(CLASS_START_STATS).sort());
+  for (const c of Object.keys(CLASS_START_STATS)) {
+    const inv = startingInventory(c, GAME_CONFIG.inventory.initialItems);
+    const eq = startingEquipment(c);
+    assert(inv.length > 0 && inv.length <= GAME_CONFIG.inventory.maxSlots, `${c}: ${inv.length} slots`);
+    assert.deepStrictEqual(inv.map(i => i.slot), inv.map((_, i) => i + 1), `${c}: slots`);
+    for (const i of inv) assert(WEB_ITEMS.has(i.itemId) && i.quantity > 0, `${c}: ${i.itemId}`);
+    for (const id of Object.values(eq)) if (id) {
+      assert(inv.some(i => i.itemId === id), `${c}: ${id} equipado pero no en el inventario`);
+      assert(!HEAVY_ITEMS.includes(id), `${c}: ${id} es equipo avanzado`);
+    }
+    const style = CLASS_PLAYSTYLE[c].style;
+    if (style === 'ranged') assert(eq.weapon === 'BOW' && inv.find(i => i.itemId === 'ARROW').quantity >= 100, `${c}: arco y flechas`);
+    if (style === 'melee') assert(eq.weapon, `${c}: arma`);
+    if (style === 'caster') assert(inv.some(i => i.itemId === 'POTION_BLUE'), `${c}: pociones de maná`);
+    assert(inv.some(i => i.itemId === 'POTION_RED'), `${c}: pociones de vida`);
+  }
+  assert.deepStrictEqual(startingInventory('warrior')[0], { slot: 1, itemId: 'SWORD', quantity: 1 });
+});
+
+test('el kit de inicio ayuda sin acelerar la partida ni dar muertes', () => {
+  for (const c of SIM_CLASSES) {
+    const [bare, kit] = [false, true].map(k => simulateRun({ targetLevel: 28, cls: c, kit: k }));
+    const h = r => r.levels[r.levels.length - 1].totalMinutes / 60;
+    assert.strictEqual(kit.stats.deaths, 0, `${c}: muertes`);
+    assert(h(kit) <= h(bare) + 0.05 && h(kit) >= h(bare) * 0.85, `${c}: ${h(bare).toFixed(2)} h -> ${h(kit).toFixed(2)} h`);
   }
 });
 
