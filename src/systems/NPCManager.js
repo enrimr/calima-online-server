@@ -111,6 +111,40 @@ class NPCManager {
     }
   }
 
+  /**
+   * Guarda una instancia de NPC en BD serializando los guardados del mismo documento.
+   * Mongoose lanza ParallelSaveError si se llama a save() mientras otro save() está en
+   * curso (p. ej. el NPC se mueve justo cuando recibe un golpe). Antes eso hacía fallar
+   * el ataque ("Error del servidor") o, si era el golpe mortal, el NPC se quedaba muerto
+   * pero visible para siempre (nunca se emitía npc_died ni se programaba el respawn).
+   * Nunca rechaza: si hay un guardado en curso, se repite al terminar con el estado actual.
+   */
+  persist(instance) {
+    if (!this._saving) this._saving = new WeakMap();
+    const current = this._saving.get(instance);
+    if (current) {
+      current.again = true;
+      return current.promise;
+    }
+    const entry = { again: false, promise: null };
+    entry.promise = (async () => {
+      try {
+        do {
+          entry.again = false;
+          await instance.save();
+        } while (entry.again);
+      } catch (err) {
+        if (err.name !== 'DocumentNotFoundError' && err.name !== 'ParallelSaveError') {
+          console.error('Error guardando instancia de NPC:', err.message);
+        }
+      } finally {
+        this._saving.delete(instance);
+      }
+    })();
+    this._saving.set(instance, entry);
+    return entry.promise;
+  }
+
   /** Casilla caminable más cercana a (x, y) dentro de un radio, o null */
   findNearestWalkable(mapId, x, y, maxRadius = 6) {
     for (let r = 1; r <= maxRadius; r++) {
@@ -306,7 +340,7 @@ class NPCManager {
     instance.lastMovement = Date.now();
     
     // Guardar sin bloquear (no await para evitar ParallelSaveError y DocumentNotFoundError)
-    instance.save().catch(err => {
+    this.persist(instance).catch(err => {
       // Silenciar errores comunes que no son críticos
       if (err.name !== 'ParallelSaveError' && err.name !== 'DocumentNotFoundError') {
         console.error('Error guardando movimiento de NPC:', err);
@@ -414,7 +448,7 @@ class NPCManager {
       instance.state.isInCombat = true;
       
       // Guardar sin bloquear
-      instance.save().catch(err => {
+      this.persist(instance).catch(err => {
         if (err.name !== 'ParallelSaveError' && err.name !== 'DocumentNotFoundError') {
           console.error('Error guardando objetivo de NPC:', err);
         }
@@ -447,7 +481,7 @@ class NPCManager {
       instance.state.isInCombat = false;
       
       // Guardar sin bloquear
-      instance.save().catch(err => {
+      this.persist(instance).catch(err => {
         if (err.name !== 'ParallelSaveError' && err.name !== 'DocumentNotFoundError') {
           console.error('Error guardando reset de objetivo NPC:', err);
         }
@@ -465,7 +499,7 @@ class NPCManager {
       instance.state.isInCombat = false;
       
       // Guardar sin bloquear
-      instance.save().catch(err => {
+      this.persist(instance).catch(err => {
         if (err.name !== 'ParallelSaveError' && err.name !== 'DocumentNotFoundError') {
           console.error('Error guardando reset de objetivo NPC:', err);
         }
@@ -483,7 +517,7 @@ class NPCManager {
       instance.state.isInCombat = false;
       
       // Guardar sin bloquear
-      instance.save().catch(err => {
+      this.persist(instance).catch(err => {
         if (err.name !== 'ParallelSaveError' && err.name !== 'DocumentNotFoundError') {
           console.error('Error guardando reset de objetivo NPC:', err);
         }
@@ -517,7 +551,7 @@ class NPCManager {
     instance.target.lastAttackTime = new Date();
     
     // Guardar sin bloquear
-    instance.save().catch(err => {
+    this.persist(instance).catch(err => {
       if (err.name !== 'ParallelSaveError' && err.name !== 'DocumentNotFoundError') {
         console.error('Error guardando ataque de NPC:', err);
       }
@@ -624,7 +658,7 @@ class NPCManager {
     instance.lastMovement = Date.now();
     
     // Guardar sin bloquear (no await para evitar ParallelSaveError y DocumentNotFoundError)
-    instance.save().catch(err => {
+    this.persist(instance).catch(err => {
       if (err.name !== 'ParallelSaveError' && err.name !== 'DocumentNotFoundError') {
         console.error('Error guardando persecución de NPC:', err);
       }
@@ -686,7 +720,7 @@ class NPCManager {
       }
     }
     
-    await instance.save();
+    await this.persist(instance);
     
     // Broadcast cambio de HP
     this.io.to(instance.position.map).emit('npc_hp_changed', {
@@ -722,6 +756,15 @@ class NPCManager {
     // Detener movimiento y AI
     this.stopNPCTimers(instanceId);
     
+    // Avisar de la muerte ANTES de repartir recompensas: si algo de lo siguiente falla
+    // (BD, jugador desconectado...), los clientes no deben quedarse con el NPC visible.
+    this.io.to(instance.position.map).emit('npc_died', {
+      instanceId,
+      npcName: npcType.name,
+      position: instance.position
+    });
+    
+    try {
     // Calcular y distribuir recompensas
     const rewards = instance.calculateRewards(
       npcType.rewards.experience,
@@ -767,13 +810,9 @@ class NPCManager {
     
     // Dropear items
     await this.dropNPCLoot(instanceId);
-    
-    // Broadcast muerte
-    this.io.to(instance.position.map).emit('npc_died', {
-      instanceId,
-      npcName: npcType.name,
-      position: instance.position
-    });
+    } catch (error) {
+      console.error(`❌ Error repartiendo recompensas/botín de ${npcType.name}:`, error);
+    }
     
     // Programar respawn
     this.scheduleRespawn(instanceId);
@@ -884,7 +923,7 @@ class NPCManager {
       
       instance.spawnedAt = new Date();
       
-      await instance.save();
+      await this.persist(instance);
       
       // Actualizar en memoria
       this.activeNPCs.set(instanceId, {
@@ -1198,7 +1237,7 @@ class NPCManager {
         
         // Guardar en BD (await para asegurar que se guarda)
         try {
-          await instance.save();
+          await this.persist(instance);
           console.log(`    ✓ Guardado en BD exitosamente`);
         } catch (err) {
           if (err.name !== 'ParallelSaveError') {

@@ -10,6 +10,7 @@
     "test:maps": "node src/tests/testMapSync.js",
     "test:status": "node src/tests/testStatusEffects.js",
     "test:guards": "node src/tests/testGuards.js",
+    "test:npc-persist": "node src/tests/testNPCPersist.js",
     "test:health": "node src/tests/testHealth.js",
     "test:priest": "node src/tests/testPriest.js",
     "test:world": "node src/tests/testWorld.js",

@@ -1056,7 +1056,7 @@ io.on('connection', (socket) => {
 
       // Guardias de ciudad (los gestiona GuardSystem, no NPCManager)
       if (isGuard) {
-        const wt = spell ? 'magic' : (weaponType === 'ranged' ? 'ranged' : 'melee');
+        const wt = spellHit !== null ? 'magic' : (weaponType === 'ranged' ? 'ranged' : 'melee');
         const r = guardSystem.damageGuard(instanceId, socket.id, finalDamage, wt);
         socket.emit('attack_npc_result', r.success
           ? { success: true, instanceId, isGuard: true, damage: finalDamage, npcHp: r.hp, npcMaxHp: r.maxHp, npcDied: r.died }
@@ -1075,6 +1075,7 @@ io.on('connection', (socket) => {
       if (!result.success) {
         socket.emit('attack_npc_result', {
           success: false,
+          instanceId,
           reason: result.reason
         });
         return;
