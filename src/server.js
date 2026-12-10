@@ -93,6 +93,7 @@ import mapRoutes from './routes/mapRoutes.js';
 import { checkFactionChange } from './systems/FactionRules.js';
 import { TUTORIAL_QUEST, recordTutorialEvent, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from './systems/Tutorial.js';
 import { BOAT_WOOD_COST, consumeWood, checkBoatRequirements } from './systems/Boat.js';
+import { sanitizeWorkState } from './systems/WorkState.js';
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
 app.use('/api/admin', adminRoutes);
@@ -471,8 +472,9 @@ io.on('connection', (socket) => {
         console.log(`🗺️ ${player.username} cambió de ${oldMap} a ${map}, enviando lista de ${getPlayersInMap(map, socket.id).length} jugadores y ${npcsInNewMap.length} NPCs`);
       }
 
-      // Actualizar posición
+      // Actualizar posición (al moverse deja de trabajar)
       player.position = { x, y, map: map || player.map };
+      player.work = null;
 
       // Actualizar en base de datos (sin esperar)
       Character.findByIdAndUpdate(player.characterId, {
@@ -490,6 +492,16 @@ io.on('connection', (socket) => {
     } catch (error) {
       console.error('Error en player_move:', error);
     }
+  });
+
+  // Trabajando en una profesión (talar, pescar...): los demás ven la herramienta y la animación
+  socket.on('work_state', (data) => {
+    const player = connectedPlayers.get(socket.id);
+    if (!player || !player.map) return;
+    const work = player.isGhost || player.isAlive === false ? null : sanitizeWorkState(data);
+    if (!work && !player.work) return;
+    player.work = work;
+    socket.to(player.map).emit('player_working', { socketId: socket.id, active: !!work, ...(work || {}) });
   });
 
   // Actualización de stats del jugador (COMPLETA)
@@ -1376,7 +1388,8 @@ function getPlayersInMap(mapName, excludeSocketId = null) {
         maxHp: player.maxHp,
         isAlive: player.isAlive,
         isGhost: player.isGhost,
-        faction: player.faction
+        faction: player.faction,
+        work: player.work ? { active: true, ...player.work } : null
       });
     }
   }
