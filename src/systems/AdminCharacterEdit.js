@@ -47,6 +47,28 @@ export function sanitizeInventory(input) {
   return { ok: true, value: out };
 }
 
+export const EQUIPMENT_SLOTS = ['weapon', 'shield', 'helmet', 'armor', 'ring', 'amulet'];
+
+/**
+ * Quita del equipamiento los objetos que ya no están en el inventario.
+ * @returns {{ value: Object, removed: Array<{ slot: string, itemId: string }> }}
+ */
+export function pruneEquipment(equipment, inventory) {
+  const owned = new Set((Array.isArray(inventory) ? inventory : []).map(i => i?.itemId));
+  const value = {};
+  const removed = [];
+  for (const slot of EQUIPMENT_SLOTS) {
+    const itemId = equipment?.[slot] ?? null;
+    if (itemId && !owned.has(itemId)) {
+      removed.push({ slot, itemId });
+      value[slot] = null;
+    } else {
+      value[slot] = itemId || null;
+    }
+  }
+  return { value, removed };
+}
+
 /**
  * Normaliza los hechizos: ['KEY'] o [{ spellId, slot? }] -> [{ spellId, slot 1..10 }] sin duplicados.
  * @returns {{ ok: true, value: Array } | { ok: false, error: string }}

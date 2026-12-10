@@ -3,7 +3,7 @@ import User from '../models/User.js';
 import { connectedPlayers } from '../server.js';
 import NPCInstance from '../models/NPCInstance.js';
 import NPC from '../models/NPC.js';
-import { sanitizeInventory, sanitizeSpells } from '../systems/AdminCharacterEdit.js';
+import { sanitizeInventory, sanitizeSpells, pruneEquipment } from '../systems/AdminCharacterEdit.js';
 
 /**
  * Obtener estadísticas del juego (solo admin/moderator)
@@ -363,6 +363,8 @@ export const updateCharacter = async (req, res) => {
       });
     }
 
+    let unequipped = [];
+
     // Actualizar campos básicos
     if (updates.name) character.name = updates.name;
     if (updates.class) character.class = updates.class;
@@ -412,6 +414,13 @@ export const updateCharacter = async (req, res) => {
       const inv = sanitizeInventory(updates.inventory);
       if (!inv.ok) return res.status(400).json({ success: false, message: inv.error });
       character.inventory = inv.value;
+      // Desequipar lo que ya no esté en el inventario
+      const eq = pruneEquipment(character.equipment?.toObject?.() ?? character.equipment, inv.value);
+      if (eq.removed.length) {
+        for (const { slot } of eq.removed) character.equipment[slot] = null;
+        character.markModified('equipment');
+        unequipped = eq.removed;
+      }
     }
     if (updates.spells !== undefined) {
       const sp = sanitizeSpells(updates.spells);
@@ -452,6 +461,7 @@ export const updateCharacter = async (req, res) => {
         ? 'Personaje actualizado exitosamente. El jugador será desconectado para aplicar los cambios.'
         : 'Personaje actualizado exitosamente',
       data: character,
+      unequipped,
       wasOnline: !!socketId
     });
 
