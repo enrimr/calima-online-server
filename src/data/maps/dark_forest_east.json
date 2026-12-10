@@ -206,6 +206,12 @@
         "count": 8,
         "minLevel": 10,
         "maxLevel": 13
+      },
+      {
+        "type": "monoloco",
+        "count": 4,
+        "minLevel": 11,
+        "maxLevel": 13
       }
     ],
     "spawnAreas": "forest",

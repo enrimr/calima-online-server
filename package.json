@@ -19,6 +19,7 @@
     "test:cors": "node src/tests/testCors.js",
     "test:balance": "node src/tests/testBalance.js",
     "test:boat": "node src/tests/testBoat.js",
+    "test:monoloco": "node src/tests/testMonoloco.js",
     "test:npcdamage": "node src/tests/testNPCDamage.js",
     "sim:balance": "node src/scripts/simulateBalance.js",
     "build:world": "node src/scripts/buildWorld.js",

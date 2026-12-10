@@ -421,7 +421,7 @@ const WORLD = {
     name: '🌲🌑 Bosque Oscuro (Este)', description: 'Telarañas por todas partes; al fondo, la entrada a una cueva. Niveles 10-13.', type: 'forest', biome: 'dark_forest',
     pos: [2, 5], adjacent: { west: 'dark_forest_center' },
     portals: [portal(50, 30, 'forest_cave', 30, 34, '🕳️ Cueva de las Arañas')],
-    enemies: enemies('forest', [['wolf', 6, 10, 13], ['spider', 8, 10, 13]])
+    enemies: enemies('forest', [['wolf', 6, 10, 13], ['spider', 8, 10, 13], ['monoloco', 4, 11, 13]])
   },
   forest_cave: {
     name: '🕳️ Cueva de las Arañas', description: 'Cueva húmeda llena de arañas gigantes. Niveles 11-14.', type: 'dungeon', kind: 'cave',

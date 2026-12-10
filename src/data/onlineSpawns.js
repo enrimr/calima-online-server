@@ -37,6 +37,7 @@ export const EXTRA_MONSTER_TYPES = [
   enemy(8, 'Huargo de Montaña', 'Lobo gigante de las cumbres heladas', 303, 20, 520, 26, 40, 16, 16, 600, 95, 30000),
   enemy(9, 'Tejedora Abisal', 'Araña colosal de las mazmorras profundas', 302, 24, 700, 32, 48, 20, 18, 820, 130, 35000, { canPoison: true, poisonDamage: 8 }),
   enemy(10, 'Señor de la Guerra Orco', 'El caudillo que custodia la cima', 301, 28, 1100, 40, 60, 26, 14, 1400, 250, 60000),
+  enemy(13, 'Monoloco', 'Un mono verde chiflado de brazos larguísimos que salta entre los árboles del bosque oscuro', 303, 13, 230, 8, 13, 8, 22, 210, 60, 25000),
   // Isla del Dragón (solo se llega navegando en barca)
   enemy(11, 'León Fiero', 'Un león enorme y feroz que caza en la Isla del Dragón', 303, 32, 950, 18, 30, 24, 22, 1800, 260, 45000),
   enemy(12, 'Gran Dragón Ancestral', 'Un dragón gigantesco que duerme en la guarida de ceniza de la isla', 301, 40, 4000, 30, 50, 34, 10, 12000, 2500, 300000)
@@ -50,7 +51,7 @@ EXTRA_MONSTER_TYPES.forEach(applyMonsterBalance);
 export const MONSTER_LOOKS = {
   1: 'goblin', 2: 'spider', 3: 'wolf',
   4: 'bandit', 5: 'wolf', 6: 'spider', 7: 'orc', 8: 'wolf', 9: 'spider', 10: 'orc',
-  11: 'lion', 12: 'great_dragon',
+  11: 'lion', 12: 'great_dragon', 13: 'monoloco',
   100: 'priest'
 };
 const LOOK_BY_BODY = { 301: 'goblin', 302: 'spider', 303: 'wolf' };
@@ -72,7 +73,7 @@ export const SPAWN_TABLE = {
   bandit_cave:          [[4, 7], [2, 2]],
   dark_forest_south:    [[5, 4], [2, 4]],
   dark_forest_center:   [[5, 4], [6, 3]],
-  dark_forest_east:     [[5, 4], [6, 4]],
+  dark_forest_east:     [[5, 4], [6, 4], [13, 4]],
   forest_cave:          [[6, 7], [5, 2]],
   dark_forest_north:    [[5, 4], [6, 3], [7, 1]],
   forest_crypt:         [[7, 4], [6, 3]],
