@@ -182,7 +182,8 @@
   "npcs": [],
   "adjacentMaps": {
     "north": "forest_outskirts_2",
-    "west": "desert_ruins"
+    "west": "desert_ruins",
+    "south": "dragon_isle"
   },
   "enemies": {
     "enabled": true,

@@ -1,0 +1,38 @@
+// node src/tests/testBoat.js — barca: coste en madera y navegación por agua
+import assert from 'assert';
+import { BOAT_WOOD_COST, countWood, consumeWood } from '../systems/Boat.js';
+import { getInstance } from '../systems/MapManager.js';
+import { SPAWN_TABLE, EXTRA_MONSTER_TYPES, getMonsterLook } from '../data/onlineSpawns.js';
+
+assert.strictEqual(BOAT_WOOD_COST, 10000);
+const inv = [{ slot: 1, itemId: 'WOOD', quantity: 6000 }, { slot: 2, itemId: 'AXE', quantity: 1 }, { slot: 3, itemId: 'WOOD', quantity: 4500 }];
+assert.strictEqual(countWood(inv), 10500);
+assert.strictEqual(consumeWood(inv.slice(0, 2), BOAT_WOOD_COST).ok, false);
+const r = consumeWood(inv, BOAT_WOOD_COST);
+assert.ok(r.ok);
+assert.deepStrictEqual(r.inventory, [{ slot: 2, itemId: 'AXE', quantity: 1 }, { slot: 3, itemId: 'WOOD', quantity: 500 }]);
+
+const mm = getInstance();
+await mm.loadAllMaps();
+const coast = mm.maps.get('sunny_coast');
+const isle = mm.maps.get('dragon_isle');
+assert.ok(isle, 'dragon_isle cargado');
+assert.strictEqual(coast.adjacentMaps.south, 'dragon_isle');
+assert.strictEqual(isle.adjacentMaps.north, 'sunny_coast');
+// Mar al sur de la playa: bloqueado a pie, navegable con barca
+const y = 38, x = 29;
+assert.strictEqual(mm.validateMovement('sunny_coast', x, y - 1, x, y).valid, false);
+assert.strictEqual(mm.validateMovement('sunny_coast', x, y - 1, x, y, { hasBoat: true }).valid, true);
+// Ruta marítima: desde la orilla norte de la isla se llega navegando hasta la playa de desembarco
+const base = isle.layers.base;
+let row = 0;
+while (base[row][29] === 1) row++;
+assert.ok(row > 3 && mm.isWalkable('dragon_isle', 29, row), 'playa de desembarco al final de la ruta');
+
+assert.deepStrictEqual(SPAWN_TABLE.dragon_isle, [[11, 6], [12, 1]]);
+const lion = EXTRA_MONSTER_TYPES.find(t => t.npcTypeId === 11);
+const dragon = EXTRA_MONSTER_TYPES.find(t => t.npcTypeId === 12);
+assert.strictEqual(getMonsterLook(lion), 'lion');
+assert.strictEqual(getMonsterLook(dragon), 'great_dragon');
+assert.ok(dragon.stats.hp >= 4000 && lion.stats.hp > 870, 'monstruos más duros que el jefe de la cima');
+console.log('✅ testBoat OK');

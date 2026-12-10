@@ -28,6 +28,8 @@
  *        newbie_city ─ training_fields ─ forest_outskirts_2 ─ forest_outskirts_3 ── [bandit_cave]
  *                                             |
  *                          desert_ruins ─ sunny_coast
+ *                                             ≈ (by sea: needs a boat)
+ *                                         dragon_isle
  *
  * Side branch in the mountains: volcano_crater ─ mountain_pass_middle.
  *
@@ -195,6 +197,30 @@ function coast(id, def) {
   blob(g, 46, 35, 2, T.SAND, rand);
   g[35][46] = T.PALM_TREE; g[34][45] = T.ROCK;
   return finishOutdoor(g, def, rand, T.SAND);
+}
+
+/** Island surrounded by sea (reachable only by boat): beach ring, wild meadow and the dragon's ashen lair to the south. */
+function island(id, def) {
+  const rand = rng(id);
+  const g = grid(T.WATER);
+  const cx = 30, cy = 23;
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const e = Math.hypot((x - cx) / 21, (y - cy) / 13) + (rand() - 0.5) * 0.1;
+    const r = rand();
+    if (e < 0.75) g[y][x] = r < 0.07 ? T.TREE : r < 0.1 ? T.ROCK : r < 0.12 ? T.DEAD_TREE : T.GRASS;
+    else if (e < 1) g[y][x] = r < 0.05 ? T.PALM_TREE : r < 0.09 ? T.SEASHELL : T.SAND;
+    else if (e < 1.12 && r < 0.12) g[y][x] = T.CORAL;
+  }
+  // Dragon's lair: scorched ground ringed by volcanic rock
+  blob(g, 30, 30, 5, T.ASH, rand);
+  for (let i = 0; i < 10; i++) {
+    const a = rand() * Math.PI * 2;
+    const x = Math.round(30 + Math.cos(a) * 6), y = Math.round(30 + Math.sin(a) * 4);
+    if (inside(x, y) && g[y][x] !== T.WATER) g[y][x] = T.VOLCANIC_ROCK;
+  }
+  // Open sea lane from the north edge down to the landing beach (sailing route)
+  for (let y = 0; y < 11; y++) for (const x of EXIT.north.xs) if (g[y][x] !== T.SAND) g[y][x] = T.WATER;
+  return finishOutdoor(g, def, rand, T.GRASS);
 }
 
 /** Desert with the remains of an old walled town: broken walls, columns and flagstones. */
@@ -470,7 +496,7 @@ const WORLD = {
   },
   sunny_coast: {
     name: '🏖️ Playa de las Caracolas', description: 'Arena, palmeras y arrecifes de coral al sur del bosque. Niveles 3-6.', type: 'beach', generator: 'coast',
-    pos: [2, 9], adjacent: { north: 'forest_outskirts_2', west: 'desert_ruins' },
+    pos: [2, 9], adjacent: { north: 'forest_outskirts_2', west: 'desert_ruins' }, sea: { south: 'dragon_isle' },
     treasures: [chest(52, 24, [{ type: 'gold', quantity: 90 }, { type: 'consumable', id: 'health_potion', quantity: 2 }])],
     enemies: enemies('beach', [['slime', 6, 3, 5], ['goblin', 4, 4, 6]])
   },
@@ -486,6 +512,13 @@ const WORLD = {
     pos: [0, 2], adjacent: { east: 'mountain_pass_middle' }, cone: [16, 8],
     treasures: [chest(50, 30, [{ type: 'gold', quantity: 500 }, { type: 'consumable', id: 'health_potion', quantity: 4 }])],
     enemies: enemies('volcanic', [['orc', 6, 19, 22], ['troll', 4, 19, 22], ['mountain_giant', 1, 21, 22]])
+  },
+  dragon_isle: {
+    name: '🐉 Isla del Dragón', description: 'Isla salvaje al sur del mar: solo se llega en barca. Leones fieros y un dragón enorme. Niveles 30-40.', type: 'island', generator: 'island',
+    pos: [2, 10], adjacent: {}, sea: { north: 'sunny_coast' },
+    spawn: { x: 29, y: 12 },
+    treasures: [chest(30, 31, [{ type: 'gold', quantity: 3000 }, { type: 'consumable', id: 'health_potion', quantity: 6 }])],
+    enemies: enemies('island', [['lion', 6, 30, 34], ['great_dragon', 1, 40, 40]])
   },
   mountain_peak: {
     name: '🏔️ Cima de la Montaña', description: 'El final del viaje: la guarida del dragón. Niveles 26-30.', type: 'mountain', biome: 'peak',
@@ -519,7 +552,7 @@ function patchNewbieCity() {
 }
 
 function buildMap(id, def) {
-  const CUSTOM = { coast, desert, volcanic };
+  const CUSTOM = { coast, desert, volcanic, island };
   const base = def.town ? town(id, def) : def.kind ? underground(id, def) : def.generator ? CUSTOM[def.generator](id, def) : outdoor(id, def);
   const empty = () => grid(0);
   return {
@@ -531,7 +564,8 @@ function buildMap(id, def) {
     layers: { base, props: [], roofs: empty(), doors: empty(), windows: empty() },
     portals: def.portals || [],
     npcs: def.npcs || [],
-    adjacentMaps: def.adjacent,
+    // `sea` exits are only reachable by boat (no road is carved towards them)
+    adjacentMaps: { ...def.adjacent, ...(def.sea || {}) },
     enemies: def.enemies || { enabled: false },
     playerSpawn: def.spawn || { x: 29, y: 20 },
     ...(def.treasures ? { treasures: def.treasures } : {})

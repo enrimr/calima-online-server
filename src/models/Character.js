@@ -29,6 +29,8 @@ const characterSchema = new mongoose.Schema({
     enum: ['ciudadano', 'criminal', 'armada', 'caos', 'neutral'],
     default: 'ciudadano'
   },
+  // Barca construida con madera: permite navegar por el agua (p. ej. hasta la Isla del Dragón)
+  hasBoat: { type: Boolean, default: false },
   
   // Apariencia
   appearance: {

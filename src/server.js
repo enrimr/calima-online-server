@@ -92,6 +92,7 @@ import maintenanceRoutes from './routes/maintenanceRoutes.js';
 import mapRoutes from './routes/mapRoutes.js';
 import { checkFactionChange } from './systems/FactionRules.js';
 import { TUTORIAL_QUEST, recordTutorialEvent, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from './systems/Tutorial.js';
+import { BOAT_WOOD_COST, consumeWood } from './systems/Boat.js';
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
 app.use('/api/admin', adminRoutes);
@@ -303,6 +304,7 @@ io.on('connection', (socket) => {
         username: character.name,
         position: savedPosition,
         map: savedPosition.map,
+        hasBoat: !!character.hasBoat,
         class: character.class,
         level: character.stats.level,
         appearance: character.appearance,
@@ -406,7 +408,8 @@ io.on('connection', (socket) => {
           player.position.x,
           player.position.y,
           x,
-          y
+          y,
+          { hasBoat: !!player.hasBoat }
         );
 
         if (!validation.valid) {
@@ -490,6 +493,37 @@ io.on('connection', (socket) => {
   });
 
   // Actualización de stats del jugador (COMPLETA)
+  // Construir una barca con madera (BOAT_WOOD_COST): permite navegar por el agua
+  socket.on('build_boat', async (data) => {
+    try {
+      const player = connectedPlayers.get(socket.id);
+      if (!player) return;
+      const character = await Character.findById(player.characterId);
+      if (!character) return;
+      if (character.hasBoat) {
+        player.hasBoat = true;
+        socket.emit('boat_built', { hasBoat: true, alreadyHad: true });
+        return;
+      }
+      // El inventario lo reporta el cliente (igual que en update_stats); si llega, se usa el más reciente
+      if (data && Array.isArray(data.inventory)) character.inventory = data.inventory;
+      const result = consumeWood(character.inventory, BOAT_WOOD_COST);
+      if (!result.ok) {
+        socket.emit('boat_build_failed', { reason: 'not_enough_wood', have: result.have, need: BOAT_WOOD_COST });
+        return;
+      }
+      character.inventory = result.inventory;
+      character.hasBoat = true;
+      character.markModified('inventory');
+      await character.save();
+      player.hasBoat = true;
+      console.log(`⛵ ${player.username} ha construido una barca`);
+      socket.emit('boat_built', { hasBoat: true, inventory: result.inventory });
+    } catch (error) {
+      console.error('Error en build_boat:', error);
+    }
+  });
+
   socket.on('update_stats', async (data) => {
     try {
       const player = connectedPlayers.get(socket.id);

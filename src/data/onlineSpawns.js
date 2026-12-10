@@ -36,7 +36,10 @@ export const EXTRA_MONSTER_TYPES = [
   enemy(7, 'Orco Guerrero', 'Un orco curtido de las montañas', 301, 17, 420, 22, 34, 14, 10, 480, 80, 30000),
   enemy(8, 'Huargo de Montaña', 'Lobo gigante de las cumbres heladas', 303, 20, 520, 26, 40, 16, 16, 600, 95, 30000),
   enemy(9, 'Tejedora Abisal', 'Araña colosal de las mazmorras profundas', 302, 24, 700, 32, 48, 20, 18, 820, 130, 35000, { canPoison: true, poisonDamage: 8 }),
-  enemy(10, 'Señor de la Guerra Orco', 'El caudillo que custodia la cima', 301, 28, 1100, 40, 60, 26, 14, 1400, 250, 60000)
+  enemy(10, 'Señor de la Guerra Orco', 'El caudillo que custodia la cima', 301, 28, 1100, 40, 60, 26, 14, 1400, 250, 60000),
+  // Isla del Dragón (solo se llega navegando en barca)
+  enemy(11, 'León Fiero', 'Un león enorme y feroz que caza en la Isla del Dragón', 303, 32, 950, 18, 30, 24, 22, 1800, 260, 45000),
+  enemy(12, 'Gran Dragón Ancestral', 'Un dragón gigantesco que duerme en la guarida de ceniza de la isla', 301, 40, 4000, 30, 50, 34, 10, 12000, 2500, 300000)
 ];
 EXTRA_MONSTER_TYPES.forEach(applyMonsterBalance);
 
@@ -47,6 +50,7 @@ EXTRA_MONSTER_TYPES.forEach(applyMonsterBalance);
 export const MONSTER_LOOKS = {
   1: 'goblin', 2: 'spider', 3: 'wolf',
   4: 'bandit', 5: 'wolf', 6: 'spider', 7: 'orc', 8: 'wolf', 9: 'spider', 10: 'orc',
+  11: 'lion', 12: 'great_dragon',
   100: 'priest'
 };
 const LOOK_BY_BODY = { 301: 'goblin', 302: 'spider', 303: 'wolf' };
@@ -80,7 +84,8 @@ export const SPAWN_TABLE = {
   mountain_peak:        [[9, 3], [8, 2], [10, 1]],
   sunny_coast:          [[1, 4], [3, 3]],
   desert_ruins:         [[4, 4], [2, 3], [3, 2]],
-  volcano_crater:       [[7, 4], [8, 3]]
+  volcano_crater:       [[7, 4], [8, 3]],
+  dragon_isle:          [[11, 6], [12, 1]]
 };
 
 const MIN_DIST_POI = 5;   // casillas libres alrededor de portales/NPCs/aparición del jugador

@@ -24,7 +24,10 @@ export const MONSTER_BALANCE = {
   7:  { designLevel: 16, level: 16, hp: 290, minHit: 9,  maxHit: 15, defense: 14, evasion: 10, experience: 280,  gold: 70,  respawnTime: 30000 }, // Orco Guerrero
   8:  { designLevel: 20, level: 20, hp: 390, minHit: 9,  maxHit: 15, defense: 16, evasion: 16, experience: 400,  gold: 80,  respawnTime: 30000 }, // Huargo de Montaña
   9:  { designLevel: 24, level: 24, hp: 440, minHit: 11, maxHit: 19, defense: 20, evasion: 18, experience: 560,  gold: 95,  respawnTime: 35000 }, // Tejedora Abisal
-  10: { designLevel: 28, level: 28, hp: 870, minHit: 14, maxHit: 24, defense: 26, evasion: 14, experience: 2500, gold: 300, respawnTime: 60000, boss: true } // Señor de la Guerra Orco
+  10: { designLevel: 28, level: 28, hp: 870, minHit: 14, maxHit: 24, defense: 26, evasion: 14, experience: 2500, gold: 300, respawnTime: 60000, boss: true }, // Señor de la Guerra Orco
+  // Isla del Dragón (solo en barca): zona post-final, muy difícil
+  11: { designLevel: 32, level: 32, hp: 950,  minHit: 18, maxHit: 30, defense: 24, evasion: 22, experience: 1800,  gold: 260,  respawnTime: 45000, hardZone: true }, // León Fiero
+  12: { designLevel: 40, level: 40, hp: 4000, minHit: 30, maxHit: 50, defense: 34, evasion: 10, experience: 12000, gold: 2500, respawnTime: 300000, boss: true } // Gran Dragón Ancestral
 };
 
 /** Copia stats/recompensas/reaparición de MONSTER_BALANCE sobre una definición de tipo de NPC (muta y devuelve def). */
