@@ -149,6 +149,7 @@ app.use((err, req, res, next) => {
 // Almacenar jugadores conectados
 const connectedPlayers = new Map(); // socketId -> { userId, characterId, username, position, map }
 const characterSockets = new Map(); // characterId -> socketId (para desconexión forzada)
+const adminLockedSockets = new Set(); // sockets cuyo personaje editó un admin: se ignoran sus guardados hasta desconectar
 
 // ==================== PURE WEBSOCKET BRIDGE ====================
 
@@ -548,6 +549,7 @@ io.on('connection', (socket) => {
     try {
       const player = connectedPlayers.get(socket.id);
       if (!player) return;
+      if (adminLockedSockets.has(socket.id)) return; // no pisar los cambios del admin
 
       const character = await Character.findById(player.characterId);
       if (!character) return;
@@ -1332,6 +1334,7 @@ io.on('connection', (socket) => {
 
   // Desconexión (con guardado completo)
   socket.on('disconnect', async () => {
+    adminLockedSockets.delete(socket.id);
     statusEffects.clearPlayer(socket.id);
     guardSystem.clearPlayer(socket.id);
     try {
@@ -1426,4 +1429,4 @@ if (process.env.VERCEL !== '1') {
 export default app;
 
 // Exportar para uso interno
-export { io, connectedPlayers, characterSockets, httpServer };
+export { io, connectedPlayers, characterSockets, adminLockedSockets, httpServer };

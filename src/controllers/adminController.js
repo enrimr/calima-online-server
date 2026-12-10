@@ -3,6 +3,7 @@ import User from '../models/User.js';
 import { connectedPlayers } from '../server.js';
 import NPCInstance from '../models/NPCInstance.js';
 import NPC from '../models/NPC.js';
+import { sanitizeInventory, sanitizeSpells } from '../systems/AdminCharacterEdit.js';
 
 /**
  * Obtener estadísticas del juego (solo admin/moderator)
@@ -406,14 +407,27 @@ export const updateCharacter = async (req, res) => {
       character.criminalStatus = updates.criminalStatus;
     }
 
+    // Inventario y hechizos (lista completa: sustituye a la actual)
+    if (updates.inventory !== undefined) {
+      const inv = sanitizeInventory(updates.inventory);
+      if (!inv.ok) return res.status(400).json({ success: false, message: inv.error });
+      character.inventory = inv.value;
+    }
+    if (updates.spells !== undefined) {
+      const sp = sanitizeSpells(updates.spells);
+      if (!sp.ok) return res.status(400).json({ success: false, message: sp.error });
+      character.spells = sp.value;
+    }
+
     await character.save();
 
     // IMPORTANTE: Si el personaje está online, desconectarlo para que recargue con los nuevos datos
     // Esto evita que los datos en memoria sobrescriban los cambios del admin
-    const { characterSockets, io } = await import('../server.js');
+    const { characterSockets, adminLockedSockets, io } = await import('../server.js');
     const socketId = characterSockets.get(characterId);
     
     if (socketId) {
+      adminLockedSockets.add(socketId);
       console.log(`⚠️ Personaje ${character.name} estaba online - desconectando para aplicar cambios del admin...`);
       
       // Enviar notificación al cliente antes de desconectar
