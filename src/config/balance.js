@@ -13,6 +13,7 @@
 /**
  * npcTypeId -> stats, recompensas y reaparición.
  * designLevel: nivel del jugador para el que está pensada la zona (no lo usa el juego, solo el simulador).
+ * wild: criatura salvaje de los mapas; el simulador de progresión no la toma como monstruo de referencia.
  */
 export const MONSTER_BALANCE = {
   1:  { designLevel: 1,  level: 1,  hp: 60,  minHit: 4,  maxHit: 7,  defense: 2,  evasion: 5,  experience: 20,   gold: 18,  respawnTime: 15000 }, // Goblin
@@ -26,6 +27,18 @@ export const MONSTER_BALANCE = {
   9:  { designLevel: 24, level: 24, hp: 440, minHit: 11, maxHit: 19, defense: 20, evasion: 18, experience: 560,  gold: 95,  respawnTime: 35000 }, // Tejedora Abisal
   10: { designLevel: 28, level: 28, hp: 870, minHit: 14, maxHit: 24, defense: 26, evasion: 14, experience: 2500, gold: 300, respawnTime: 60000, boss: true }, // Señor de la Guerra Orco
   13: { designLevel: 13, level: 13, hp: 230, minHit: 8,  maxHit: 13, defense: 8,  evasion: 22, experience: 210,  gold: 60,  respawnTime: 25000 }, // Monoloco (ágil: esquiva mucho)
+  // Criaturas salvajes de los mapas (antes solo existían en local en el cliente web)
+  14: { designLevel: 1,  level: 2,  hp: 50,  minHit: 4,  maxHit: 7,  defense: 1,  evasion: 3,  experience: 15,  gold: 12,  respawnTime: 15000, wild: true }, // Slime
+  15: { designLevel: 7,  level: 7,  hp: 110, minHit: 5,  maxHit: 8,  defense: 4,  evasion: 18, experience: 70,  gold: 30,  respawnTime: 20000, wild: true }, // Murciélago (rápido, esquiva)
+  16: { designLevel: 11, level: 11, hp: 210, minHit: 8,  maxHit: 13, defense: 10, evasion: 6,  experience: 190, gold: 60,  respawnTime: 25000, wild: true }, // Oso Pardo
+  17: { designLevel: 14, level: 14, hp: 280, minHit: 9,  maxHit: 14, defense: 12, evasion: 6,  experience: 250, gold: 70,  respawnTime: 30000, wild: true }, // Troll de las Cavernas
+  18: { designLevel: 16, level: 16, hp: 260, minHit: 8,  maxHit: 14, defense: 10, evasion: 16, experience: 250, gold: 60,  respawnTime: 30000, wild: true }, // Cabra Montesa
+  19: { designLevel: 18, level: 18, hp: 330, minHit: 10, maxHit: 16, defense: 15, evasion: 8,  experience: 360, gold: 80,  respawnTime: 30000, wild: true }, // Troll
+  20: { designLevel: 22, level: 22, hp: 380, minHit: 11, maxHit: 18, defense: 18, evasion: 10, experience: 480, gold: 90,  respawnTime: 35000, wild: true }, // Troll de Montaña
+  21: { designLevel: 22, level: 23, hp: 370, minHit: 12, maxHit: 20, defense: 18, evasion: 8,  experience: 540, gold: 100, respawnTime: 40000, wild: true }, // Gigante de Montaña
+  22: { designLevel: 24, level: 24, hp: 410, minHit: 11, maxHit: 18, defense: 24, evasion: 4,  experience: 600, gold: 100, respawnTime: 35000, wild: true }, // Gólem de Piedra
+  23: { designLevel: 27, level: 28, hp: 440, minHit: 12, maxHit: 20, defense: 24, evasion: 10, experience: 800, gold: 140, respawnTime: 45000, wild: true }, // Guardián Ancestral
+  24: { designLevel: 30, level: 30, hp: 1150, minHit: 16, maxHit: 26, defense: 28, evasion: 12, experience: 3500, gold: 450, respawnTime: 120000, boss: true, wild: true }, // Dragón (cima de la montaña)
   // Isla del Dragón (solo en barca): zona post-final, muy difícil
   11: { designLevel: 32, level: 32, hp: 950,  minHit: 18, maxHit: 30, defense: 24, evasion: 22, experience: 1800,  gold: 260,  respawnTime: 45000, hardZone: true }, // León Fiero
   12: { designLevel: 40, level: 40, hp: 4000, minHit: 30, maxHit: 50, defense: 34, evasion: 10, experience: 12000, gold: 2500, respawnTime: 300000, boss: true } // Gran Dragón Ancestral
