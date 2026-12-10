@@ -92,7 +92,7 @@ import maintenanceRoutes from './routes/maintenanceRoutes.js';
 import mapRoutes from './routes/mapRoutes.js';
 import { checkFactionChange } from './systems/FactionRules.js';
 import { TUTORIAL_QUEST, recordTutorialEvent, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from './systems/Tutorial.js';
-import { BOAT_WOOD_COST, consumeWood } from './systems/Boat.js';
+import { BOAT_WOOD_COST, consumeWood, checkBoatRequirements } from './systems/Boat.js';
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
 app.use('/api/admin', adminRoutes);
@@ -507,6 +507,14 @@ io.on('connection', (socket) => {
       }
       // El inventario lo reporta el cliente (igual que en update_stats); si llega, se usa el más reciente
       if (data && Array.isArray(data.inventory)) character.inventory = data.inventory;
+      // Serrucho en el inventario y Carpintería mínima (el cliente reporta su nivel, como el inventario)
+      const carpentry = Math.max(Number(character.skills?.carpentry) || 0, Math.min(100, Number(data?.carpentry) || 0));
+      const req = checkBoatRequirements(character.inventory, carpentry);
+      if (!req.ok) {
+        socket.emit('boat_build_failed', req);
+        return;
+      }
+      if (character.skills) character.skills.carpentry = carpentry;
       const result = consumeWood(character.inventory, BOAT_WOOD_COST);
       if (!result.ok) {
         socket.emit('boat_build_failed', { reason: 'not_enough_wood', have: result.have, need: BOAT_WOOD_COST });

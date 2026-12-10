@@ -1,6 +1,6 @@
 // node src/tests/testBoat.js — barca: coste en madera y navegación por agua
 import assert from 'assert';
-import { BOAT_WOOD_COST, countWood, consumeWood } from '../systems/Boat.js';
+import { BOAT_WOOD_COST, countWood, consumeWood, checkBoatRequirements, BOAT_TOOL, BOAT_MIN_CARPENTRY } from '../systems/Boat.js';
 import { getInstance } from '../systems/MapManager.js';
 import { SPAWN_TABLE, EXTRA_MONSTER_TYPES, getMonsterLook } from '../data/onlineSpawns.js';
 
@@ -11,6 +11,15 @@ assert.strictEqual(consumeWood(inv.slice(0, 2), BOAT_WOOD_COST).ok, false);
 const r = consumeWood(inv, BOAT_WOOD_COST);
 assert.ok(r.ok);
 assert.deepStrictEqual(r.inventory, [{ slot: 2, itemId: 'AXE', quantity: 1 }, { slot: 3, itemId: 'WOOD', quantity: 500 }]);
+
+// Herramienta de construcción + Carpintería mínima
+assert.strictEqual(BOAT_TOOL, 'CARPENTER_SAW');
+assert.strictEqual(BOAT_MIN_CARPENTRY, 10);
+assert.deepStrictEqual(checkBoatRequirements(inv, 50), { ok: false, reason: 'no_tool' });
+const withSaw = [...inv, { slot: 4, itemId: 'CARPENTER_SAW', quantity: 1 }];
+assert.deepStrictEqual(checkBoatRequirements(withSaw, 9), { ok: false, reason: 'low_skill', have: 9, need: 10 });
+assert.deepStrictEqual(checkBoatRequirements(withSaw, 10), { ok: true });
+assert.strictEqual(checkBoatRequirements(withSaw, 'x').ok, false);
 
 const mm = getInstance();
 await mm.loadAllMaps();
