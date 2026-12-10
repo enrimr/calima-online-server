@@ -266,17 +266,6 @@
       }
     },
     {
-      "type": "merchant_general",
-      "x": 20,
-      "y": 19,
-      "name": "Mercader Andrés",
-      "dialogue": {
-        "greeting": "¡Bienvenido a mi tienda! ¿Qué deseas comprar?",
-        "trade": "Aquí están mis productos.",
-        "farewell": "¡Vuelve pronto!"
-      }
-    },
-    {
       "type": "recruiter_kingdom",
       "x": 20,
       "y": 8,
@@ -291,8 +280,8 @@
     },
     {
       "type": "recruiter_armada",
-      "x": 32,
-      "y": 12,
+      "x": 35,
+      "y": 17,
       "name": "Almirante Silva",
       "dialogue": {
         "greeting": "Bienvenido a bordo, marinero. Soy el Almirante Silva de la Armada Real.",
