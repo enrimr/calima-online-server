@@ -3,6 +3,22 @@
  * Mismo coste que js/systems/Boat.js del cliente web.
  */
 export const BOAT_WOOD_COST = 10000;
+/** Herramienta de construcción necesaria en el inventario y nivel mínimo de Carpintería (igual que el web) */
+export const BOAT_TOOL = 'CARPENTER_SAW';
+export const BOAT_MIN_CARPENTRY = 10;
+
+/**
+ * Comprueba herramienta y Carpintería antes de gastar madera.
+ * @param {Array} inventory [{ itemId, quantity }]
+ * @param {number} carpentry nivel de Carpintería
+ * @returns {{ ok: true } | { ok: false, reason: 'no_tool'|'low_skill', have?: number, need?: number }}
+ */
+export function checkBoatRequirements(inventory, carpentry) {
+  if (!(inventory || []).some(it => it && it.itemId === BOAT_TOOL)) return { ok: false, reason: 'no_tool' };
+  const level = Math.max(0, Math.min(100, Number(carpentry) || 0));
+  if (level < BOAT_MIN_CARPENTRY) return { ok: false, reason: 'low_skill', have: level, need: BOAT_MIN_CARPENTRY };
+  return { ok: true };
+}
 
 /** Total de madera común (itemId WOOD) en un inventario [{ slot, itemId, quantity }] */
 export function countWood(inventory) {
