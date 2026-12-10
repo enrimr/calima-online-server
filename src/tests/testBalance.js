@@ -30,11 +30,16 @@ test('todos los monstruos del reparto tienen equilibrio definido', () => {
 
 test('cada zona normal cuesta 10-40% de vida con espada a su nivel y nunca mata', () => {
   for (const [id, m] of Object.entries(MONSTER_BALANCE)) {
-    if (m.boss) continue;
+    if (m.boss || m.hardZone) continue; // hardZone: Isla del Dragón, más dura a propósito
     const r = fightStats({ level: m.designLevel, typeId: Number(id), weapon: 'SWORD' });
     assert.strictEqual(r.winRate, 1, `tipo ${id} mata al jugador`);
     assert(r.hpLossPct >= 10 && r.hpLossPct <= 40, `tipo ${id}: ${r.hpLossPct.toFixed(1)}%`);
   }
+});
+
+test('Isla del Dragón: el león es muy duro pero vencible a su nivel con buen equipo', () => {
+  const r = fightStats({ level: 32, typeId: 11, weapon: 'SWORD_IRON', equipment: { shield: 'SHIELD', helmet: 'HELMET_LEATHER', armor: 'ARMOR_LEATHER' } });
+  assert.strictEqual(r.winRate, 1, `${r.winRate}`);
 });
 
 test('el jefe es duro pero vencible con buen equipo', () => {
@@ -102,7 +107,7 @@ test('partida simulada de cada clase: sin muertes y ritmo parecido al guerrero',
 
 test('cada clase pierde como mucho un 40% de vida por combate en su zona', () => {
   for (const c of SIM_CLASSES) for (const [id, m] of Object.entries(MONSTER_BALANCE)) {
-    if (m.boss) continue;
+    if (m.boss || m.hardZone) continue;
     const r = fightStats({ level: m.designLevel, typeId: Number(id), cls: c, weapon: 'SWORD', spells: ['MAGIC_ARROW', 'FIREBALL'] });
     assert.strictEqual(r.winRate, 1, `${c} pierde contra ${id}`);
     assert(r.hpLossPct <= 40, `${c} vs ${id}: ${r.hpLossPct.toFixed(1)}%`);

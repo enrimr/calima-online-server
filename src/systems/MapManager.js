@@ -6,6 +6,7 @@ import { dirname } from 'path';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+const WATER_TILE = 1; // TILES.WATER: navegable solo con barca
 
 /**
  * MapManager - Sistema de gestión de mapas del servidor
@@ -169,6 +170,12 @@ class MapManager {
         return true; // La posición es caminable
     }
 
+    /** true si la casilla es agua (navegable con barca) */
+    isWater(mapId, x, y) {
+        const base = this.maps.get(mapId)?.layers?.base;
+        return !!base && base[y]?.[x] === WATER_TILE;
+    }
+
     /**
      * Valida un movimiento de un jugador
      * @param {string} mapId - ID del mapa actual
@@ -178,7 +185,7 @@ class MapManager {
      * @param {number} toY - Posición Y destino
      * @returns {Object} { valid: boolean, reason?: string, portal?: Object }
      */
-    validateMovement(mapId, fromX, fromY, toX, toY) {
+    validateMovement(mapId, fromX, fromY, toX, toY, { hasBoat = false } = {}) {
         // Verificar que el movimiento sea adyacente (una casilla)
         const dx = Math.abs(toX - fromX);
         const dy = Math.abs(toY - fromY);
@@ -191,7 +198,7 @@ class MapManager {
         }
 
         // Verificar que la casilla destino sea caminable
-        if (!this.isWalkable(mapId, toX, toY)) {
+        if (!this.isWalkable(mapId, toX, toY) && !(hasBoat && this.isWater(mapId, toX, toY))) {
             return {
                 valid: false,
                 reason: 'Posición bloqueada'

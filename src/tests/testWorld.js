@@ -15,30 +15,31 @@ const dir = path.join(__dirname, '../data/maps');
 const maps = {};
 for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.json'))) maps[f.slice(0, -5)] = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
 
-const walk = (m, x, y) => {
+// boat = true: el agua (1) también es navegable (rutas marítimas, p. ej. sunny_coast ⇄ dragon_isle)
+const walk = (m, x, y, boat = false) => {
   const row = m.layers.base[y];
-  return !!row && x >= 0 && x < row.length && WALKABLE.has(row[x]);
+  return !!row && x >= 0 && x < row.length && (WALKABLE.has(row[x]) || (boat && row[x] === 1));
 };
 const OPP = { north: 'south', south: 'north', east: 'west', west: 'east' };
 
-function reachable(m, start) {
+function reachable(m, start, boat = false) {
   const seen = new Set([`${start.x},${start.y}`]);
   const q = [start];
   while (q.length) {
     const { x, y } = q.pop();
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const k = `${x + dx},${y + dy}`;
-      if (!seen.has(k) && walk(m, x + dx, y + dy)) { seen.add(k); q.push({ x: x + dx, y: y + dy }); }
+      if (!seen.has(k) && walk(m, x + dx, y + dy, boat)) { seen.add(k); q.push({ x: x + dx, y: y + dy }); }
     }
   }
   return seen;
 }
 
-function edgeTiles(m, dir) {
+function edgeTiles(m, dir, boat = false) {
   const b = m.layers.base, h = b.length, w = b[0].length, out = [];
   for (let i = 0; i < (dir === 'north' || dir === 'south' ? w : h); i++) {
     const [x, y] = dir === 'north' ? [i, 0] : dir === 'south' ? [i, h - 1] : dir === 'east' ? [w - 1, i] : [0, i];
-    if (walk(m, x, y)) out.push({ x, y });
+    if (walk(m, x, y, boat)) out.push({ x, y });
   }
   return out;
 }
@@ -51,6 +52,7 @@ for (const [id, m] of Object.entries(maps)) {
   const spawn = m.playerSpawn;
   assert.ok(walk(m, spawn.x, spawn.y), `${id}: playerSpawn caminable`);
   const area = reachable(m, spawn);
+  const areaBoat = reachable(m, spawn, true);
   const must = [];
   for (const p of m.portals || []) {
     assert.ok(maps[p.targetMap], `${id}: portal a mapa inexistente ${p.targetMap}`);
@@ -66,21 +68,24 @@ for (const [id, m] of Object.entries(maps)) {
     if (!target) continue;
     assert.ok(maps[target], `${id}: adyacente ${dir} inexistente ${target}`);
     assert.strictEqual(maps[target].adjacentMaps?.[OPP[dir]], id, `${id} ${dir}→${target} debe ser recíproco`);
-    const tiles = edgeTiles(m, dir);
+    let tiles = edgeTiles(m, dir);
+    // Sin salida a pie: debe ser una ruta por mar (solo con barca)
+    const boat = tiles.length === 0;
+    if (boat) tiles = edgeTiles(m, dir, true).map(t => ({ ...t, boat }));
     assert.ok(tiles.length > 0, `${id}: salida ${dir} abierta`);
     // Arriving on the other side keeps the coordinate along the border (como los clientes)
     for (const t of tiles) {
       const b = maps[target].layers.base;
       const tx = dir === 'east' ? 1 : dir === 'west' ? b[0].length - 2 : t.x;
       const ty = dir === 'south' ? 1 : dir === 'north' ? b.length - 2 : t.y;
-      assert.ok(walk(maps[target], tx, ty), `${id} ${dir}: llegada (${tx},${ty}) a ${target} caminable`);
+      assert.ok(walk(maps[target], tx, ty, boat), `${id} ${dir}: llegada (${tx},${ty}) a ${target} caminable`);
     }
     must.push(tiles[0]);
     graph[id].add(target);
   }
   for (const p of must) {
     // NPCs stand on their tile; it's enough to reach a neighbour
-    const ok = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => area.has(`${p.x + dx},${p.y + dy}`));
+    const ok = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => (p.boat ? areaBoat : area).has(`${p.x + dx},${p.y + dy}`));
     if (!ok) { problems++; console.error(`❌ ${id}: (${p.x},${p.y}) ${p.name || p.type || ''} no es alcanzable desde el spawn`); }
   }
 }
