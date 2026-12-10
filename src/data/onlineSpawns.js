@@ -38,6 +38,18 @@ export const EXTRA_MONSTER_TYPES = [
   enemy(9, 'Tejedora Abisal', 'Araña colosal de las mazmorras profundas', 302, 24, 700, 32, 48, 20, 18, 820, 130, 35000, { canPoison: true, poisonDamage: 8 }),
   enemy(10, 'Señor de la Guerra Orco', 'El caudillo que custodia la cima', 301, 28, 1100, 40, 60, 26, 14, 1400, 250, 60000),
   enemy(13, 'Monoloco', 'Un mono verde chiflado de brazos larguísimos que salta entre los árboles del bosque oscuro', 303, 13, 230, 8, 13, 8, 22, 210, 60, 25000),
+  // Criaturas salvajes de los mapas (las mismas que tenía el cliente web en local, ver MONSTER_LOOKS)
+  enemy(14, 'Slime', 'Una masa gelatinosa y saltarina, el primer rival de cualquier aventurero', 301, 2, 50, 4, 7, 1, 3, 15, 12, 15000),
+  enemy(15, 'Murciélago', 'Revolotea en cuevas y criptas; muerde poco pero es muy rápido', 302, 7, 110, 5, 8, 4, 18, 70, 30, 20000),
+  enemy(16, 'Oso Pardo', 'Un oso enorme que defiende su territorio en el bosque oscuro', 303, 11, 210, 8, 13, 10, 6, 190, 60, 25000),
+  enemy(17, 'Troll de las Cavernas', 'Un troll corpulento que acecha en cuevas y criptas', 301, 14, 280, 9, 14, 12, 6, 250, 70, 30000),
+  enemy(18, 'Cabra Montesa', 'Una cabra de cuernos afilados que embiste en los pasos de montaña', 303, 16, 260, 8, 14, 10, 16, 250, 60, 30000),
+  enemy(19, 'Troll', 'Un troll salvaje que merodea por los caminos de montaña y el volcán', 301, 18, 330, 10, 16, 15, 8, 360, 80, 30000),
+  enemy(20, 'Troll de Montaña', 'Un troll de piel pétrea que habita las mazmorras de la montaña', 301, 22, 380, 11, 18, 18, 10, 480, 90, 35000),
+  enemy(21, 'Gigante de Montaña', 'Un gigante que lanza golpes devastadores en las alturas', 301, 23, 370, 12, 20, 18, 8, 540, 100, 40000),
+  enemy(22, 'Gólem de Piedra', 'Un gólem de roca viva, lento pero durísimo', 301, 24, 410, 11, 18, 24, 4, 600, 100, 35000),
+  enemy(23, 'Guardián Ancestral', 'Un antiguo guardián que protege lo más profundo de la montaña', 301, 28, 440, 12, 20, 24, 10, 800, 140, 45000),
+  enemy(24, 'Dragón', 'Un dragón que anida en la cima de la montaña', 301, 30, 1150, 16, 26, 28, 12, 3500, 450, 120000),
   // Isla del Dragón (solo se llega navegando en barca)
   enemy(11, 'León Fiero', 'Un león enorme y feroz que caza en la Isla del Dragón', 303, 32, 950, 18, 30, 24, 22, 1800, 260, 45000),
   enemy(12, 'Gran Dragón Ancestral', 'Un dragón gigantesco que duerme en la guarida de ceniza de la isla', 301, 40, 4000, 30, 50, 34, 10, 12000, 2500, 300000)
@@ -52,6 +64,8 @@ export const MONSTER_LOOKS = {
   1: 'goblin', 2: 'spider', 3: 'wolf',
   4: 'bandit', 5: 'wolf', 6: 'spider', 7: 'orc', 8: 'wolf', 9: 'spider', 10: 'orc',
   11: 'lion', 12: 'great_dragon', 13: 'monoloco',
+  14: 'slime', 15: 'bat', 16: 'bear', 17: 'cave_troll', 18: 'mountain_goat', 19: 'troll',
+  20: 'mountain_troll', 21: 'mountain_giant', 22: 'cave_golem', 23: 'ancient_guardian', 24: 'dragon',
   100: 'priest'
 };
 const LOOK_BY_BODY = { 301: 'goblin', 302: 'spider', 303: 'wolf' };
@@ -66,26 +80,26 @@ export function getMonsterLook(npcType) {
 
 /** mapId -> [[npcTypeId, cantidad], ...] (progresión de nivel siguiendo el camino del mundo) */
 export const SPAWN_TABLE = {
-  training_fields:      [[1, 6], [3, 2]],
-  forest_outskirts_2:   [[1, 4], [3, 4]],
-  forest_outskirts_1:   [[3, 4], [2, 3], [1, 2]],
+  training_fields:      [[1, 6], [3, 2], [14, 8]],
+  forest_outskirts_2:   [[1, 4], [3, 4], [14, 6]],
+  forest_outskirts_1:   [[3, 4], [2, 3], [1, 2], [14, 6]],
   forest_outskirts_3:   [[3, 4], [4, 3]],
-  bandit_cave:          [[4, 7], [2, 2]],
+  bandit_cave:          [[4, 7], [2, 2], [15, 6]],
   dark_forest_south:    [[5, 4], [2, 4]],
-  dark_forest_center:   [[5, 4], [6, 3]],
+  dark_forest_center:   [[5, 4], [6, 3], [16, 4]],
   dark_forest_east:     [[5, 4], [6, 4], [13, 4]],
-  forest_cave:          [[6, 7], [5, 2]],
-  dark_forest_north:    [[5, 4], [6, 3], [7, 1]],
-  forest_crypt:         [[7, 4], [6, 3]],
-  mountain_pass_lower:  [[7, 5], [8, 2]],
-  mountain_pass_middle: [[7, 4], [8, 3]],
-  mountain_pass_upper:  [[8, 4], [7, 3]],
-  mountain_dungeon:     [[8, 4], [9, 3]],
-  mountain_dungeon_deep:[[9, 5], [8, 2]],
-  mountain_peak:        [[9, 3], [8, 2], [10, 1]],
-  sunny_coast:          [[1, 4], [3, 3]],
+  forest_cave:          [[6, 7], [5, 2], [15, 8], [17, 2]],
+  dark_forest_north:    [[5, 4], [6, 3], [7, 1], [16, 5]],
+  forest_crypt:         [[7, 4], [6, 3], [17, 3], [15, 6]],
+  mountain_pass_lower:  [[7, 5], [8, 2], [18, 8], [19, 2]],
+  mountain_pass_middle: [[7, 4], [8, 3], [18, 6], [19, 3]],
+  mountain_pass_upper:  [[8, 4], [7, 3], [19, 4], [21, 1]],
+  mountain_dungeon:     [[8, 4], [9, 3], [20, 6], [22, 4]],
+  mountain_dungeon_deep:[[9, 5], [8, 2], [22, 5], [20, 4], [23, 1]],
+  mountain_peak:        [[9, 3], [8, 2], [10, 1], [21, 3], [23, 2], [24, 1]],
+  sunny_coast:          [[1, 4], [3, 3], [14, 6]],
   desert_ruins:         [[4, 4], [2, 3], [3, 2]],
-  volcano_crater:       [[7, 4], [8, 3]],
+  volcano_crater:       [[7, 4], [8, 3], [19, 4], [21, 1]],
   dragon_isle:          [[11, 6], [12, 1]]
 };
 

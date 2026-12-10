@@ -118,11 +118,11 @@ export function fightStats({ level, typeId, weapon = null, equipment = {}, n = 5
   return { winRate: wins / n, hpLossPct: (lost / n) / maxHp * 100, seconds: secs / n, maxHp };
 }
 
-/** Monstruo (no jefe) más fuerte cuya zona corresponde al nivel. */
+/** Monstruo (no jefe ni criatura salvaje) más fuerte cuya zona corresponde al nivel. */
 export function zoneMonsterFor(level) {
   let best = null;
   for (const [id, m] of Object.entries(MONSTER_BALANCE)) {
-    if (m.boss || m.designLevel > level) continue;
+    if (m.boss || m.wild || m.designLevel > level) continue;
     if (!best || m.designLevel > MONSTER_BALANCE[best].designLevel) best = Number(id);
   }
   return best;
