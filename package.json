@@ -24,6 +24,7 @@
     "test:work": "node src/tests/testWorkState.js",
     "test:monoloco": "node src/tests/testMonoloco.js",
     "test:npcdamage": "node src/tests/testNPCDamage.js",
+    "test:bots": "node src/tests/testBots.js",
     "sim:balance": "node src/scripts/simulateBalance.js",
     "build:world": "node src/scripts/buildWorld.js",
     "seed:npcs": "node src/scripts/seedNPCs.js",

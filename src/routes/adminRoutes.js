@@ -1,5 +1,6 @@
 import express from 'express';
 import { getGameStats, getUsers, updateUser, banUser, getAllCharacters, updateCharacter, getActiveNPCs, regenerateNPCInstances } from '../controllers/adminController.js';
+import { listBots, createBot, updateBot, deleteBot, resurrectBot, teleportBot } from '../controllers/botController.js';
 import { protect } from '../middleware/auth.js';
 
 const router = express.Router();
@@ -27,5 +28,13 @@ router.put('/characters/:characterId', updateCharacter);
 
 // GET /api/admin/npcs - Obtener lista de NPCs activos (solo admin/moderator)
 router.get('/npcs', getActiveNPCs);
+
+// Bots del multijugador (solo admin/moderator)
+router.get('/bots', listBots);
+router.post('/bots', createBot);
+router.put('/bots/:botId', updateBot);
+router.delete('/bots/:botId', deleteBot);
+router.post('/bots/:botId/resurrect', resurrectBot);
+router.post('/bots/:botId/teleport', teleportBot);
 
 export default router;

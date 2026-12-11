@@ -15,6 +15,8 @@ import Character from './models/Character.js';
 import { StatusEffects } from './systems/StatusEffects.js';
 import jwt from 'jsonwebtoken';
 import NPCManager from './systems/NPCManager.js';
+import { BotManager, mongooseBotStore, isBotSocketId } from './systems/BotManager.js';
+import Bot from './models/Bot.js';
 import { getInstance as getMapManager } from './systems/MapManager.js';
 import PureWebSocketBridge from './systems/PureWebSocketBridge.js';
 import { GuardSystem } from './systems/GuardSystem.js';
@@ -172,7 +174,7 @@ guardSystem.onJustice = (player, criminalStatus) =>
 
 // Conectar funciones auxiliares del NPCManager con los datos del servidor
 npcManager.getPlayersInMap = (mapId) => {
-  return getPlayersInMap(mapId);
+  return getPlayersInMap(mapId, null, false); // los NPCs no persiguen a los bots
 };
 
 // Misión de bienvenida: registrar un evento para un jugador conectado
@@ -192,6 +194,11 @@ npcManager.getPlayer = (socketId) => {
 // Inicializar MapManager
 const mapManager = getMapManager();
 
+// ==================== BOTS DEL MULTIJUGADOR ====================
+// Jugadores simulados por el servidor; se gestionan desde el admin (/api/admin/bots)
+const botManager = new BotManager({ io, store: mongooseBotStore(Bot), mapManager });
+app.locals.botManager = botManager;
+
 // Inicializar sistemas después de que la base de datos esté conectada
 setTimeout(async () => {
   try {
@@ -202,6 +209,12 @@ setTimeout(async () => {
     // IMPORTANTE: Asignar MapManager al NPCManager para colisiones
     npcManager.mapManager = mapManager;
     console.log('✅ MapManager asignado a NPCManager');
+
+    // Bots del multijugador (no bloquea el resto del arranque)
+    botManager.load()
+      .then(n => console.log(`✅ BotManager: ${n} bots`))
+      .catch(e => console.error('❌ Error cargando bots:', e.message));
+    botManager.start(GAME_CONFIG.bots?.tickMs ?? 1000);
     
     // Inicializar NPCManager
     await npcManager.initialize();
@@ -239,6 +252,7 @@ setInterval(async () => {
       console.error(`Error en guardado automático para ${playerData.username}:`, error);
     }
   }
+  botManager.saveAll().catch(err => console.error('Error guardando bots:', err.message));
 }, AUTOSAVE_INTERVAL);
 
 // Middleware de autenticación para Socket.io
@@ -831,6 +845,12 @@ io.on('connection', (socket) => {
       console.log(`Tipo de arma: ${weaponType}`);
       console.log(`Posición atacante: (${position.x}, ${position.y})`);
 
+      // Objetivo bot del servidor
+      if (isBotSocketId(targetSocketId)) {
+        attackBot(socket, attacker, data);
+        return;
+      }
+
       // Validar que el objetivo existe
       const defender = connectedPlayers.get(targetSocketId);
       if (!defender) {
@@ -1411,8 +1431,37 @@ io.on('connection', (socket) => {
   });
 });
 
+// Ataque de un jugador a un bot del servidor (sin criminalidad: los bots son de práctica)
+function attackBot(socket, attacker, data) {
+  const { targetSocketId, weaponType, position } = data;
+  const bot = botManager.get(targetSocketId);
+  const fail = (reason) => socket.emit('player_attack_result', { success: false, reason });
+  if (!bot || !bot.active) return fail('Jugador objetivo no encontrado');
+  if (bot.map !== attacker.map) return fail('El jugador objetivo está en otro mapa');
+  if (attacker.hp <= 0 || attacker.isGhost) return fail('No puedes atacar estando muerto');
+  if (!bot.isAlive) return fail('No puedes atacar a un fantasma');
+  const range = weaponType === 'ranged' ? 8 : 1.5;
+  const from = position || attacker.position;
+  if (Math.hypot(from.x - bot.x, from.y - bot.y) > range) return fail('Objetivo fuera de rango');
+  let damage = 10 + Math.floor(Math.random() * 11) + (attacker.level || 1) * 2;
+  const spellHit = data.spellId ? spellDamage(data.spellId, attacker.level || 1) : null;
+  if (spellHit !== null) damage = spellHit;
+  if (bot.equipment.shield) damage -= 3;
+  damage = Math.max(1, damage);
+  const r = botManager.applyDamage(bot.id, damage);
+  if (!r) return fail('Jugador objetivo no encontrado');
+  socket.emit('player_attack_result', {
+    success: true, targetSocketId, targetUsername: bot.name, damage,
+    targetNewHp: bot.hp, targetDied: r.died, criminalityGained: 0
+  });
+  socket.to(attacker.map).emit('combat_action', {
+    attackerSocketId: socket.id, attackerUsername: attacker.username,
+    targetSocketId, targetUsername: bot.name, damage, attackType: weaponType
+  });
+}
+
 // Función auxiliar para obtener jugadores en un mapa con información completa
-function getPlayersInMap(mapName, excludeSocketId = null) {
+function getPlayersInMap(mapName, excludeSocketId = null, includeBots = true) {
   const players = [];
   for (const [socketId, player] of connectedPlayers) {
     // Excluir el jugador especificado (típicamente el que está consultando)
@@ -1439,6 +1488,7 @@ function getPlayersInMap(mapName, excludeSocketId = null) {
       });
     }
   }
+  if (includeBots) players.push(...botManager.playersInMap(mapName));
   return players;
 }
 
