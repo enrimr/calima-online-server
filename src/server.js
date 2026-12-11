@@ -501,7 +501,8 @@ io.on('connection', (socket) => {
     if (!player || !player.map) return;
     const work = player.isGhost || player.isAlive === false ? null : sanitizeWorkState(data);
     if (!work && !player.work) return;
-    player.work = work;
+    // 'caught' es un aviso puntual (captura): no se guarda en el estado persistente
+    if (work) { const { caught, ...persistent } = work; player.work = persistent; } else player.work = null;
     socket.to(player.map).emit('player_working', { socketId: socket.id, active: !!work, ...(work || {}) });
   });
 
