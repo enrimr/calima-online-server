@@ -16,7 +16,7 @@ const clampDir = v => Math.max(-1, Math.min(1, Math.round(Number(v) || 0)));
 
 /**
  * Valida lo que manda el cliente en 'work_state'.
- * @returns {Object|null} { tool, resource, dirX, dirY } o null si deja de trabajar / datos no válidos
+ * @returns {Object|null} { tool, resource, dirX, dirY, caught? } o null si deja de trabajar / datos no válidos
  */
 export function sanitizeWorkState(data) {
   if (!data || data.active === false || !WORK_TOOLS.has(data.tool)) return null;
@@ -24,6 +24,7 @@ export function sanitizeWorkState(data) {
     tool: data.tool,
     resource: WORK_RESOURCES.has(data.resource) ? data.resource : null,
     dirX: clampDir(data.dirX) || 1,
-    dirY: clampDir(data.dirY)
+    dirY: clampDir(data.dirY),
+    ...(data.caught === true ? { caught: true } : {})
   };
 }
