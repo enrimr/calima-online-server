@@ -92,6 +92,7 @@ export function sanitizeSpells(input) {
 export const SKILL_KEYS = [
   'sword', 'axe', 'mace', 'dagger', 'staff', 'bow', 'projectile', 'shield', 'meditation',
   'survival', 'taming', 'mining', 'woodcutting', 'fishing', 'blacksmithing', 'carpentry',
+  'navigation', 'tailoring', 'cooking', 'alchemy', 'trading',
   'lockpicking', 'stealth', 'magic'
 ];
 export const MAX_SKILL = 100;

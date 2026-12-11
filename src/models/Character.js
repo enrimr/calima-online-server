@@ -98,6 +98,11 @@ const characterSchema = new mongoose.Schema({
     blacksmithing: { type: Number, default: 0, min: 0, max: 100 },
     carpentry: { type: Number, default: 0, min: 0, max: 100 },
     navigation: { type: Number, default: 0, min: 0, max: 100 },
+    // Profesiones nuevas: Sastre, Cocinero, Alquimista y Mercader
+    tailoring: { type: Number, default: 0, min: 0, max: 100 },
+    cooking: { type: Number, default: 0, min: 0, max: 100 },
+    alchemy: { type: Number, default: 0, min: 0, max: 100 },
+    trading: { type: Number, default: 0, min: 0, max: 100 },
     lockpicking: { type: Number, default: 0, min: 0, max: 100 },
     stealth: { type: Number, default: 0, min: 0, max: 100 },
     magic: { type: Number, default: 0, min: 0, max: 100 }
