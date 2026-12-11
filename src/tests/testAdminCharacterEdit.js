@@ -1,6 +1,6 @@
 // node src/tests/testAdminCharacterEdit.js — edición de inventario y hechizos desde el admin
 import assert from 'assert';
-import { sanitizeInventory, sanitizeSpells, pruneEquipment, MAX_INVENTORY_SLOTS } from '../systems/AdminCharacterEdit.js';
+import { sanitizeInventory, sanitizeSpells, pruneEquipment, sanitizeSkills, SKILL_KEYS, MAX_INVENTORY_SLOTS } from '../systems/AdminCharacterEdit.js';
 
 // Inventario: respeta slots válidos, reasigna repetidos/ausentes, valida cantidades e ids
 let r = sanitizeInventory([
@@ -42,3 +42,16 @@ assert.deepStrictEqual(eq.removed, [{ slot: 'weapon', itemId: 'SWORD' }, { slot:
 assert.deepStrictEqual(pruneEquipment({ weapon: 'SWORD' }, []).removed, [{ slot: 'weapon', itemId: 'SWORD' }]);
 assert.deepStrictEqual(pruneEquipment(undefined, []).removed, []);
 console.log('✅ pruneEquipment OK');
+
+// Skills: claves conocidas, enteros 0..100, parcial
+assert.deepStrictEqual(sanitizeSkills({ sword: '45', carpentry: 99.7, magic: 0 }), { ok: true, value: { sword: 45, carpentry: 99, magic: 0 } });
+assert.deepStrictEqual(sanitizeSkills({}), { ok: true, value: {} });
+assert.strictEqual(sanitizeSkills({ sword: 101 }).ok, false);
+assert.strictEqual(sanitizeSkills({ sword: -1 }).ok, false);
+assert.strictEqual(sanitizeSkills({ sword: 'abc' }).ok, false);
+assert.strictEqual(sanitizeSkills({ sword: null }).ok, false);
+assert.strictEqual(sanitizeSkills({ __proto__x: 5 }).ok, false);
+assert.strictEqual(sanitizeSkills([1, 2]).ok, false);
+assert.strictEqual(sanitizeSkills('x').ok, false);
+assert.strictEqual(SKILL_KEYS.length, 19);
+console.log('✅ sanitizeSkills OK');

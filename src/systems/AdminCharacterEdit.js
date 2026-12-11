@@ -87,3 +87,32 @@ export function sanitizeSpells(input) {
   if (ids.length > MAX_SPELL_SLOTS) return { ok: false, error: `Máximo ${MAX_SPELL_SLOTS} hechizos` };
   return { ok: true, value: ids.map((spellId, i) => ({ spellId, slot: i + 1 })) };
 }
+
+/** Skills del modelo Character (0..100). */
+export const SKILL_KEYS = [
+  'sword', 'axe', 'mace', 'dagger', 'staff', 'bow', 'projectile', 'shield', 'meditation',
+  'survival', 'taming', 'mining', 'woodcutting', 'fishing', 'blacksmithing', 'carpentry',
+  'lockpicking', 'stealth', 'magic'
+];
+export const MAX_SKILL = 100;
+
+/**
+ * Valida skills: { sword: 50, ... } -> solo claves conocidas, enteros 0..100.
+ * Las claves que no vengan no se tocan (actualización parcial).
+ * @returns {{ ok: true, value: Object } | { ok: false, error: string }}
+ */
+export function sanitizeSkills(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return { ok: false, error: 'Las skills deben ser un objeto' };
+  }
+  const value = {};
+  for (const [key, raw] of Object.entries(input)) {
+    if (!SKILL_KEYS.includes(key)) return { ok: false, error: `Skill desconocida: "${String(key).slice(0, 40)}"` };
+    const n = Number(raw);
+    if (raw === null || raw === '' || !Number.isFinite(n) || n < 0 || n > MAX_SKILL) {
+      return { ok: false, error: `Valor no válido para ${key} (0-${MAX_SKILL})` };
+    }
+    value[key] = Math.floor(n);
+  }
+  return { ok: true, value };
+}
