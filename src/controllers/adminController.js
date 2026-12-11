@@ -3,7 +3,7 @@ import User from '../models/User.js';
 import { connectedPlayers } from '../server.js';
 import NPCInstance from '../models/NPCInstance.js';
 import NPC from '../models/NPC.js';
-import { sanitizeInventory, sanitizeSpells, pruneEquipment } from '../systems/AdminCharacterEdit.js';
+import { sanitizeInventory, sanitizeSpells, pruneEquipment, sanitizeSkills } from '../systems/AdminCharacterEdit.js';
 
 /**
  * Obtener estadísticas del juego (solo admin/moderator)
@@ -426,6 +426,12 @@ export const updateCharacter = async (req, res) => {
       const sp = sanitizeSpells(updates.spells);
       if (!sp.ok) return res.status(400).json({ success: false, message: sp.error });
       character.spells = sp.value;
+    }
+    if (updates.skills !== undefined) {
+      const sk = sanitizeSkills(updates.skills);
+      if (!sk.ok) return res.status(400).json({ success: false, message: sk.error });
+      for (const [key, val] of Object.entries(sk.value)) character.skills[key] = val;
+      character.markModified('skills');
     }
 
     await character.save();
