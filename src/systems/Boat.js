@@ -77,7 +77,7 @@ export function checkVesselRequirements(vessel, inventory, carpentry, characterC
   if (level < v.carpentry) return { ok: false, reason: 'low_skill', have: level, need: v.carpentry };
   return { ok: true };
 }
-export const MAX_INVENTORY_SLOTS = 20;
+export const MAX_INVENTORY_SLOTS = 30;
 
 const plain = it => (it && typeof it.toObject === 'function' ? it.toObject() : { ...it });
 

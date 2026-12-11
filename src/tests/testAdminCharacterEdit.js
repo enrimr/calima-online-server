@@ -21,7 +21,7 @@ assert.strictEqual(sanitizeInventory([{ itemId: '<script>', quantity: 1 }]).ok, 
 assert.strictEqual(sanitizeInventory(Array.from({ length: MAX_INVENTORY_SLOTS + 1 }, () => ({ itemId: 'WOOD' }))).ok, false);
 r = sanitizeInventory(Array.from({ length: MAX_INVENTORY_SLOTS }, () => ({ itemId: 'WOOD' })));
 assert.ok(r.ok);
-assert.deepStrictEqual(r.value.map(i => i.slot), Array.from({ length: 20 }, (_, i) => i + 1));
+assert.deepStrictEqual(r.value.map(i => i.slot), Array.from({ length: 30 }, (_, i) => i + 1));
 
 // Hechizos: claves o {spellId}, sin duplicados, slots consecutivos
 r = sanitizeSpells(['MAGIC_ARROW', { spellId: 'FIREBALL', slot: 7 }, 'MAGIC_ARROW']);

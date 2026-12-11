@@ -55,7 +55,7 @@ console.log('✅ testBoat OK');
   assert.deepStrictEqual(a.inventory, [{ slot: 1, itemId: BOAT_ITEM, quantity: 1 }, { slot: 2, itemId: 'CARPENTER_SAW', quantity: 1 }]);
   assert.strictEqual(countWood(a.inventory), 0, 'la madera se gasta');
   assert.strictEqual(addBoatItem(a.inventory).added, false, 'no se duplica');
-  const full = Array.from({ length: 20 }, (_, i) => ({ slot: i + 1, itemId: 'AXE', quantity: 1 }));
+  const full = Array.from({ length: 30 }, (_, i) => ({ slot: i + 1, itemId: 'AXE', quantity: 1 }));
   assert.strictEqual(addBoatItem(full).added, false, 'inventario lleno');
   console.log('✅ objeto Barca en el inventario');
 }

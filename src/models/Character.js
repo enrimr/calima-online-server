@@ -103,9 +103,9 @@ const characterSchema = new mongoose.Schema({
     magic: { type: Number, default: 0, min: 0, max: 100 }
   },
   
-  // Inventario (slots 1-20)
+  // Inventario (slots 1-30; objetos iguales se apilan en un solo hueco)
   inventory: [{
-    slot: { type: Number, required: true, min: 1, max: 20 },
+    slot: { type: Number, required: true, min: 1, max: 30 },
     itemId: { type: String, required: true },
     quantity: { type: Number, default: 1, min: 1 }
   }],
@@ -276,7 +276,7 @@ characterSchema.methods.addExperience = function(amount) {
 
 // Método para verificar si hay espacio en inventario
 characterSchema.methods.hasInventorySpace = function() {
-  return this.inventory.length < 20;
+  return this.inventory.length < 30;
 };
 
 // Método para añadir item al inventario
@@ -294,11 +294,11 @@ characterSchema.methods.addItem = function(itemId, quantity = 1) {
     // Encontrar primer slot vacío
     const usedSlots = new Set(this.inventory.map(item => item.slot));
     let slot = 1;
-    while (usedSlots.has(slot) && slot <= 20) {
+    while (usedSlots.has(slot) && slot <= 30) {
       slot++;
     }
     
-    if (slot > 20) return false;
+    if (slot > 30) return false;
     
     this.inventory.push({ slot, itemId, quantity });
   }
