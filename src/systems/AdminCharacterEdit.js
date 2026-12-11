@@ -3,14 +3,14 @@
  * El catálogo de objetos/hechizos vive en el web (js/systems/ItemTypes.js y SpellTypes.js),
  * así que aquí solo se valida el formato y los límites del modelo Character.
  */
-export const MAX_INVENTORY_SLOTS = 20;
+export const MAX_INVENTORY_SLOTS = 30;
 export const MAX_SPELL_SLOTS = 10;
 export const MAX_STACK = 1000000;
 
 const ID_RE = /^[A-Z0-9_]{1,64}$/;
 
 /**
- * Normaliza el inventario: [{ slot?, itemId, quantity }] -> [{ slot 1..20, itemId, quantity >= 1 }].
+ * Normaliza el inventario: [{ slot?, itemId, quantity }] -> [{ slot 1..30, itemId, quantity >= 1 }].
  * Respeta los slots válidos y no repetidos; al resto les asigna el primer slot libre.
  * @returns {{ ok: true, value: Array } | { ok: false, error: string }}
  */
