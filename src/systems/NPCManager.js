@@ -4,7 +4,7 @@ import Character from '../models/Character.js';
 import { applyClassModifier } from '../config/experienceTable.js';
 import { MONSTER_BALANCE, applyMonsterBalance, applyArmor } from '../config/balance.js';
 import { v4 as uuidv4 } from 'uuid';
-import { EXTRA_MONSTER_TYPES, buildSpawnMaps, getMonsterLook } from '../data/onlineSpawns.js';
+import { EXTRA_MONSTER_TYPES, PASSIVE_CREATURE_TYPES, buildSpawnMaps, getMonsterLook } from '../data/onlineSpawns.js';
 
 class NPCManager {
   constructor(io) {
@@ -64,6 +64,15 @@ class NPCManager {
       const exists = await NPC.exists({ npcTypeId: def.npcTypeId });
       if (!exists) await NPC.create(def);
     }
+    // Fauna pacífica: tipo, stats y comportamiento siempre según el código
+    for (const def of PASSIVE_CREATURE_TYPES) {
+      const exists = await NPC.exists({ npcTypeId: def.npcTypeId });
+      if (!exists) await NPC.create(def);
+      else await NPC.updateOne({ npcTypeId: def.npcTypeId }, { $set: {
+        name: def.name, description: def.description, stats: def.stats, behavior: def.behavior,
+        rewards: def.rewards, 'spawnConfig.respawnTime': def.spawnConfig.respawnTime, isActive: true
+      } });
+    }
     // Equilibrio (config/balance.js): stats, recompensas y reaparición siempre según el código
     for (const id of Object.keys(MONSTER_BALANCE)) {
       const b = applyMonsterBalance({ npcTypeId: Number(id) });
@@ -76,7 +85,7 @@ class NPCManager {
       } });
     }
     const byType = buildSpawnMaps(id => this.mapManager.getMap(id), (m, x, y) => this.mapManager.isWalkable(m, x, y));
-    const hostile = await NPC.find({ 'behavior.hostile': true });
+    const hostile = await NPC.find({ $or: [{ 'behavior.hostile': true }, { 'behavior.passive': true }] });
     let points = 0;
     for (const npcType of hostile) {
       const spawnMaps = byType.get(npcType.npcTypeId) || [];
@@ -201,6 +210,7 @@ class NPCManager {
           level: npcType.stats.level
         },
         behavior: npcType.behavior,
+        arrival: npcType.behavior.flying ? 'fly' : undefined,
         isAlive: true
       });
       
@@ -210,7 +220,7 @@ class NPCManager {
       }
       
       // Iniciar AI si es hostil
-      if (npcType.behavior.hostile) {
+      if (npcType.behavior.hostile || npcType.behavior.retaliates) {
         this.startNPCAI(instanceId);
       }
       
@@ -374,7 +384,37 @@ class NPCManager {
     // Buscar jugadores cercanos para atacar
     if (npcType.behavior.hostile) {
       await this.findAndAttackNearbyPlayers(instanceId);
+    } else if (npcType.behavior.flying) {
+      this.maybeFlyAway(instanceId);
     }
+  }
+
+  /** Probabilidad por segundo de que un pájaro salga volando con un jugador a <= 2 casillas */
+  static FLY_AWAY_CHANCE = 0.45;
+
+  /**
+   * Pájaros: si un jugador vivo se acerca, a veces salen volando. Desaparecen del mapa
+   * (npc_flew_away, sin recompensas) y vuelven volando a su sitio al cabo de un rato.
+   */
+  maybeFlyAway(instanceId, rand = Math.random) {
+    const npcData = this.activeNPCs.get(instanceId);
+    if (!npcData) return false;
+    const { instance, npcType } = npcData;
+    const { x, y, map } = instance.position;
+    const near = this.getPlayersInMap(map).some(p => !p.isGhost && p.isAlive !== false && p.position &&
+      Math.max(Math.abs(p.position.x - x), Math.abs(p.position.y - y)) <= 2);
+    if (!near || rand() >= NPCManager.FLY_AWAY_CHANCE) return false;
+    this.stopNPCTimers(instanceId);
+    instance.state.isAlive = false;
+    instance.state.isInCombat = false;
+    instance.target.type = 'none';
+    instance.target.id = null;
+    instance.respawnScheduled = true;
+    const base = npcType.spawnConfig?.respawnTime || 25000;
+    instance.respawnAt = new Date(Date.now() + base * (0.5 + rand()));
+    this.persist(instance).catch(() => {});
+    this.io.to(map).emit('npc_flew_away', { instanceId, npcName: npcType.name, position: { x, y, map } });
+    return true;
   }
 
   async findAndAttackNearbyPlayers(instanceId) {
@@ -690,8 +730,8 @@ class NPCManager {
       instance.respawnScheduled = true;
       instance.respawnAt = new Date(Date.now() + npcType.spawnConfig.respawnTime);
     } else {
-      // Si es hostil y no estaba en combate, establecer al atacante como objetivo
-      if (npcType.behavior.hostile && instance.target.type === 'none') {
+      // Si es hostil (o un animal que se defiende) y no estaba en combate, va a por el atacante
+      if ((npcType.behavior.hostile || npcType.behavior.retaliates) && instance.target.type === 'none') {
         instance.target.type = 'player';
         instance.target.id = attackerSocketId;
         instance.state.isInCombat = true;
@@ -933,7 +973,9 @@ class NPCManager {
           maxHp: instance.state.maxHp,
           level: npcType.stats.level
         },
-        behavior: npcType.behavior
+        behavior: npcType.behavior,
+        // Los pájaros vuelven volando (el cliente los anima bajando del cielo)
+        arrival: npcType.behavior.flying ? 'fly' : undefined
       });
       
       // Reiniciar timers
@@ -941,7 +983,7 @@ class NPCManager {
         this.startNPCMovement(instanceId);
       }
       
-      if (npcType.behavior.hostile) {
+      if (npcType.behavior.hostile || npcType.behavior.retaliates) {
         this.startNPCAI(instanceId);
       }
       

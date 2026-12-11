@@ -21,6 +21,7 @@ import { validateReportedStats, isDead } from './systems/HealthValidator.js';
 import { STATUS_SPELLS } from './systems/StatusEffects.js';
 import { loadCorsConfig } from './config/cors.js';
 import { playerMeleeDamage, spellDamage } from './config/balance.js';
+import { passiveCrimePoints } from './data/onlineSpawns.js';
 
 // Cargar variables de entorno
 dotenv.config();
@@ -1148,6 +1149,7 @@ io.on('connection', (socket) => {
       }
 
       // Delegar al NPCManager para aplicar el daño
+      const targetData = npcManager.activeNPCs.get(instanceId);
       const result = await npcManager.damageNPC(
         instanceId,
         socket.id,
@@ -1166,6 +1168,15 @@ io.on('connection', (socket) => {
         return;
       }
 
+      // Pegar a un animal pacífico dentro de una ciudad sube la criminalidad
+      const npcMap = targetData?.instance?.position?.map;
+      const criminalityGained = passiveCrimePoints(targetData?.npcType, !!(npcMap && mapManager.isSafeZone(npcMap)), result.died);
+      if (criminalityGained > 0) {
+        attackerCharacter.criminalStatus = (attackerCharacter.criminalStatus || 0) + criminalityGained;
+        attacker.criminalStatus = attackerCharacter.criminalStatus;
+        await Character.updateOne({ _id: attackerCharacter._id }, { $set: { criminalStatus: attackerCharacter.criminalStatus } });
+      }
+
       // Enviar resultado al atacante
       socket.emit('attack_npc_result', {
         success: true,
@@ -1173,7 +1184,8 @@ io.on('connection', (socket) => {
         damage: finalDamage,
         npcHp: result.newHp,
         npcMaxHp: result.maxHp,
-        npcDied: result.died
+        npcDied: result.died,
+        ...(criminalityGained > 0 ? { criminalityGained, criminalStatus: attacker.criminalStatus } : {})
       });
 
       console.log(`✅ ⚔️ Ataque a NPC completado: ${attacker.username} atacó (${finalDamage} daño)`);

@@ -5,16 +5,18 @@
  */
 import assert from 'assert';
 import { MapManager } from '../systems/MapManager.js';
-import { SPAWN_TABLE, EXTRA_MONSTER_TYPES, buildSpawnMaps, getMonsterLook } from '../data/onlineSpawns.js';
+import { SPAWN_TABLE, EXTRA_MONSTER_TYPES, PASSIVE_CREATURE_TYPES, buildSpawnMaps, getMonsterLook } from '../data/onlineSpawns.js';
 
 const mm = new MapManager();
 await mm.loadAllMaps();
 const byType = buildSpawnMaps(id => mm.getMap(id), (m, x, y) => mm.isWalkable(m, x, y));
 
-const knownTypes = new Set([1, 2, 3, ...EXTRA_MONSTER_TYPES.map(t => t.npcTypeId)]);
+const passiveIds = new Set(PASSIVE_CREATURE_TYPES.map(t => t.npcTypeId));
+const knownTypes = new Set([1, 2, 3, ...EXTRA_MONSTER_TYPES.map(t => t.npcTypeId), ...passiveIds]);
 const perMap = {};
 for (const [typeId, maps] of byType) {
   assert(knownTypes.has(typeId), `tipo desconocido ${typeId}`);
+  if (passiveIds.has(typeId)) continue; // fauna pacífica: ver testPassiveCreatures.js
   for (const { mapId, spawnPoints, maxInMap } of maps) {
     assert.strictEqual(maxInMap, spawnPoints.length);
     for (const p of spawnPoints) {
