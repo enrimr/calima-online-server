@@ -59,3 +59,19 @@ console.log('✅ testBoat OK');
   assert.strictEqual(addBoatItem(full).added, false, 'inventario lleno');
   console.log('✅ objeto Barca en el inventario');
 }
+
+// Carabela, Nao y Barco pirata: más madera y Carpintería; el Barco pirata solo para Piratas
+{
+  const { VESSELS, checkVesselRequirements, addBoatItem, hasAnyVessel } = await import('../systems/Boat.js');
+  assert.ok(VESSELS.CARAVEL.wood > VESSELS.BOAT.wood && VESSELS.NAO.wood > VESSELS.CARAVEL.wood && VESSELS.PIRATE_SHIP.wood > VESSELS.NAO.wood);
+  const saw = [{ slot: 1, itemId: 'CARPENTER_SAW', quantity: 1 }];
+  assert.deepStrictEqual(checkVesselRequirements('NAO', saw, 29, 'guerrero'), { ok: false, reason: 'low_skill', have: 29, need: 30 });
+  assert.deepStrictEqual(checkVesselRequirements('NAO', saw, 30, 'guerrero'), { ok: true });
+  assert.deepStrictEqual(checkVesselRequirements('PIRATE_SHIP', saw, 100, 'guerrero'), { ok: false, reason: 'not_sailor' });
+  assert.deepStrictEqual(checkVesselRequirements('PIRATE_SHIP', saw, 40, 'pirata'), { ok: true });
+  assert.strictEqual(checkVesselRequirements('X', saw, 100, 'pirata').reason, 'unknown');
+  const r = addBoatItem(saw, 'CARAVEL');
+  assert.deepStrictEqual(r.inventory[1], { slot: 2, itemId: 'CARAVEL', quantity: 1 });
+  assert.ok(hasAnyVessel(r.inventory) && !hasAnyVessel(saw));
+  console.log('✅ barcos: Carabela, Nao y Barco pirata');
+}
