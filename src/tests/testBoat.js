@@ -45,3 +45,17 @@ assert.strictEqual(getMonsterLook(lion), 'lion');
 assert.strictEqual(getMonsterLook(dragon), 'great_dragon');
 assert.ok(dragon.stats.hp >= 4000 && lion.stats.hp > 870, 'monstruos más duros que el jefe de la cima');
 console.log('✅ testBoat OK');
+
+// Objeto «Barca»: se añade una sola vez en el primer hueco libre
+{
+  const { addBoatItem, BOAT_ITEM } = await import('../systems/Boat.js');
+  const built = consumeWood([{ slot: 1, itemId: 'WOOD', quantity: 10000 }, { slot: 2, itemId: 'CARPENTER_SAW', quantity: 1 }], BOAT_WOOD_COST);
+  const a = addBoatItem(built.inventory);
+  assert.ok(a.added);
+  assert.deepStrictEqual(a.inventory, [{ slot: 1, itemId: BOAT_ITEM, quantity: 1 }, { slot: 2, itemId: 'CARPENTER_SAW', quantity: 1 }]);
+  assert.strictEqual(countWood(a.inventory), 0, 'la madera se gasta');
+  assert.strictEqual(addBoatItem(a.inventory).added, false, 'no se duplica');
+  const full = Array.from({ length: 20 }, (_, i) => ({ slot: i + 1, itemId: 'AXE', quantity: 1 }));
+  assert.strictEqual(addBoatItem(full).added, false, 'inventario lleno');
+  console.log('✅ objeto Barca en el inventario');
+}

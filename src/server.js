@@ -92,7 +92,7 @@ import maintenanceRoutes from './routes/maintenanceRoutes.js';
 import mapRoutes from './routes/mapRoutes.js';
 import { checkFactionChange } from './systems/FactionRules.js';
 import { TUTORIAL_QUEST, recordTutorialEvent, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from './systems/Tutorial.js';
-import { BOAT_WOOD_COST, consumeWood, checkBoatRequirements } from './systems/Boat.js';
+import { BOAT_WOOD_COST, consumeWood, checkBoatRequirements, addBoatItem } from './systems/Boat.js';
 import { sanitizeWorkState } from './systems/WorkState.js';
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
@@ -283,6 +283,12 @@ io.on('connection', (socket) => {
       }
       
       console.log(`✅ [${socket.id}] Personaje encontrado: ${character.name}`);
+
+      // Barca construida antes de que fuera un objeto: el objeto «Barca» va al inventario (y se ve en el admin)
+      if (character.hasBoat) {
+        const fix = addBoatItem(character.inventory);
+        if (fix.added) { character.inventory = fix.inventory; character.markModified('inventory'); }
+      }
 
       // Marcar personaje como online
       character.state.isOnline = true;
@@ -508,7 +514,13 @@ io.on('connection', (socket) => {
 
   // Actualización de stats del jugador (COMPLETA)
   // Construir una barca con madera (BOAT_WOOD_COST): permite navegar por el agua
-  socket.on('build_boat', async (data) => {
+  // build_boat y update_stats leen y guardan el mismo personaje: se procesan de uno en uno y en orden
+  // de llegada. Si no, un update_stats anterior (con la madera aún en el inventario) podía guardarse
+  // DESPUÉS de construir la barca y devolver la madera gastada.
+  let statsQueue = Promise.resolve();
+  const serial = fn => (data) => { statsQueue = statsQueue.then(() => fn(data)).catch(() => {}); return statsQueue; };
+
+  socket.on('build_boat', serial(async (data) => {
     try {
       const player = connectedPlayers.get(socket.id);
       if (!player) return;
@@ -516,7 +528,14 @@ io.on('connection', (socket) => {
       if (!character) return;
       if (character.hasBoat) {
         player.hasBoat = true;
-        socket.emit('boat_built', { hasBoat: true, alreadyHad: true });
+        // Personajes que la construyeron antes de que la barca fuera un objeto: se les da el objeto
+        const fix = addBoatItem(character.inventory);
+        if (fix.added) {
+          character.inventory = fix.inventory;
+          character.markModified('inventory');
+          await character.save();
+        }
+        socket.emit('boat_built', { hasBoat: true, alreadyHad: true, inventory: fix.inventory });
         return;
       }
       // El inventario lo reporta el cliente (igual que en update_stats); si llega, se usa el más reciente
@@ -534,19 +553,21 @@ io.on('connection', (socket) => {
         socket.emit('boat_build_failed', { reason: 'not_enough_wood', have: result.have, need: BOAT_WOOD_COST });
         return;
       }
-      character.inventory = result.inventory;
+      // La madera se gasta y la barca entra en el inventario como objeto «Barca» (se ve en el admin)
+      const withBoat = addBoatItem(result.inventory);
+      character.inventory = withBoat.inventory;
       character.hasBoat = true;
       character.markModified('inventory');
       await character.save();
       player.hasBoat = true;
       console.log(`⛵ ${player.username} ha construido una barca`);
-      socket.emit('boat_built', { hasBoat: true, inventory: result.inventory });
+      socket.emit('boat_built', { hasBoat: true, inventory: withBoat.inventory });
     } catch (error) {
       console.error('Error en build_boat:', error);
     }
-  });
+  }));
 
-  socket.on('update_stats', async (data) => {
+  socket.on('update_stats', serial(async (data) => {
     try {
       const player = connectedPlayers.get(socket.id);
       if (!player) return;
@@ -667,7 +688,7 @@ io.on('connection', (socket) => {
       console.error('Error en update_stats:', error);
       socket.emit('error', { message: 'Error al actualizar stats' });
     }
-  });
+  }));
 
   // Chat - Manejo completo de mensajes (Global, Local, Group, Private)
   socket.on('chat_message', (data) => {

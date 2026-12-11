@@ -46,3 +46,25 @@ export function consumeWood(inventory, amount) {
   }
   return { ok: true, have, inventory: out };
 }
+
+/** Objeto «Barca» del inventario (mismo id que ItemTypes.js del web y game_data.json de Godot) */
+export const BOAT_ITEM = 'BOAT';
+export const MAX_INVENTORY_SLOTS = 20;
+
+const plain = it => (it && typeof it.toObject === 'function' ? it.toObject() : { ...it });
+
+/**
+ * Añade el objeto «Barca» al inventario si no lo tiene (en el primer hueco libre).
+ * @returns {{ added: boolean, inventory: Array }} inventory es una copia en objetos planos
+ */
+export function addBoatItem(inventory) {
+  const out = (Array.isArray(inventory) ? inventory : []).filter(Boolean).map(plain);
+  if (out.some(it => it.itemId === BOAT_ITEM)) return { added: false, inventory: out };
+  const used = new Set(out.map(it => Number(it.slot)));
+  let slot = 1;
+  while (used.has(slot)) slot++;
+  if (slot > MAX_INVENTORY_SLOTS) return { added: false, inventory: out };
+  out.push({ slot, itemId: BOAT_ITEM, quantity: 1 });
+  out.sort((a, b) => a.slot - b.slot);
+  return { added: true, inventory: out };
+}
