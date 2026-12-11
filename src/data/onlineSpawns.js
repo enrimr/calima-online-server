@@ -57,6 +57,47 @@ export const EXTRA_MONSTER_TYPES = [
 EXTRA_MONSTER_TYPES.forEach(applyMonsterBalance);
 
 /**
+ * Animales no hostiles (fauna de ambiente). No atacan por iniciativa propia, pero si les
+ * pegas te devuelven el golpe (muy flojo). Atacarlos dentro de una ciudad (mapa safeZone)
+ * sube la criminalidad (ver ANIMAL_CRIME). Los pájaros (`flies`) salen volando cuando
+ * alguien se acerca o les pega, y aterrizan en otro punto del mapa.
+ */
+const animal = (npcTypeId, name, description, level, hp, minHit, maxHit, defense, evasion, experience, movementSpeed, extra = {}) => ({
+  npcTypeId, name, description, type: 'animal',
+  appearance: { body: 303, head: 0, heading: 3 },
+  stats: { level, hp, maxHp: hp, minHit, maxHit, defense, magicDefense: 0, evasion },
+  behavior: { hostile: false, attackable: true, animal: true, retaliates: true, flies: false,
+    movement: 'random', movementSpeed, attackRange: 1, chaseRange: 4, canSwim: false, canWalkOnLand: true, ...extra },
+  rewards: { experience, gold: 0, items: [] },
+  spawnConfig: { respawnTime: 30000, maxInstances: 40, spawnMaps: [] },
+  abilities: { canPoison: false, poisonDamage: 0, canParalyze: false, spells: [] },
+  sounds: { idle: 0, attack: 0, death: 0 },
+  isActive: true
+});
+
+export const ANIMAL_TYPES = [
+  animal(25, 'Caballo', 'Un caballo tranquilo que pasta en prados y caminos; si le molestas, cocea', 3, 60, 1, 3, 2, 10, 6, 3500),
+  animal(26, 'Gallina', 'Una gallina que picotea el suelo de granjas y ciudades', 1, 12, 1, 1, 0, 8, 1, 2200),
+  animal(27, 'Pájaro', 'Un pajarillo que picotea semillas y sale volando si te acercas', 1, 8, 1, 1, 0, 30, 1, 2600, { flies: true }),
+  animal(28, 'Gusano', 'Un gusano gordo que asoma de la tierra húmeda', 1, 6, 1, 1, 0, 0, 1, 5000),
+  animal(29, 'Vaca', 'Una vaca pacífica que rumia en los pastos', 2, 45, 1, 2, 2, 2, 4, 4500),
+  animal(30, 'Oveja', 'Una oveja lanuda que bala y pasta en el campo', 2, 30, 1, 2, 1, 4, 3, 4000)
+];
+
+/** Criminalidad por atacar a un animal dentro de una ciudad (por golpe y extra si muere) */
+export const ANIMAL_CRIME = { perHit: 2, perKill: 5 };
+
+/** Puntos de criminalidad que gana quien golpea a un animal; 0 fuera de ciudad o si no es animal */
+export function animalCrimePoints(npcType, inCity, died) {
+  if (!inCity || !npcType || !npcType.behavior || !npcType.behavior.animal) return 0;
+  return ANIMAL_CRIME.perHit + (died ? ANIMAL_CRIME.perKill : 0);
+}
+
+/** Tipos que reparte buildSpawnMaps (monstruos + animales) */
+export const isSpawnedType = (npcType) => !!(npcType && npcType.behavior &&
+  (npcType.behavior.hostile || npcType.behavior.animal));
+
+/**
  * Dibujo que deben usar los clientes (campo `look` en npc_spawned / npc_respawned / listas).
  * Web y Godot eligen el dibujo por este campo, no por número de tipo ni por nombre.
  */
@@ -66,6 +107,7 @@ export const MONSTER_LOOKS = {
   11: 'lion', 12: 'great_dragon', 13: 'monoloco',
   14: 'slime', 15: 'bat', 16: 'bear', 17: 'cave_troll', 18: 'mountain_goat', 19: 'troll',
   20: 'mountain_troll', 21: 'mountain_giant', 22: 'cave_golem', 23: 'ancient_guardian', 24: 'dragon',
+  25: 'horse', 26: 'chicken', 27: 'bird', 28: 'worm', 29: 'cow', 30: 'sheep',
   100: 'priest'
 };
 const LOOK_BY_BODY = { 301: 'goblin', 302: 'spider', 303: 'wolf' };
@@ -103,6 +145,25 @@ export const SPAWN_TABLE = {
   dragon_isle:          [[11, 6], [12, 1]]
 };
 
+/**
+ * mapId -> [[npcTypeId, cantidad], ...] de animales (25 caballo, 26 gallina, 27 pájaro,
+ * 28 gusano, 29 vaca, 30 oveja). Granjas y prados junto a las ciudades, gallinas y pájaros
+ * en las ciudades, gusanos en tierra húmeda; nada en cuevas ni mazmorras.
+ */
+export const ANIMAL_SPAWN_TABLE = {
+  newbie_city:          [[26, 5], [27, 4], [25, 2]],
+  mountain_city:        [[26, 3], [27, 3], [30, 2]],
+  training_fields:      [[29, 3], [30, 4], [25, 2], [27, 3], [28, 3]],
+  forest_outskirts_1:   [[27, 3], [28, 3], [30, 2]],
+  forest_outskirts_2:   [[29, 3], [25, 2], [26, 3], [27, 2]],
+  forest_outskirts_3:   [[27, 3], [28, 2]],
+  dark_forest_south:    [[27, 3], [28, 3]],
+  sunny_coast:          [[27, 4], [26, 2], [25, 2]],
+  mountain_pass_lower:  [[30, 4], [27, 2]],
+  mountain_pass_middle: [[30, 3]],
+  desert_ruins:         [[25, 2], [28, 2]]
+};
+
 const MIN_DIST_POI = 5;   // casillas libres alrededor de portales/NPCs/aparición del jugador
 const MIN_DIST_SPAWN = 3; // separación entre monstruos
 
@@ -126,8 +187,8 @@ const cheb = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
  * @param {(mapId:string,x:number,y:number)=>boolean} isWalkable
  * @param {number} count
  */
-export function computeSpawnPoints(mapId, map, isWalkable, count) {
-  if (!map || map.safeZone === true || count <= 0) return [];
+export function computeSpawnPoints(mapId, map, isWalkable, count, { allowSafeZone = false, minDistPoi = MIN_DIST_POI } = {}) {
+  if (!map || (map.safeZone === true && !allowSafeZone) || count <= 0) return [];
   const base = map.layers?.base || [];
   const h = base.length, w = base[0]?.length || 0;
   const pois = [
@@ -142,7 +203,7 @@ export function computeSpawnPoints(mapId, map, isWalkable, count) {
     for (let x = 2; x < w - 2; x++) {
       if (!isWalkable(mapId, x, y)) continue;
       const p = { x, y };
-      if (pois.some(q => cheb(p, q) < MIN_DIST_POI)) continue;
+      if (pois.some(q => cheb(p, q) < minDistPoi)) continue;
       candidates.push(p);
     }
   }
@@ -169,11 +230,18 @@ export function computeSpawnPoints(mapId, map, isWalkable, count) {
  */
 export function buildSpawnMaps(getMap, isWalkable) {
   const byType = new Map();
-  for (const [mapId, entries] of Object.entries(SPAWN_TABLE)) {
+  const mapIds = new Set([...Object.keys(SPAWN_TABLE), ...Object.keys(ANIMAL_SPAWN_TABLE)]);
+  for (const mapId of mapIds) {
     const map = getMap(mapId);
     if (!map) continue;
+    // Monstruos primero (mismos puntos que antes) y luego animales
+    const monsters = SPAWN_TABLE[mapId] || [];
+    const entries = [...monsters, ...(ANIMAL_SPAWN_TABLE[mapId] || [])];
     const total = entries.reduce((s, [, n]) => s + n, 0);
-    const points = computeSpawnPoints(mapId, map, isWalkable, total);
+    // Mapas solo con animales (ciudades): se permite la zona segura y se acercan más a los NPCs
+    const onlyAnimals = monsters.length === 0;
+    const points = computeSpawnPoints(mapId, map, isWalkable, total,
+      onlyAnimals ? { allowSafeZone: true, minDistPoi: 3 } : {});
     let i = 0;
     for (const [typeId, n] of entries) {
       const spawnPoints = points.slice(i, i + n);

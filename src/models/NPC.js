@@ -22,7 +22,7 @@ const npcSchema = new mongoose.Schema({
   // Tipo de NPC (enemigo, comerciante, quest, etc.)
   type: {
     type: String,
-    enum: ['enemy', 'merchant', 'quest', 'trainer', 'priest', 'banker'],
+    enum: ['enemy', 'merchant', 'quest', 'trainer', 'priest', 'banker', 'animal'],
     default: 'enemy'
   },
   
@@ -58,7 +58,11 @@ const npcSchema = new mongoose.Schema({
     attackRange: { type: Number, default: 1 },
     chaseRange: { type: Number, default: 8 },
     canSwim: { type: Boolean, default: false },
-    canWalkOnLand: { type: Boolean, default: true }
+    canWalkOnLand: { type: Boolean, default: true },
+    // Animales no hostiles: devuelven el golpe si les atacas; los que vuelan escapan volando
+    animal: { type: Boolean, default: false },
+    retaliates: { type: Boolean, default: false },
+    flies: { type: Boolean, default: false }
   },
   
   // Recompensas
