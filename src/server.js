@@ -1,3 +1,4 @@
+import { animalCrimePoints } from './data/onlineSpawns.js';
 import { findNearbyPriest } from './systems/PriestCheck.js';
 import express from 'express';
 import { createServer } from 'http';
@@ -1148,6 +1149,7 @@ io.on('connection', (socket) => {
       }
 
       // Delegar al NPCManager para aplicar el daño
+      const targetType = npcManager.activeNPCs.get(instanceId)?.npcType;
       const result = await npcManager.damageNPC(
         instanceId,
         socket.id,
@@ -1166,6 +1168,18 @@ io.on('connection', (socket) => {
         return;
       }
 
+      // Pegar a un animal dentro de una ciudad sube la criminalidad
+      let criminalityGained = 0;
+      const npcType = targetType;
+      const inCity = !!(attacker.map && mapManager.isSafeZone(attacker.map));
+      criminalityGained = animalCrimePoints(npcType, inCity, result.died);
+      if (criminalityGained > 0) {
+        attackerCharacter.criminalStatus = (attackerCharacter.criminalStatus || 0) + criminalityGained;
+        attacker.criminalStatus = attackerCharacter.criminalStatus;
+        await Character.updateOne({ _id: attackerCharacter._id }, { $set: { criminalStatus: attacker.criminalStatus } });
+        console.log(`⚖️ ${attacker.username} ganó ${criminalityGained} puntos criminales por atacar un animal en la ciudad`);
+      }
+
       // Enviar resultado al atacante
       socket.emit('attack_npc_result', {
         success: true,
@@ -1173,7 +1187,9 @@ io.on('connection', (socket) => {
         damage: finalDamage,
         npcHp: result.newHp,
         npcMaxHp: result.maxHp,
-        npcDied: result.died
+        npcDied: result.died,
+        criminalityGained,
+        criminalStatus: attacker.criminalStatus || 0
       });
 
       console.log(`✅ ⚔️ Ataque a NPC completado: ${attacker.username} atacó (${finalDamage} daño)`);

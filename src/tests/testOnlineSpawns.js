@@ -5,7 +5,7 @@
  */
 import assert from 'assert';
 import { MapManager } from '../systems/MapManager.js';
-import { SPAWN_TABLE, EXTRA_MONSTER_TYPES, buildSpawnMaps, getMonsterLook } from '../data/onlineSpawns.js';
+import { SPAWN_TABLE, EXTRA_MONSTER_TYPES, ANIMAL_TYPES, buildSpawnMaps, getMonsterLook } from '../data/onlineSpawns.js';
 
 const mm = new MapManager();
 await mm.loadAllMaps();
@@ -13,7 +13,9 @@ const byType = buildSpawnMaps(id => mm.getMap(id), (m, x, y) => mm.isWalkable(m,
 
 const knownTypes = new Set([1, 2, 3, ...EXTRA_MONSTER_TYPES.map(t => t.npcTypeId)]);
 const perMap = {};
+const animalIds = new Set(ANIMAL_TYPES.map(t => t.npcTypeId));
 for (const [typeId, maps] of byType) {
+  if (animalIds.has(typeId)) continue; // los animales tienen su test (testAnimals.js)
   assert(knownTypes.has(typeId), `tipo desconocido ${typeId}`);
   for (const { mapId, spawnPoints, maxInMap } of maps) {
     assert.strictEqual(maxInMap, spawnPoints.length);

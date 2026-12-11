@@ -4,7 +4,7 @@ import Character from '../models/Character.js';
 import { applyClassModifier } from '../config/experienceTable.js';
 import { MONSTER_BALANCE, applyMonsterBalance, applyArmor } from '../config/balance.js';
 import { v4 as uuidv4 } from 'uuid';
-import { EXTRA_MONSTER_TYPES, buildSpawnMaps, getMonsterLook } from '../data/onlineSpawns.js';
+import { EXTRA_MONSTER_TYPES, ANIMAL_TYPES, buildSpawnMaps, getMonsterLook, isSpawnedType } from '../data/onlineSpawns.js';
 
 class NPCManager {
   constructor(io) {
@@ -64,6 +64,13 @@ class NPCManager {
       const exists = await NPC.exists({ npcTypeId: def.npcTypeId });
       if (!exists) await NPC.create(def);
     }
+    // Animales: el código manda (tipo, stats y comportamiento), salvo los puntos de aparición
+    for (const def of ANIMAL_TYPES) {
+      const { spawnConfig, ...rest } = def;
+      await NPC.updateOne({ npcTypeId: def.npcTypeId },
+        { $set: { ...rest, 'spawnConfig.respawnTime': spawnConfig.respawnTime, 'spawnConfig.maxInstances': spawnConfig.maxInstances } },
+        { upsert: true });
+    }
     // Equilibrio (config/balance.js): stats, recompensas y reaparición siempre según el código
     for (const id of Object.keys(MONSTER_BALANCE)) {
       const b = applyMonsterBalance({ npcTypeId: Number(id) });
@@ -76,14 +83,15 @@ class NPCManager {
       } });
     }
     const byType = buildSpawnMaps(id => this.mapManager.getMap(id), (m, x, y) => this.mapManager.isWalkable(m, x, y));
-    const hostile = await NPC.find({ 'behavior.hostile': true });
+    const hostile = (await NPC.find({ $or: [{ 'behavior.hostile': true }, { 'behavior.animal': true }] }))
+      .filter(isSpawnedType);
     let points = 0;
     for (const npcType of hostile) {
       const spawnMaps = byType.get(npcType.npcTypeId) || [];
       points += spawnMaps.reduce((s, m) => s + m.spawnPoints.length, 0);
       await NPC.updateOne({ _id: npcType._id }, { $set: { 'spawnConfig.spawnMaps': spawnMaps } });
     }
-    console.log(`🗺️ Puntos de aparición sincronizados: ${points} en ${hostile.length} tipos hostiles`);
+    console.log(`🗺️ Puntos de aparición sincronizados: ${points} en ${hostile.length} tipos (monstruos y animales)`);
   }
 
   // ==================== SPAWN SYSTEM ====================
@@ -257,6 +265,12 @@ class NPCManager {
       return;
     }
     
+    // Pájaros: si alguien se acerca, salen volando (y de vez en cuando vuelan por gusto)
+    if (npcType.behavior.flies && (this.isPlayerNear(instance.position, 2) || Math.random() < 0.04)) {
+      await this.flyAway(instanceId);
+      return;
+    }
+
     const { movement } = npcType.behavior;
     
     if (movement === 'random') {
@@ -327,6 +341,51 @@ class NPCManager {
         heading: dir.heading
       }
     });
+  }
+
+  /** ¿Hay algún jugador vivo a <= range casillas? */
+  isPlayerNear(pos, range) {
+    return this.getPlayersInMap(pos.map).some(p => p && p.position && !p.isGhost &&
+      Math.max(Math.abs(p.position.x - pos.x), Math.abs(p.position.y - pos.y)) <= range);
+  }
+
+  /**
+   * El pájaro despega y aterriza en otra casilla libre lejana del mismo mapa.
+   * Se avisa con npc_moved + flying:true para que los clientes animen el vuelo.
+   */
+  async flyAway(instanceId) {
+    const npcData = this.activeNPCs.get(instanceId);
+    if (!npcData || !this.mapManager) return false;
+    const { instance } = npcData;
+    const { x, y, map } = instance.position;
+    const mapData = this.mapManager.getMap(map);
+    const base = mapData?.layers?.base || [];
+    const h = base.length, w = base[0]?.length || 0;
+    if (!w || !h) return false;
+    for (let tries = 0; tries < 30; tries++) {
+      const nx = 1 + Math.floor(Math.random() * (w - 2));
+      const ny = 1 + Math.floor(Math.random() * (h - 2));
+      const dist = Math.max(Math.abs(nx - x), Math.abs(ny - y));
+      if (dist < 6 || dist > 18) continue;
+      if (!this.mapManager.isWalkable(map, nx, ny)) continue;
+      if (this.isPositionOccupiedByNPC(nx, ny, map, instanceId) || this.isPositionOccupiedByPlayer(nx, ny, map)) continue;
+      if (this.isPlayerNear({ x: nx, y: ny, map }, 2)) continue;
+      const heading = Math.abs(nx - x) >= Math.abs(ny - y) ? (nx > x ? 2 : 4) : (ny > y ? 3 : 1);
+      instance.position.x = nx;
+      instance.position.y = ny;
+      instance.position.heading = heading;
+      instance.target.type = 'none';
+      instance.target.id = null;
+      instance.state.isInCombat = false;
+      npcData.lastMovement = Date.now();
+      this.persist(instance).catch(() => {});
+      this.io.to(map).emit('npc_moved', {
+        instanceId, flying: true, from: { x, y },
+        position: { x: nx, y: ny, map, heading }
+      });
+      return true;
+    }
+    return false;
   }
 
   async patrolMovement(instanceId) {
@@ -498,6 +557,15 @@ class NPCManager {
     const distance = Math.sqrt(dx * dx + dy * dy);
     const attackRange = npcType.behavior.attackRange || 1;
     
+    // Los animales se calman si te alejas un poco
+    if (npcType.behavior.animal && distance > (npcType.behavior.chaseRange || 4)) {
+      instance.target.type = 'none';
+      instance.target.id = null;
+      instance.state.isInCombat = false;
+      this.persist(instance).catch(() => {});
+      return;
+    }
+
     if (distance > attackRange) {
       // Fuera de rango, perseguir
       await this.chaseTarget(instanceId, target);
@@ -678,6 +746,7 @@ class NPCManager {
     });
     
     // Aplicar daño
+    let fliesAway = false;
     const oldHp = instance.state.hp;
     instance.state.hp = Math.max(0, instance.state.hp - damage);
     const died = instance.state.hp === 0;
@@ -695,6 +764,16 @@ class NPCManager {
         instance.target.type = 'player';
         instance.target.id = attackerSocketId;
         instance.state.isInCombat = true;
+      } else if (npcType.behavior.retaliates && instance.target.type === 'none') {
+        // Animal: los que vuelan suelen escapar; el resto devuelve el golpe (flojo)
+        if (npcType.behavior.flies && Math.random() < 0.6) {
+          fliesAway = true;
+        } else {
+          instance.target.type = 'player';
+          instance.target.id = attackerSocketId;
+          instance.state.isInCombat = true;
+          if (!this.combatTimers.has(instanceId)) this.startNPCAI(instanceId);
+        }
       }
     }
     
@@ -718,6 +797,8 @@ class NPCManager {
     
     if (died) {
       await this.handleNPCDeath(instanceId);
+    } else if (fliesAway) {
+      await this.flyAway(instanceId);
     }
     
     return {
