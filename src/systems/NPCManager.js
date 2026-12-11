@@ -4,6 +4,7 @@ import Character from '../models/Character.js';
 import { applyClassModifier } from '../config/experienceTable.js';
 import { MONSTER_BALANCE, applyMonsterBalance, applyArmor } from '../config/balance.js';
 import { v4 as uuidv4 } from 'uuid';
+import { getDetectionRange, rollMonsterLoot, CHASE_LEASH_EXTRA } from '../data/monsterLoot.js';
 import { EXTRA_MONSTER_TYPES, ANIMAL_TYPES, buildSpawnMaps, getMonsterLook, isSpawnedType } from '../data/onlineSpawns.js';
 
 class NPCManager {
@@ -442,7 +443,8 @@ class NPCManager {
     
     const { instance, npcType } = npcData;
     const { x, y, map } = instance.position;
-    const chaseRange = npcType.behavior.chaseRange || 8;
+    // Cada tipo de monstruo tiene su distancia de detección (data/monsterLoot.js)
+    const chaseRange = getDetectionRange(npcType.npcTypeId, npcType.behavior.chaseRange);
     
     // Obtener jugadores en el mismo mapa (desde el servidor principal)
     const playersInMap = this.getPlayersInMap(map);
@@ -558,7 +560,10 @@ class NPCManager {
     const attackRange = npcType.behavior.attackRange || 1;
     
     // Los animales se calman si te alejas un poco
-    if (npcType.behavior.animal && distance > (npcType.behavior.chaseRange || 4)) {
+    // Los monstruos te sueltan si te alejas más allá de su detección + margen
+    const leash = npcType.behavior.animal ? (npcType.behavior.chaseRange || 4)
+      : getDetectionRange(npcType.npcTypeId, npcType.behavior.chaseRange) + CHASE_LEASH_EXTRA;
+    if (distance > leash) {
       instance.target.type = 'none';
       instance.target.id = null;
       instance.state.isInCombat = false;
@@ -670,19 +675,17 @@ class NPCManager {
         heading = dy > 0 ? 3 : 1; // Sur o Norte
       }
       
-      // Validar colisión con el mapa (tiles bloqueados)
-      if (this.mapManager && !this.mapManager.isWalkable(map, newX, newY)) {
-        return;
-      }
-      
-      // Validar colisión con otros NPCs
-      if (this.isPositionOccupiedByNPC(newX, newY, map, instanceId)) {
-        return;
-      }
-      
-      // Validar colisión con jugadores (SIEMPRE, sin excepciones)
-      if (this.isPositionOccupiedByPlayer(newX, newY, map)) {
-        return;
+      const free = (nx, ny) => !(this.mapManager && !this.mapManager.isWalkable(map, nx, ny))
+        && !this.isPositionOccupiedByNPC(nx, ny, map, instanceId)
+        && !this.isPositionOccupiedByPlayer(nx, ny, map); // jugadores: SIEMPRE, sin excepciones
+      if (!free(newX, newY)) {
+        // Eje principal bloqueado: intenta rodear por el otro eje
+        let altX = x, altY = y, altHeading = heading;
+        if (newX !== x && dy !== 0) { altY = y + (dy > 0 ? 1 : -1); altHeading = dy > 0 ? 3 : 1; }
+        else if (newY !== y && dx !== 0) { altX = x + (dx > 0 ? 1 : -1); altHeading = dx > 0 ? 2 : 4; }
+        else return;
+        if (!free(altX, altY)) return;
+        newX = altX; newY = altY; heading = altHeading;
       }
     }
     
@@ -865,8 +868,9 @@ class NPCManager {
     }
     console.log(`\n✅ RECOMPENSAS DISTRIBUIDAS\n`);
     
-    // Dropear items
-    await this.dropNPCLoot(instanceId);
+    // Botín: para quien lo remató
+    const killer = rewards.distribution.find(r => r.wasKiller) || rewards.distribution[0];
+    await this.dropNPCLoot(instanceId, killer?.playerId);
     } catch (err) {
       console.error(`❌ Error repartiendo recompensas de ${npcType.name}:`, err.message);
     }
@@ -882,45 +886,24 @@ class NPCManager {
     this.scheduleRespawn(instanceId);
   }
 
-  async dropNPCLoot(instanceId) {
+  /**
+   * Botín del monstruo (tabla de data/monsterLoot.js). Va solo al socket de quien lo remató:
+   * el cliente lo mete en su inventario (el inventario lo reporta el cliente con update_stats).
+   */
+  async dropNPCLoot(instanceId, killerId = null, rng = Math.random) {
     const npcData = this.activeNPCs.get(instanceId);
-    if (!npcData) return;
-    
+    if (!npcData || !killerId) return [];
     const { instance, npcType } = npcData;
-    const { rewards } = npcType;
-    
-    if (!rewards.items || rewards.items.length === 0) {
-      return;
-    }
-    
-    const droppedItems = [];
-    
-    // Determinar qué items se dropean
-    for (const itemConfig of rewards.items) {
-      const roll = Math.random();
-      
-      if (roll <= itemConfig.dropChance) {
-        const amount = Math.floor(
-          Math.random() * (itemConfig.maxAmount - itemConfig.minAmount + 1)
-        ) + itemConfig.minAmount;
-        
-        droppedItems.push({
-          itemId: itemConfig.itemId,
-          amount
-        });
-      }
-    }
-    
-    if (droppedItems.length > 0) {
-      // Broadcast items dropeados en la posición del NPC
-      this.io.to(instance.position.map).emit('npc_loot_dropped', {
-        instanceId,
-        position: instance.position,
-        items: droppedItems
-      });
-      
-      console.log(`📦 ${npcType.name} dropeó ${droppedItems.length} items`);
-    }
+    const items = rollMonsterLoot(npcType.npcTypeId, rng);
+    if (items.length === 0) return items;
+    this.io.to(killerId).emit('npc_loot_dropped', {
+      instanceId,
+      npcName: npcType.name,
+      position: instance.position,
+      items
+    });
+    console.log(`📦 ${npcType.name} dropeó: ${items.map(i => `${i.amount}x ${i.itemId}`).join(', ')}`);
+    return items;
   }
 
   // ==================== RESPAWN SYSTEM ====================

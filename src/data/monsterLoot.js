@@ -1,0 +1,62 @@
+/**
+ * Distancia de detección y botín de los monstruos online (por npcTypeId).
+ *
+ * - Detección: a menos de esa distancia (casillas) el monstruo te ve, te persigue y te ataca.
+ *   Si te alejas más de detección + CHASE_LEASH_EXTRA, te suelta.
+ * - Botín: { item, chance (0-1), min, max }. `item` es el id de objeto del cliente
+ *   (ITEM_TYPES de la web, p. ej. 'PELT', 'FANG', 'SWORD_IRON'). Se entrega a quien remata
+ *   al monstruo (evento `npc_loot_dropped`, solo a su socket) y el cliente lo mete en el inventario.
+ *
+ * Mismo criterio que el modo local de la web (js/entities/EnemyTypes.js).
+ */
+
+export const DEFAULT_DETECTION_RANGE = 6;
+export const CHASE_LEASH_EXTRA = 4;
+
+const L = (item, chance, min = 1, max = min) => ({ item, chance, min, max });
+
+/** npcTypeId -> { name, detection, loot } */
+export const MONSTER_LOOT = {
+  1:  { name: 'Goblin',                 detection: 6,  loot: [L('GOBLIN_EAR', 0.6), L('SWORD', 0.05), L('HELMET_LEATHER', 0.05)] },
+  2:  { name: 'Araña Gigante',          detection: 6,  loot: [L('SPIDER_SILK', 0.7, 1, 2), L('POTION_GREEN', 0.1)] },
+  3:  { name: 'Lobo Salvaje',           detection: 9,  loot: [L('PELT', 0.7), L('FANG', 0.4, 1, 2)] },
+  4:  { name: 'Goblin Bandido',         detection: 7,  loot: [L('GOBLIN_EAR', 0.6), L('POTION_RED', 0.25), L('BOW', 0.05), L('ARMOR_LEATHER', 0.05)] },
+  5:  { name: 'Lobo Sombrío',           detection: 10, loot: [L('PELT', 0.8, 1, 2), L('FANG', 0.5, 1, 2)] },
+  6:  { name: 'Araña de Cueva',         detection: 6,  loot: [L('SPIDER_SILK', 0.8, 1, 3), L('POTION_GREEN', 0.15)] },
+  7:  { name: 'Orco Guerrero',          detection: 7,  loot: [L('FANG', 0.4), L('SWORD_IRON', 0.06), L('SHIELD_IRON', 0.05)] },
+  8:  { name: 'Huargo de Montaña',      detection: 11, loot: [L('PELT', 0.85, 1, 2), L('FANG', 0.6, 1, 2)] },
+  9:  { name: 'Tejedora Abisal',        detection: 7,  loot: [L('SPIDER_SILK', 0.9, 2, 4), L('POTION_BLUE', 0.3)] },
+  10: { name: 'Señor de la Guerra Orco', detection: 9, loot: [L('SWORD_IRON', 0.3), L('ARMOR_PLATE', 0.2), L('HELMET_FULL', 0.2)] },
+  11: { name: 'León Fiero',             detection: 10, loot: [L('PELT', 0.85, 1, 2), L('FANG', 0.6, 1, 2)] },
+  12: { name: 'Gran Dragón Ancestral',  detection: 12, loot: [L('DRAGON_SCALE', 1, 3, 6), L('ARMOR_PLATE_GOLD', 0.4), L('HELMET_GOLD', 0.4)] },
+  13: { name: 'Monoloco',               detection: 8,  loot: [L('PELT', 0.5), L('POTION_RED', 0.2)] },
+  14: { name: 'Slime',                  detection: 4,  loot: [L('SLIME_GEL', 0.7, 1, 2)] },
+  15: { name: 'Murciélago',             detection: 7,  loot: [L('BAT_WING', 0.6, 1, 2)] },
+  16: { name: 'Oso Pardo',              detection: 7,  loot: [L('PELT', 0.8, 1, 2), L('FANG', 0.3)] },
+  17: { name: 'Troll de las Cavernas',  detection: 6,  loot: [L('TROLL_HIDE', 0.6), L('POTION_RED', 0.2)] },
+  18: { name: 'Cabra Montesa',          detection: 5,  loot: [L('PELT', 0.6), L('FANG', 0.2)] },
+  19: { name: 'Troll',                  detection: 6,  loot: [L('TROLL_HIDE', 0.7), L('HELMET_FULL', 0.04)] },
+  20: { name: 'Troll de Montaña',       detection: 6,  loot: [L('TROLL_HIDE', 0.8, 1, 2), L('SHIELD_IRON', 0.05)] },
+  21: { name: 'Gigante de Montaña',     detection: 8,  loot: [L('TROLL_HIDE', 0.5), L('ARMOR_PLATE', 0.06)] },
+  22: { name: 'Gólem de Piedra',        detection: 5,  loot: [L('STONE_CORE', 0.5), L('IRON_ORE', 0.6, 2, 4)] },
+  23: { name: 'Guardián Ancestral',     detection: 8,  loot: [L('STONE_CORE', 0.7), L('ARMOR_PLATE', 0.12), L('HELMET_GOLD', 0.06)] },
+  24: { name: 'Dragón',                 detection: 10, loot: [L('DRAGON_SCALE', 0.9, 1, 3), L('ARMOR_PLATE_GOLD', 0.1)] }
+};
+
+/** Distancia de detección de un tipo (si no está en la tabla, la de la BD o la por defecto) */
+export function getDetectionRange(npcTypeId, fallback) {
+  return MONSTER_LOOT[npcTypeId]?.detection ?? fallback ?? DEFAULT_DETECTION_RANGE;
+}
+
+/**
+ * Tira el botín de un tipo de monstruo.
+ * @returns {Array<{itemId: string, amount: number}>}
+ */
+export function rollMonsterLoot(npcTypeId, rng = Math.random) {
+  const drops = [];
+  for (const e of MONSTER_LOOT[npcTypeId]?.loot || []) {
+    if (rng() >= e.chance) continue;
+    drops.push({ itemId: e.item, amount: e.min + Math.floor(rng() * (e.max - e.min + 1)) });
+  }
+  return drops;
+}
