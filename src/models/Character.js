@@ -97,6 +97,7 @@ const characterSchema = new mongoose.Schema({
     fishing: { type: Number, default: 0, min: 0, max: 100 },
     blacksmithing: { type: Number, default: 0, min: 0, max: 100 },
     carpentry: { type: Number, default: 0, min: 0, max: 100 },
+    navigation: { type: Number, default: 0, min: 0, max: 100 },
     lockpicking: { type: Number, default: 0, min: 0, max: 100 },
     stealth: { type: Number, default: 0, min: 0, max: 100 },
     magic: { type: Number, default: 0, min: 0, max: 100 }

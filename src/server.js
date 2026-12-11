@@ -92,7 +92,7 @@ import maintenanceRoutes from './routes/maintenanceRoutes.js';
 import mapRoutes from './routes/mapRoutes.js';
 import { checkFactionChange } from './systems/FactionRules.js';
 import { TUTORIAL_QUEST, recordTutorialEvent, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from './systems/Tutorial.js';
-import { BOAT_WOOD_COST, consumeWood, checkBoatRequirements, addBoatItem } from './systems/Boat.js';
+import { consumeWood, checkVesselRequirements, addBoatItem, hasAnyVessel, isVessel, VESSELS, BOAT_ITEM } from './systems/Boat.js';
 import { sanitizeWorkState } from './systems/WorkState.js';
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
@@ -285,7 +285,7 @@ io.on('connection', (socket) => {
       console.log(`✅ [${socket.id}] Personaje encontrado: ${character.name}`);
 
       // Barca construida antes de que fuera un objeto: el objeto «Barca» va al inventario (y se ve en el admin)
-      if (character.hasBoat) {
+      if (character.hasBoat && !hasAnyVessel(character.inventory)) {
         const fix = addBoatItem(character.inventory);
         if (fix.added) { character.inventory = fix.inventory; character.markModified('inventory'); }
       }
@@ -513,7 +513,7 @@ io.on('connection', (socket) => {
   });
 
   // Actualización de stats del jugador (COMPLETA)
-  // Construir una barca con madera (BOAT_WOOD_COST): permite navegar por el agua
+  // Construir una embarcación con madera (VESSELS): permite navegar por el agua
   // build_boat y update_stats leen y guardan el mismo personaje: se procesan de uno en uno y en orden
   // de llegada. Si no, un update_stats anterior (con la madera aún en el inventario) podía guardarse
   // DESPUÉS de construir la barca y devolver la madera gastada.
@@ -526,42 +526,47 @@ io.on('connection', (socket) => {
       if (!player) return;
       const character = await Character.findById(player.characterId);
       if (!character) return;
-      if (character.hasBoat) {
+      // Embarcación pedida: Barca (por defecto), Carabela, Nao o Barco pirata
+      const vessel = isVessel(data?.vessel) ? data.vessel : BOAT_ITEM;
+      const v = VESSELS[vessel];
+      const owned = (character.inventory || []).some(it => it && it.itemId === vessel);
+      // Barca construida antes de que fuera un objeto (solo el flag hasBoat): se le da el objeto
+      const legacyBoat = vessel === BOAT_ITEM && character.hasBoat && !hasAnyVessel(character.inventory);
+      if (owned || legacyBoat) {
         player.hasBoat = true;
-        // Personajes que la construyeron antes de que la barca fuera un objeto: se les da el objeto
-        const fix = addBoatItem(character.inventory);
+        const fix = addBoatItem(character.inventory, vessel);
         if (fix.added) {
           character.inventory = fix.inventory;
           character.markModified('inventory');
           await character.save();
         }
-        socket.emit('boat_built', { hasBoat: true, alreadyHad: true, inventory: fix.inventory });
+        socket.emit('boat_built', { hasBoat: true, alreadyHad: true, vessel, inventory: fix.inventory });
         return;
       }
       // El inventario lo reporta el cliente (igual que en update_stats); si llega, se usa el más reciente
       if (data && Array.isArray(data.inventory)) character.inventory = data.inventory;
-      // Serrucho en el inventario y Carpintería mínima (el cliente reporta su nivel, como el inventario)
+      // Serrucho, Carpintería mínima y (Barco pirata) clase Pirata; el cliente reporta su nivel, como el inventario
       const carpentry = Math.max(Number(character.skills?.carpentry) || 0, Math.min(100, Number(data?.carpentry) || 0));
-      const req = checkBoatRequirements(character.inventory, carpentry);
+      const req = checkVesselRequirements(vessel, character.inventory, carpentry, character.class);
       if (!req.ok) {
-        socket.emit('boat_build_failed', req);
+        socket.emit('boat_build_failed', { ...req, vessel });
         return;
       }
       if (character.skills) character.skills.carpentry = carpentry;
-      const result = consumeWood(character.inventory, BOAT_WOOD_COST);
+      const result = consumeWood(character.inventory, v.wood);
       if (!result.ok) {
-        socket.emit('boat_build_failed', { reason: 'not_enough_wood', have: result.have, need: BOAT_WOOD_COST });
+        socket.emit('boat_build_failed', { reason: 'not_enough_wood', have: result.have, need: v.wood, vessel });
         return;
       }
-      // La madera se gasta y la barca entra en el inventario como objeto «Barca» (se ve en el admin)
-      const withBoat = addBoatItem(result.inventory);
+      // La madera se gasta y la embarcación entra en el inventario como objeto (se ve en el admin)
+      const withBoat = addBoatItem(result.inventory, vessel);
       character.inventory = withBoat.inventory;
       character.hasBoat = true;
       character.markModified('inventory');
       await character.save();
       player.hasBoat = true;
-      console.log(`⛵ ${player.username} ha construido una barca`);
-      socket.emit('boat_built', { hasBoat: true, inventory: withBoat.inventory });
+      console.log(`⛵ ${player.username} ha construido: ${v.name}`);
+      socket.emit('boat_built', { hasBoat: true, vessel, inventory: withBoat.inventory });
     } catch (error) {
       console.error('Error en build_boat:', error);
     }
