@@ -32,10 +32,11 @@ export const getCharacters = async (req, res) => {
 // @access  Private
 export const getCharacter = async (req, res) => {
   try {
-    const character = await Character.findOne({
-      _id: req.params.id,
-      userId: req.user.userId
-    });
+    // Admin/moderador pueden consultar cualquier personaje (panel de admin); el resto solo los suyos
+    const isStaff = req.user.role === 'admin' || req.user.role === 'moderator';
+    const character = await Character.findOne(
+      isStaff ? { _id: req.params.id } : { _id: req.params.id, userId: req.user.userId }
+    );
 
     if (!character) {
       return res.status(404).json({
@@ -158,6 +159,9 @@ export const createCharacter = async (req, res) => {
 // @desc    Actualizar personaje
 // @route   PUT /api/characters/:id
 // @access  Private
+// Campos que un jugador puede cambiar de su personaje por REST
+export const PLAYER_EDITABLE_FIELDS = ['appearance'];
+
 export const updateCharacter = async (req, res) => {
   try {
     const character = await Character.findOne({
@@ -172,8 +176,9 @@ export const updateCharacter = async (req, res) => {
       });
     }
 
-    // No permitir cambiar ciertos campos críticos
-    const allowedUpdates = ['position', 'stats', 'inventory', 'equipment', 'spells', 'state', 'lastPlayed'];
+    // Stats, inventario, equipo, hechizos, posición y estado los decide el servidor durante la partida
+    // (socket con validación). Por REST el jugador solo puede cambiar campos cosméticos.
+    const allowedUpdates = PLAYER_EDITABLE_FIELDS;
     const updates = {};
 
     Object.keys(req.body).forEach(key => {
@@ -305,15 +310,7 @@ export const disconnectCharacter = async (req, res) => {
     character.state.isMeditating = false;
     character.lastPlayed = new Date();
     
-    // Guardar posición final si se proporciona
-    if (req.body.position) {
-      character.position = req.body.position;
-    }
-    
-    // Guardar stats finales si se proporcionan
-    if (req.body.stats) {
-      Object.assign(character.stats, req.body.stats);
-    }
+    // La posición y los stats finales NO se aceptan del cliente: ya los guarda el servidor durante la partida
 
     await character.save();
 

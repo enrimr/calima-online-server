@@ -6,7 +6,8 @@
  */
 
 import { WebSocketServer } from 'ws';
-import jwt from 'jsonwebtoken';
+import { verifyAccessToken } from './AuthToken.js';
+import User from '../models/User.js';
 
 export class PureWebSocketBridge {
   constructor(httpServer, io, connectedPlayers) {
@@ -157,8 +158,8 @@ export class PureWebSocketBridge {
         return;
       }
 
-      // Verificar token JWT
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      // Verificar token JWT y estado de la cuenta (activa, no baneada)
+      const { decoded } = await verifyAccessToken(token, (id) => User.findById(id));
       clientData.userId = decoded.userId;
       clientData.characterId = characterId;
       clientData.authenticated = true;

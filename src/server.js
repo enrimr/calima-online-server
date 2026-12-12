@@ -13,7 +13,9 @@ import authRoutes from './routes/authRoutes.js';
 import characterRoutes from './routes/characterRoutes.js';
 import Character from './models/Character.js';
 import { StatusEffects } from './systems/StatusEffects.js';
-import jwt from 'jsonwebtoken';
+import { verifyAccessToken } from './systems/AuthToken.js';
+import User from './models/User.js';
+import { sanitizeChatMessage, CHAT_TYPES } from './systems/ChatSanitizer.js';
 import NPCManager from './systems/NPCManager.js';
 import { BotManager, mongooseBotStore, isBotSocketId } from './systems/BotManager.js';
 import Bot from './models/Bot.js';
@@ -70,6 +72,13 @@ const io = new Server(httpServer, {
   pingInterval: 25000
 });
 
+// Detrás del proxy de Railway: la IP real del cliente va en X-Forwarded-For (necesario para el rate limit)
+app.set('trust proxy', parseInt(process.env.TRUST_PROXY_HOPS) || 1);
+
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+  console.warn('⚠️ JWT_SECRET no definido o demasiado corto (<32 caracteres): usa un secreto largo y aleatorio');
+}
+
 // Middleware de seguridad
 app.use(helmet());
 
@@ -85,9 +94,21 @@ const limiter = rateLimit({
 
 app.use('/api/', limiter);
 
+// Límite estricto contra fuerza bruta en login/registro (solo cuentan los intentos fallidos)
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: parseInt(process.env.AUTH_RATE_LIMIT_MAX) || 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Demasiados intentos. Espera unos minutos y vuelve a intentarlo' }
+});
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/register', authLimiter);
+
 // Body parser
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '100kb' }));
+app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
 // Rutas API
 import adminRoutes from './routes/adminRoutes.js';
@@ -144,9 +165,11 @@ app.use((req, res) => {
 // Manejo de errores global
 app.use((err, req, res, next) => {
   console.error('Error:', err.stack);
-  res.status(err.status || 500).json({
+  const status = err.status || err.statusCode || 500;
+  // No filtrar detalles internos en errores 5xx
+  res.status(status).json({
     success: false,
-    message: err.message || 'Error interno del servidor'
+    message: status < 500 && err.expose !== false ? err.message : 'Error interno del servidor'
   });
 });
 
@@ -265,13 +288,8 @@ setInterval(async () => {
 // Middleware de autenticación para Socket.io
 io.use(async (socket, next) => {
   try {
-    const token = socket.handshake.auth.token;
-
-    if (!token) {
-      return next(new Error('Token no proporcionado'));
-    }
-
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    // Mismo control que la API: firma, expiración, cuenta activa, no baneada y contraseña no cambiada
+    const { decoded } = await verifyAccessToken(socket.handshake.auth?.token, (id) => User.findById(id));
     socket.userId = decoded.userId;
     next();
   } catch (error) {
@@ -774,7 +792,9 @@ io.on('connection', (socket) => {
         return;
       }
 
-      const { message, type = 'global', targetSocketId } = data;
+      const { type = 'global', targetSocketId } = data || {};
+      const message = sanitizeChatMessage(data?.message);
+      if (!message || !CHAT_TYPES.has(type)) return;
 
       console.log(`💬 [${player.username}] Mensaje tipo ${type}:`, message.substring(0, 50));
 
