@@ -31,6 +31,16 @@ const characterSchema = new mongoose.Schema({
   },
   // Barca construida con madera: permite navegar por el agua (p. ej. hasta la Isla del Dragón)
   hasBoat: { type: Boolean, default: false },
+  // Mascota del Domador: animal domado que sigue al jugador y lucha a su lado (null si no tiene)
+  pet: {
+    type: new mongoose.Schema({
+      npcTypeId: { type: Number, required: true },
+      name: { type: String, default: '' },
+      hp: { type: Number, default: 0 },
+      faintedUntil: { type: Date, default: null }
+    }, { _id: false }),
+    default: null
+  },
   
   // Apariencia
   appearance: {
