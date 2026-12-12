@@ -209,6 +209,59 @@ class MapManager {
     }
 
     /**
+     * Valida un cambio de mapa pedido por el cliente: solo se permite cruzando un borde
+     * conectado (adjacentMaps) o pisando un portal del mapa actual que lleve a ese mapa.
+     * Holguras: el último paso antes del cambio puede no haberse sincronizado (EDGE_SLACK),
+     * el web recoloca los portales en la casilla caminable más cercana (radio < 10) y web y
+     * Godot recolocan la llegada si cae en un muro (LANDING_SLACK).
+     * @returns {{ valid: boolean, reason?: string, via?: 'edge'|'portal' }}
+     */
+    validateMapChange(fromMap, fromX, fromY, toMap, toX, toY) {
+        const EDGE_SLACK = 2;
+        const PORTAL_SLACK = 10;
+        const LANDING_SLACK = 10;
+        const isInt = (n) => Number.isInteger(n);
+        if (![fromX, fromY, toX, toY].every(isInt)) {
+            return { valid: false, reason: 'Coordenadas inválidas' };
+        }
+        const from = this.maps.get(fromMap);
+        if (!from) return { valid: false, reason: 'Mapa de origen desconocido' };
+        if (!this.maps.has(toMap)) return { valid: false, reason: 'Mapa de destino desconocido' };
+
+        const dest = this.getMapDimensions(toMap);
+        if (toX < 0 || toY < 0 || toX >= dest.width || toY >= dest.height) {
+            return { valid: false, reason: 'Posición de llegada fuera del mapa' };
+        }
+
+        const dist = (ax, ay, bx, by) => Math.max(Math.abs(ax - bx), Math.abs(ay - by));
+
+        // Portales del mapa actual hacia el destino
+        for (const portal of from.portals || []) {
+            if (portal.targetMap !== toMap) continue;
+            if (dist(fromX, fromY, portal.x, portal.y) > PORTAL_SLACK) continue;
+            const tx = Number.isInteger(portal.targetX) ? portal.targetX : toX;
+            const ty = Number.isInteger(portal.targetY) ? portal.targetY : toY;
+            if (dist(toX, toY, tx, ty) <= LANDING_SLACK) return { valid: true, via: 'portal' };
+        }
+
+        // Bordes conectados: se sale por un lado y se aparece por el opuesto
+        const src = this.getMapDimensions(fromMap);
+        const adjacent = from.adjacentMaps || {};
+        const edges = {
+            north: { near: fromY <= EDGE_SLACK, ex: fromX, ey: dest.height - 2 },
+            south: { near: fromY >= src.height - 1 - EDGE_SLACK, ex: fromX, ey: 1 },
+            east: { near: fromX >= src.width - 1 - EDGE_SLACK, ex: 1, ey: fromY },
+            west: { near: fromX <= EDGE_SLACK, ex: dest.width - 2, ey: fromY }
+        };
+        for (const [dir, edge] of Object.entries(edges)) {
+            if (adjacent[dir] !== toMap || !edge.near) continue;
+            if (dist(toX, toY, edge.ex, edge.ey) <= LANDING_SLACK) return { valid: true, via: 'edge' };
+        }
+
+        return { valid: false, reason: `Cambio de mapa no permitido: ${fromMap} -> ${toMap}` };
+    }
+
+    /**
      * Obtiene un portal en una posición específica
      * @param {string} mapId - ID del mapa
      * @param {number} x - Coordenada X
