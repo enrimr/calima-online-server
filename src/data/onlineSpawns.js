@@ -153,6 +153,8 @@ export const SPAWN_TABLE = {
 export const ANIMAL_SPAWN_TABLE = {
   newbie_city:          [[26, 5], [27, 4], [25, 2]],
   mountain_city:        [[26, 3], [27, 3], [30, 2]],
+  desert_city:          [[26, 3], [25, 2]],
+  elf_village:          [[27, 5], [30, 2]],
   training_fields:      [[29, 3], [30, 4], [25, 2], [27, 3], [28, 3]],
   forest_outskirts_1:   [[27, 3], [28, 3], [30, 2]],
   forest_outskirts_2:   [[29, 3], [25, 2], [26, 3], [27, 2]],
