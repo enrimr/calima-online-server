@@ -157,15 +157,9 @@ class MapManager {
             }
         }
 
-        // Verificar puertas (si están cerradas, bloquean)
-        if (layers.doors && layers.doors[y] && layers.doors[y][x]) {
-            const doorTile = layers.doors[y][x];
-            if (doorTile > 0) {
-                // Por ahora, todas las puertas bloquean
-                // TODO: Implementar sistema de puertas abiertas/cerradas
-                return false;
-            }
-        }
+        // Puertas: abrirlas/cerrarlas es estado del cliente (no se sincroniza con el servidor),
+        // así que aquí no bloquean. Antes bloqueaban todas, también las abiertas, y al entrar
+        // a cualquier edificio online el servidor devolvía al jugador a la puerta una y otra vez.
 
         return true; // La posición es caminable
     }

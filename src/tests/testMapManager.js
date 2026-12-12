@@ -101,6 +101,13 @@ async function runTests() {
         console.log(`   → Movimiento (10,10) → (50,50): ${validation.reason}`);
     });
 
+    test('Debería dejar cruzar la puerta abierta de un edificio (Ullathorpe)', () => {
+        // newbie_city (33,14): puerta abierta (capa doors = 9) sobre suelo interior
+        assert(mapManager.isWalkable('newbie_city', 33, 14) === true, 'La puerta abierta debería ser caminable');
+        const validation = mapManager.validateMovement('newbie_city', 33, 15, 33, 14);
+        assert(validation.valid === true, `Entrar por la puerta debería ser válido (${validation.reason})`);
+    });
+
     test('Debería rechazar movimiento a tile bloqueado', () => {
         // Intentar moverse al borde (agua)
         const validation = mapManager.validateMovement('training_fields', 1, 1, 0, 0);
