@@ -425,6 +425,12 @@ class NPCManager {
       return;
     }
     
+    // Luchando contra la mascota de un Domador
+    if (instance.target.type === 'npc' && instance.target.id) {
+      await this.attackNpcTarget(instanceId);
+      return;
+    }
+
     // Si ya tiene un objetivo, atacarlo
     if (instance.target.type === 'player' && instance.target.id) {
       await this.attackTarget(instanceId);
@@ -458,8 +464,6 @@ class NPCManager {
       if (player.isGhost || !player.isAlive || player.hp <= 0) {
         continue;
       }
-      // Domado por este jugador (Domador): ya no le ataca
-      if (npcData.tamedBy?.has(player.characterId)) continue;
       
       const dx = player.position.x - x;
       const dy = player.position.y - y;
@@ -502,9 +506,9 @@ class NPCManager {
       return;
     }
     
-    // Verificar que el objetivo existe (y que no le ha domado)
+    // Verificar que el objetivo existe
     const target = this.getPlayer(instance.target.id);
-    if (!target || npcData.tamedBy?.has(target.characterId)) {
+    if (!target) {
       // Objetivo desapareció, resetear
       instance.target.type = 'none';
       instance.target.id = null;
@@ -624,6 +628,38 @@ class NPCManager {
     }
   }
 
+  /** Ataque de un NPC a otro NPC (hoy solo a mascotas de Domador, que le atacaron antes) */
+  async attackNpcTarget(instanceId) {
+    const npcData = this.activeNPCs.get(instanceId);
+    if (!npcData) return;
+    const { instance, npcType } = npcData;
+    const reset = () => {
+      instance.target.type = 'none';
+      instance.target.id = null;
+      instance.state.isInCombat = false;
+    };
+    const foe = this.activeNPCs.get(instance.target.id);
+    if (!foe || !foe.isPet || !foe.instance.state.isAlive || String(foe.instance.position.map) !== String(instance.position.map)) return reset();
+    const d = Math.hypot(foe.instance.position.x - instance.position.x, foe.instance.position.y - instance.position.y);
+    const leash = npcType.behavior.animal ? (npcType.behavior.chaseRange || 4)
+      : getDetectionRange(npcType.npcTypeId, npcType.behavior.chaseRange) + CHASE_LEASH_EXTRA;
+    if (d > leash) return reset();
+    if (d > (npcType.behavior.attackRange || 1) + 0.5) {
+      await this.chaseTarget(instanceId, foe.instance);
+      return;
+    }
+    const now = Date.now();
+    if (npcData.lastAttack && now - npcData.lastAttack < 2000) return;
+    npcData.lastAttack = now;
+    const minHit = npcType.stats.minHit || 1;
+    const maxHit = Math.max(minHit, npcType.stats.maxHit || 5);
+    const damage = Math.floor(Math.random() * (maxHit - minHit + 1)) + minHit;
+    this.io.to(instance.position.map).emit('npc_combat_action', {
+      instanceId, npcName: npcType.name, targetInstanceId: instance.target.id, damage
+    });
+    if (this.petSystem) await this.petSystem.damagePet(instance.target.id, damage, npcType.name);
+  }
+
   isParalyzed(npcData) {
     return !!(npcData && npcData.paralyzedUntil && npcData.paralyzedUntil > Date.now());
   }
@@ -729,11 +765,18 @@ class NPCManager {
 
   // ==================== DAMAGE & DEATH SYSTEM ====================
 
-  async damageNPC(instanceId, attackerSocketId, attackerName, damage) {
+  async damageNPC(instanceId, attackerSocketId, attackerName, damage, opts = {}) {
     const npcData = this.activeNPCs.get(instanceId);
     if (!npcData) {
       return { success: false, reason: 'NPC no encontrado' };
     }
+    // Las mascotas de los Domadores no reciben daño de jugadores
+    if (npcData.isPet) {
+      return { success: false, reason: 'Es la mascota de un jugador', isPet: true };
+    }
+    // Si le pega una mascota, se revuelve contra la mascota (no contra su dueño)
+    const foeType = opts.petId ? 'npc' : 'player';
+    const foeId = opts.petId || attackerSocketId;
     
     const { instance, npcType } = npcData;
     
@@ -766,16 +809,16 @@ class NPCManager {
     } else {
       // Si es hostil y no estaba en combate, establecer al atacante como objetivo
       if (npcType.behavior.hostile && instance.target.type === 'none') {
-        instance.target.type = 'player';
-        instance.target.id = attackerSocketId;
+        instance.target.type = foeType;
+        instance.target.id = foeId;
         instance.state.isInCombat = true;
       } else if (npcType.behavior.retaliates && instance.target.type === 'none') {
         // Animal: los que vuelan suelen escapar; el resto devuelve el golpe (flojo)
         if (npcType.behavior.flies && Math.random() < 0.6) {
           fliesAway = true;
         } else {
-          instance.target.type = 'player';
-          instance.target.id = attackerSocketId;
+          instance.target.type = foeType;
+          instance.target.id = foeId;
           instance.state.isInCombat = true;
           if (!this.combatTimers.has(instanceId)) this.startNPCAI(instanceId);
         }
@@ -1333,32 +1376,64 @@ class NPCManager {
     return null;
   }
 
+  /** Datos de un NPC para los clientes (npc_spawned / lista del mapa). Las mascotas llevan petOf */
+  npcPayload(instanceId) {
+    const npcData = this.activeNPCs.get(instanceId);
+    if (!npcData) return null;
+    const { instance, npcType } = npcData;
+    const payload = {
+      instanceId,
+      npcTypeId: npcType.npcTypeId,
+      name: npcType.name,
+      look: getMonsterLook(npcType),
+      position: instance.position,
+      appearance: npcType.appearance,
+      stats: {
+        hp: instance.state.hp,
+        maxHp: instance.state.maxHp,
+        level: npcType.stats.level
+      },
+      behavior: npcType.behavior,
+      isAlive: true
+    };
+    if (npcData.isPet) {
+      payload.petOf = { characterId: npcData.ownerCharId, socketId: npcData.ownerSocketId, name: npcData.ownerName };
+    }
+    return payload;
+  }
+
   async getNPCsInMap(mapId) {
     const npcsInMap = [];
     
     for (const [instanceId, npcData] of this.activeNPCs) {
-      const { instance, npcType } = npcData;
+      const { instance } = npcData;
       
       if (instance.position.map === mapId && instance.state.isAlive) {
-        npcsInMap.push({
-          instanceId,
-          npcTypeId: npcType.npcTypeId,
-          name: npcType.name,
-          look: getMonsterLook(npcType),
-          position: instance.position,
-          appearance: npcType.appearance,
-          stats: {
-            hp: instance.state.hp,
-            maxHp: instance.state.maxHp,
-            level: npcType.stats.level
-          },
-          behavior: npcType.behavior,
-          isAlive: true
-        });
+        npcsInMap.push(this.npcPayload(instanceId));
       }
     }
     
     return npcsInMap;
+  }
+
+  /** Domado: el animal salvaje desaparece (sin recompensas) y reaparece salvaje como si hubiera muerto */
+  async removeForTaming(instanceId) {
+    const npcData = this.activeNPCs.get(instanceId);
+    if (!npcData || npcData.isPet) return;
+    const { instance, npcType } = npcData;
+    this.stopNPCTimers(instanceId);
+    instance.state.isAlive = false;
+    instance.state.hp = 0;
+    instance.state.isInCombat = false;
+    instance.target.type = 'none';
+    instance.target.id = null;
+    instance.deathTime = new Date();
+    instance.respawnScheduled = true;
+    instance.respawnAt = new Date(Date.now() + (npcType.spawnConfig?.respawnTime || 15000));
+    await this.persist(instance).catch(err => console.error('Error guardando NPC domado:', err.message));
+    this.io.to(instance.position.map).emit('npc_died', {
+      instanceId, npcName: npcType.name, position: instance.position, tamed: true
+    });
   }
 
   // ==================== CLEANUP ====================

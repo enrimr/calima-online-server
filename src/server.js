@@ -98,6 +98,8 @@ import { TUTORIAL_QUEST, recordTutorialEvent, normalizeTutorialState, tutorialSn
 import { consumeWood, checkVesselRequirements, addBoatItem, hasAnyVessel, isVessel, VESSELS, BOAT_ITEM } from './systems/Boat.js';
 import { sanitizeWorkState } from './systems/WorkState.js';
 import { mergeReportedSkills, isTameable, tameChance, TAME_RANGE } from './systems/Professions.js';
+import { PetSystem } from './systems/PetSystem.js';
+import NPCModel from './models/NPC.js';
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
 app.use('/api/admin', adminRoutes);
@@ -165,6 +167,10 @@ wsBridge.initialize();
 
 // Inicializar NPCManager
 const npcManager = new NPCManager(io);
+// Mascotas del Domador (siguen al dueño, luchan a su lado y se guardan en Character.pet)
+const petSystem = new PetSystem({ io, npcManager, Character, NPC: NPCModel });
+npcManager.petSystem = petSystem;
+petSystem.findSocket = (characterId) => characterSockets.get(String(characterId)) || null;
 const statusEffects = new StatusEffects({ io, npcManager, connectedPlayers });
 statusEffects.onPersist = (characterId, value) =>
   Character.findByIdAndUpdate(characterId, { 'state.isPoisoned': value }).exec();
@@ -390,6 +396,9 @@ io.on('connection', (socket) => {
       socket.emit('game_joined', gameJoinedData);
       socket.emit('quest_update', tutorialSnapshot(playerData.tutorial));
       guardSystem.sendState(socket.id, playerData.map);
+      // Mascota del Domador guardada: vuelve con su dueño
+      petSystem.restore(socket.id, playerData, character.toObject().pet || null)
+        .catch(err => console.error('Error restaurando mascota:', err.message));
       
       console.log(`✅ [${socket.id}] game_joined enviado a ${playerData.username}`);
 
@@ -1110,19 +1119,22 @@ io.on('connection', (socket) => {
       if (pos.map != null && instance.position.map != null && String(pos.map) !== String(instance.position.map)) return reply({ success: false, reason: 'too_far', name });
       const dist = Math.max(Math.abs((pos.x ?? 1e9) - instance.position.x), Math.abs((pos.y ?? 1e9) - instance.position.y));
       if (dist > TAME_RANGE) return reply({ success: false, reason: 'too_far', name });
-      if (!npcData.tamedBy) npcData.tamedBy = new Set();
-      if (npcData.tamedBy.has(player.characterId)) return reply({ success: true, already: true, name });
-      const character = await Character.findById(player.characterId).select('skills').lean();
+      if (npcData.isPet) return reply({ success: false, reason: 'is_pet', name, owner: npcData.ownerName });
+      const character = await Character.findById(player.characterId).select('skills pet').lean();
+      // Una mascota a la vez: hay que liberar la actual antes
+      if (character?.pet?.npcTypeId != null) return reply({ success: false, reason: 'has_pet', name, pet: character.pet.name });
       const taming = Math.max(Number(character?.skills?.taming) || 0, Math.min(100, Number(data?.taming) || 0));
       const level = npcType.stats?.level || 1;
       if (Math.random() < tameChance(taming, level)) {
-        npcData.tamedBy.add(player.characterId);
-        if (instance.target?.id === socket.id) {
-          instance.target.type = 'none';
-          instance.target.id = null;
-          instance.state.isInCombat = false;
-        }
-        return reply({ success: true, name, level });
+        // El animal se une al jugador: el salvaje desaparece (y reaparecerá salvaje) y nace su mascota
+        const at = { x: instance.position.x, y: instance.position.y, map: instance.position.map };
+        const saved = { npcTypeId: npcType.npcTypeId, name, hp: npcType.stats?.maxHp || 30, faintedUntil: null };
+        await Character.updateOne({ _id: player.characterId }, { $set: { pet: saved } });
+        await npcManager.removeForTaming(instanceId);
+        await petSystem.summon(socket.id, player, saved, at);
+        reply({ success: true, name, level, pet: petSystem.describe(player.characterId, saved) });
+        petSystem.sendUpdate(socket.id, player.characterId, saved, { event: 'tamed' });
+        return;
       }
       // Falla: el animal se revuelve contra ti
       if (npcType.behavior?.retaliates || npcType.behavior?.hostile) {
@@ -1136,6 +1148,18 @@ io.on('connection', (socket) => {
     }
   });
 
+  // Liberar la mascota: se va para siempre y puedes domar otra
+  socket.on('release_pet', async () => {
+    try {
+      const player = connectedPlayers.get(socket.id);
+      if (!player) return;
+      await petSystem.release(player.characterId);
+      socket.emit('pet_update', { pet: null, event: 'released' });
+    } catch (err) {
+      console.error('Error en release_pet:', err);
+    }
+  });
+
   socket.on('attack_npc', async (data) => {
     try {
       const attacker = connectedPlayers.get(socket.id);
@@ -1145,6 +1169,12 @@ io.on('connection', (socket) => {
       }
 
       const { instanceId, weaponType, position } = data;
+      if (npcManager.activeNPCs.get(instanceId)?.isPet) {
+        socket.emit('attack_npc_result', { success: false, instanceId, isPet: true, reason: 'No puedes atacar a la mascota de un jugador' });
+        return;
+      }
+      // La mascota del Domador ataca lo mismo que su dueño
+      attacker.lastAttackedNpc = { instanceId, at: Date.now() };
       const isGuard = guardSystem.isGuard(instanceId);
       
       console.log(`\n⚔️ ===== ATAQUE A NPC =====`);
@@ -1467,6 +1497,8 @@ io.on('connection', (socket) => {
 
         // Notificar a otros jugadores
         socket.to(player.map).emit('player_left', { socketId: socket.id });
+
+        await petSystem.dismiss(player.characterId);
 
         // Eliminar de la lista de conectados y del mapeo
         connectedPlayers.delete(socket.id);
