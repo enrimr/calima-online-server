@@ -433,6 +433,10 @@ io.on('connection', (socket) => {
 
       const { x, y, map } = data;
 
+      // Reenvío de la posición que ya tenemos (al entrar al juego o justo tras cambiar de mapa):
+      // no es un movimiento, así que no se rechaza ni se guarda otra vez
+      if ((!map || map === player.map) && x === player.position?.x && y === player.position?.y) return;
+
       // Validar movimiento con MapManager (solo si no es cambio de mapa)
       if (!map || map === player.map) {
         const currentMap = map || player.map;
