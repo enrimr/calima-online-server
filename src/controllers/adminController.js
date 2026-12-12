@@ -191,8 +191,23 @@ export const updateUser = async (req, res) => {
       });
     }
 
+    const isSelf = user._id.toString() === req.user.userId.toString();
+    if (role !== undefined && !['player', 'moderator', 'admin'].includes(role)) {
+      return res.status(400).json({ success: false, message: 'Rol no válido' });
+    }
+    if (email !== undefined && typeof email !== 'string') {
+      return res.status(400).json({ success: false, message: 'Email no válido' });
+    }
+    if (isActive !== undefined && typeof isActive !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'Estado no válido' });
+    }
+    // Evitar que un admin se quite a sí mismo el acceso por error
+    if (isSelf && ((role && role !== 'admin') || isActive === false)) {
+      return res.status(400).json({ success: false, message: 'No puedes quitarte el rol de admin ni desactivar tu propia cuenta' });
+    }
+
     // Actualizar campos
-    if (email) user.email = email.toLowerCase();
+    if (email) user.email = email.trim().toLowerCase();
     if (role) user.role = role;
     if (isActive !== undefined) user.isActive = isActive;
 

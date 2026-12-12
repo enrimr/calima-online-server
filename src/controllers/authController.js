@@ -1,29 +1,29 @@
-import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { signAccessToken, verifyAccessToken, bearerToken } from '../systems/AuthToken.js';
+import { validateRegistration, validateLogin, validateNewPassword } from '../systems/AuthValidation.js';
 
-// Generar JWT Token
-const generateToken = (userId) => {
-  return jwt.sign({ userId }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRES_IN || '7d'
-  });
-};
+const generateToken = (userId) => signAccessToken(userId);
 
 // @desc    Registrar nuevo usuario
 // @route   POST /api/auth/register
 // @access  Public
 export const register = async (req, res) => {
   try {
-    const { username, email, password } = req.body;
+    const check = validateRegistration(req.body);
+    if (check.error) {
+      return res.status(400).json({ success: false, message: check.error });
+    }
+    const { username, email, password } = check.value;
 
     // Verificar si el usuario ya existe
     const userExists = await User.findOne({
-      $or: [{ username: username.toLowerCase() }, { email: email.toLowerCase() }]
+      $or: [{ username }, { email }]
     });
 
     if (userExists) {
       return res.status(400).json({
         success: false,
-        message: userExists.username === username.toLowerCase()
+        message: userExists.username === username
           ? 'El nombre de usuario ya está en uso'
           : 'El email ya está registrado'
       });
@@ -31,8 +31,8 @@ export const register = async (req, res) => {
 
     // Crear nuevo usuario
     const user = await User.create({
-      username: username.toLowerCase(),
-      email: email.toLowerCase(),
+      username,
+      email,
       password
     });
 
@@ -74,18 +74,14 @@ export const register = async (req, res) => {
 // @access  Public
 export const login = async (req, res) => {
   try {
-    const { username, password } = req.body;
-
-    // Validar campos
-    if (!username || !password) {
-      return res.status(400).json({
-        success: false,
-        message: 'Por favor ingresa usuario y contraseña'
-      });
+    const check = validateLogin(req.body);
+    if (check.error) {
+      return res.status(400).json({ success: false, message: check.error });
     }
+    const { username, password } = check.value;
 
     // Buscar usuario (incluir password para comparar)
-    const user = await User.findOne({ username: username.toLowerCase() }).select('+password');
+    const user = await User.findOne({ username }).select('+password');
 
     if (!user) {
       return res.status(401).json({
@@ -192,18 +188,16 @@ export const changePassword = async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
 
-    if (!currentPassword || !newPassword) {
+    if (typeof currentPassword !== 'string' || !currentPassword) {
       return res.status(400).json({
         success: false,
         message: 'Por favor proporciona la contraseña actual y la nueva'
       });
     }
 
-    if (newPassword.length < 6) {
-      return res.status(400).json({
-        success: false,
-        message: 'La nueva contraseña debe tener al menos 6 caracteres'
-      });
+    const pwError = validateNewPassword(newPassword);
+    if (pwError) {
+      return res.status(400).json({ success: false, message: pwError });
     }
 
     // Buscar usuario con contraseña
@@ -227,12 +221,15 @@ export const changePassword = async (req, res) => {
     }
 
     // Actualizar contraseña
+    // passwordChangedAt invalida los tokens anteriores (se resta 1 s para que el nuevo token valga)
     user.password = newPassword;
+    user.passwordChangedAt = new Date(Date.now() - 1000);
     await user.save();
 
     res.json({
       success: true,
-      message: 'Contraseña actualizada exitosamente'
+      message: 'Contraseña actualizada exitosamente',
+      data: { token: generateToken(user._id) }
     });
   } catch (error) {
     console.error('Error al cambiar contraseña:', error);
@@ -248,25 +245,7 @@ export const changePassword = async (req, res) => {
 // @access  Public
 export const verifyToken = async (req, res) => {
   try {
-    const token = req.headers.authorization?.split(' ')[1];
-
-    if (!token) {
-      return res.status(401).json({
-        success: false,
-        message: 'Token no proporcionado'
-      });
-    }
-
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.userId);
-
-    if (!user || !user.isActive || user.isBannedCheck()) {
-      return res.status(401).json({
-        success: false,
-        message: 'Token inválido o cuenta no disponible'
-      });
-    }
-
+    const { user } = await verifyAccessToken(bearerToken(req), (id) => User.findById(id));
     res.json({
       success: true,
       data: {

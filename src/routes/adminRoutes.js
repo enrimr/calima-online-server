@@ -1,12 +1,14 @@
 import express from 'express';
 import { getGameStats, getUsers, updateUser, banUser, getAllCharacters, updateCharacter, getActiveNPCs, regenerateNPCInstances } from '../controllers/adminController.js';
 import { listBots, createBot, updateBot, deleteBot, resurrectBot, teleportBot } from '../controllers/botController.js';
-import { protect } from '../middleware/auth.js';
+import { protect, authorize } from '../middleware/auth.js';
 
 const router = express.Router();
 
 // Todas las rutas de admin requieren autenticación
 router.use(protect);
+// Ningún jugador normal entra en /api/admin (cada controlador vuelve a comprobar el rol exacto)
+router.use(authorize('admin', 'moderator'));
 
 // GET /api/admin/stats - Obtener estadísticas del juego
 router.get('/stats', getGameStats);

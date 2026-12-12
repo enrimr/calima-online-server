@@ -18,7 +18,7 @@ const userSchema = new mongoose.Schema({
     unique: true,
     trim: true,
     lowercase: true,
-    match: [/^\S+@\S+\.\S+$/, 'Por favor ingresa un email válido']
+    match: [/^[^\s@<>"'`]+@[^\s@<>"'`]+\.[^\s@<>"'`]+$/, 'Por favor ingresa un email válido']
   },
   password: {
     type: String,
@@ -53,6 +53,11 @@ const userSchema = new mongoose.Schema({
     sparse: true // Permite nulls únicos
   },
   lastLogin: {
+    type: Date,
+    default: null
+  },
+  // Los tokens emitidos antes de esta fecha dejan de valer (cambio de contraseña)
+  passwordChangedAt: {
     type: Date,
     default: null
   },

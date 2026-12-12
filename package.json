@@ -32,7 +32,8 @@
     "build:world": "node src/scripts/buildWorld.js",
     "seed:npcs": "node src/scripts/seedNPCs.js",
     "seed:npcs:local": "node src/scripts/seedNPCs.js --env=.env.local",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "test:security": "node src/tests/testSecurity.js"
   },
   "keywords": [
     "mmorpg",
