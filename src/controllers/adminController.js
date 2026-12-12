@@ -3,6 +3,7 @@ import User from '../models/User.js';
 import { connectedPlayers } from '../server.js';
 import NPCInstance from '../models/NPCInstance.js';
 import NPC from '../models/NPC.js';
+import { kickUserSessions, banKickPayload } from '../systems/KickUser.js';
 import { sanitizeInventory, sanitizeSpells, pruneEquipment, sanitizeSkills } from '../systems/AdminCharacterEdit.js';
 
 /**
@@ -332,9 +333,20 @@ export const banUser = async (req, res) => {
 
     await user.save();
 
+    // Si está jugando, expulsarlo ya (antes solo quedaba fuera al reconectar)
+    let kicked = 0;
+    if (user.isBanned) {
+      const { io, wsBridge } = await import('../server.js');
+      kicked = kickUserSessions({ io, wsBridge }, user._id, banKickPayload(user));
+      if (kicked) console.log(`🔨 ${user.username} baneado: ${kicked} sesión(es) expulsada(s)`);
+    }
+
     res.json({
       success: true,
-      message: isBanned ? 'Usuario baneado exitosamente' : 'Ban removido exitosamente',
+      kicked,
+      message: isBanned
+        ? (kicked ? 'Usuario baneado y expulsado del juego' : 'Usuario baneado exitosamente')
+        : 'Ban removido exitosamente',
       user: {
         id: user._id,
         username: user.username,
