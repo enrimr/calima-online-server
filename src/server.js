@@ -421,6 +421,8 @@ io.on('connection', (socket) => {
         playerData.tutorial = { step: TUTORIAL_QUEST.steps.length, progress: 0, done: true };
       }
       connectedPlayers.set(socket.id, playerData);
+      // Si se desconectó estando en un grupo y su hueco sigue guardado, vuelve a él
+      partySystem.reconnect(socket.id, playerData.username);
       
       // Registrar mapeo characterId -> socketId para desconexión forzada
       characterSockets.set(character._id.toString(), socket.id);
@@ -1638,7 +1640,7 @@ io.on('connection', (socket) => {
   socket.on('disconnect', async () => {
     adminLockedSockets.delete(socket.id);
     tradeSystem.cancel(socket.id, 'El otro jugador se ha desconectado');
-    partySystem.leave(socket.id, 'se ha desconectado');
+    partySystem.disconnect(socket.id);
     statusEffects.clearPlayer(socket.id);
     guardSystem.clearPlayer(socket.id);
     try {
