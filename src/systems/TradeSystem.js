@@ -161,12 +161,21 @@ export function addToInventory(inv, itemId, quantity, max = TRADE_CONFIG.invento
   return true;
 }
 
-/** Comprueba que la oferta existe en el inventario/oro reales. */
+const EQUIP_SLOTS = ['weapon', 'shield', 'helmet', 'armor', 'ring', 'amulet'];
+
+/** Unidades de itemId que el personaje lleva puestas (el objeto equipado sigue en el inventario). */
+export function equippedCount(char, itemId) {
+  const eq = char?.equipment || {};
+  return EQUIP_SLOTS.filter(s => eq[s] && eq[s] === itemId).length;
+}
+
+/** Comprueba que la oferta existe en el inventario/oro reales y que no incluye lo que lleva puesto. */
 export function validateOffer(char, offer) {
   if ((char.stats?.gold || 0) < offer.gold) return 'No tiene suficiente oro';
   for (const it of offer.items) {
     const inv = char.inventory.find(i => i.slot === it.slot);
     if (!inv || inv.itemId !== it.itemId || inv.quantity < it.quantity) return `Ya no tiene ${it.itemId} x${it.quantity}`;
+    if (inv.quantity - equippedCount(char, it.itemId) < it.quantity) return `${char.name || 'Un jugador'} lleva puesto ${it.itemId}: hay que quitárselo antes de comerciarlo`;
   }
   return null;
 }
@@ -217,7 +226,9 @@ export function applyBankOp(char, op, cfg = TRADE_CONFIG) {
     case 'deposit': {
       const st = inv.find(i => i.slot === Math.floor(Number(op.slot)));
       if (!st) return { ok: false, reason: 'Ese objeto ya no está en tu inventario' };
-      const n = Number.isFinite(qty) && qty > 0 ? Math.min(qty, st.quantity) : st.quantity;
+      const free = st.quantity - equippedCount(char, st.itemId);
+      if (free <= 0) return { ok: false, reason: 'Llevas puesto ese objeto: quítatelo antes de guardarlo en el banco' };
+      const n = Number.isFinite(qty) && qty > 0 ? Math.min(qty, free) : free;
       const b = bank.find(i => i.itemId === st.itemId);
       if (!b && bank.length >= cfg.bankSlots) return { ok: false, reason: `El banco está lleno (${cfg.bankSlots} huecos)` };
       st.quantity -= n;

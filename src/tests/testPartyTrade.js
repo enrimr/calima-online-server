@@ -54,6 +54,42 @@ assert.equal(ps.getParty('b').leader, 'b', 'el liderazgo pasa al siguiente');
 ps.leave('b');
 assert.equal(ps.getParty('c'), null, 'grupo de 1 se disuelve');
 
+// Desconexión: conserva el hueco y vuelve al reconectar con otro socket
+{
+  const pl = new Map([
+    ['x', { username: 'Xana', map: 'm1', position: { x: 1, y: 1 }, hp: 10, maxHp: 10 }],
+    ['y', { username: 'Yago', map: 'm1', position: { x: 2, y: 1 }, hp: 10, maxHp: 10 }],
+    ['z', { username: 'Zoe', map: 'm1', position: { x: 3, y: 1 }, hp: 10, maxHp: 10 }]
+  ]);
+  const out = [];
+  const p2 = new PartySystem({ players: pl, emit: (s, e, d) => out.push([s, e, d]), config: { offlineGraceMs: 1000 } });
+  p2.invite('x', 'Yago'); p2.accept('y'); p2.invite('x', 'Zoe'); p2.accept('z');
+  assert.ok(p2.disconnect('x', 0).kept);
+  pl.delete('x');
+  const party = p2.getParty('y');
+  assert.equal(party.members.length, 3, 'el desconectado sigue en el grupo');
+  assert.equal(party.leader, 'y', 'el liderazgo pasa a alguien conectado');
+  const off = p2.snapshot(party).members.find(m => m.username === 'Xana');
+  assert.equal(off.online, false);
+  assert.ok(!out.some(([s]) => String(s).startsWith('offline:')), 'no se emite a miembros desconectados');
+  assert.equal(p2.shareRewards([{ playerId: 'y', experience: 100, gold: 0, wasKiller: true }]).length, 2, 'el desconectado no recibe experiencia');
+  pl.set('x2', { username: 'Xana', map: 'm1', position: { x: 1, y: 1 }, hp: 10, maxHp: 10 });
+  assert.ok(p2.reconnect('x2', 'xana', 500).ok, 'vuelve al grupo al reconectar');
+  assert.ok(p2.getParty('x2').members.includes('x2'));
+  // Caduca si no vuelve a tiempo
+  p2.disconnect('z', 0); pl.delete('z');
+  p2.tick(2000);
+  assert.equal(p2.getParty('y').members.length, 2, 'sale del grupo al caducar el hueco');
+  assert.equal(p2.kick('y', 'Xana').ok, true);
+  assert.equal(p2.getParty('y'), null);
+  // Si se desconectan todos menos uno y ese también se va, el grupo se disuelve
+  p2.invite('y', 'Xana'); p2.accept('x2');
+  p2.disconnect('x2', 0); pl.delete('x2');
+  assert.equal(p2.disconnect('y', 0).disbanded, true, 'sin nadie conectado el grupo se disuelve');
+  assert.equal(p2.parties.size, 0);
+  assert.equal(p2.reconnect('x3', 'Xana', 10).ok, false);
+}
+
 // ---- Comercio ----
 const chars = {
   a: { inventory: [{ slot: 1, itemId: 'scimitar', quantity: 1 }, { slot: 2, itemId: 'potion', quantity: 5 }], stats: { gold: 100 } },
@@ -91,6 +127,25 @@ ts.setOffer('a', { items: [{ slot: 2, itemId: 'potion', quantity: -5 }], gold: -
 assert.deepEqual(ts.trades.get('a').offers.a, { items: [], gold: 0 });
 assert.ok(ts.cancel('b').ok);
 assert.ok(sent.some(([s, e, d]) => s === 'a' && e === 'trade_closed' && !d.completed));
+
+// Objetos equipados: no se pueden comerciar (sí el resto del montón)
+{
+  const eq = { name: 'Ana', inventory: [{ slot: 1, itemId: 'scimitar', quantity: 1 }, { slot: 2, itemId: 'dagger', quantity: 2 }], stats: { gold: 0 }, equipment: { weapon: 'scimitar', shield: null } };
+  const other = { inventory: [], stats: { gold: 0 } };
+  const bad = applyTrade(eq, { items: [{ slot: 1, itemId: 'scimitar', quantity: 1 }], gold: 0 }, other, { items: [], gold: 0 });
+  assert.equal(bad.ok, false); assert.match(bad.reason, /lleva puesto/);
+  eq.equipment.weapon = 'dagger';
+  assert.equal(applyTrade(eq, { items: [{ slot: 2, itemId: 'dagger', quantity: 2 }], gold: 0 }, other, { items: [], gold: 0 }).ok, false);
+  assert.ok(applyTrade(eq, { items: [{ slot: 2, itemId: 'dagger', quantity: 1 }], gold: 0 }, other, { items: [], gold: 0 }).ok, 'la segunda daga sí');
+  // Banco
+  const bk = { ...eq, bank: { items: [], gold: 0 } };
+  bk.equipment = { weapon: 'scimitar' };
+  const rb = applyBankOp(bk, { action: 'deposit', slot: 1, quantity: 1 });
+  assert.equal(rb.ok, false); assert.match(rb.reason, /Llevas puesto/);
+  bk.equipment = { weapon: 'dagger' };
+  const rd = applyBankOp(bk, { action: 'deposit', slot: 2, quantity: 2 });
+  assert.ok(rd.ok); assert.deepEqual(rd.bank.items, [{ itemId: 'dagger', quantity: 1 }], 'solo se guarda la que no lleva puesta');
+}
 
 // ---- Banco ----
 const ch = { inventory: [{ slot: 3, itemId: 'silk', quantity: 4 }], stats: { gold: 50 }, bank: { items: [], gold: 0 } };

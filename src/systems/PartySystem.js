@@ -1,12 +1,14 @@
 // Grupos (party) estilo WoW / Argentum: invitar con /party, ver la vida de los
 // compañeros y repartir la experiencia entre los miembros cercanos.
-// Todo en memoria (los grupos se deshacen al desconectarse).
+// En memoria: quien se desconecta sigue en el grupo como «desconectado» durante
+// offlineGraceMs y recupera su sitio al volver a entrar con el mismo personaje.
 
 export const PARTY_CONFIG = {
   maxMembers: 6,
   shareRange: 20,          // casillas: más lejos no recibe experiencia
   bonusPerMember: 0.1,     // +10% de experiencia total por cada compañero extra cercano
-  inviteTtlMs: 60000
+  inviteTtlMs: 60000,
+  offlineGraceMs: 15 * 60 * 1000 // tiempo que se guarda el hueco de un miembro desconectado
 };
 
 export class PartySystem {
@@ -23,6 +25,49 @@ export class PartySystem {
     this.memberOf = new Map();    // socketId -> partyId
     this.invites = new Map();     // targetSocketId -> { from, partyId, at }
     this.nextId = 1;
+  }
+
+  static offlineId(username) { return `offline:${String(username || '').toLowerCase()}`; }
+  isOffline(id) { return typeof id === 'string' && id.startsWith('offline:'); }
+  nameOf(party, id) { return this.isOffline(id) ? party.offline?.get(id)?.username : this.players.get(id)?.username; }
+  onlineMembers(party) { return party.members.filter(m => !this.isOffline(m)); }
+
+  /**
+   * Desconexión: el jugador conserva su hueco en el grupo durante offlineGraceMs.
+   * Si no queda nadie conectado en el grupo, se disuelve.
+   */
+  disconnect(sid, now = Date.now()) {
+    this.invites.delete(sid);
+    const party = this.getParty(sid);
+    const p = this.players.get(sid);
+    if (!party) return { ok: false };
+    if (!p?.username || this.onlineMembers(party).length <= 1) return this.leave(sid, 'se ha desconectado');
+    const off = PartySystem.offlineId(p.username);
+    if (party.members.includes(off)) return this.leave(sid, 'se ha desconectado');
+    party.offline = party.offline || new Map();
+    party.offline.set(off, { username: p.username, level: p.level ?? 1, maxHp: p.maxHp ?? 100, map: p.map, until: now + this.cfg.offlineGraceMs });
+    party.members[party.members.indexOf(sid)] = off;
+    this.memberOf.delete(sid);
+    this.memberOf.set(off, party.id);
+    if (party.leader === sid) party.leader = this.onlineMembers(party)[0];
+    const mins = Math.round(this.cfg.offlineGraceMs / 60000);
+    this.broadcast(party, `${p.username} se ha desconectado (guarda su sitio en el grupo ${mins} min)`);
+    return { ok: true, kept: true };
+  }
+
+  /** Al entrar al juego: si su hueco sigue guardado, vuelve al grupo. */
+  reconnect(sid, username, now = Date.now()) {
+    const off = PartySystem.offlineId(username);
+    const party = this.getParty(off);
+    if (!party || this.memberOf.has(sid)) return { ok: false };
+    const info = party.offline?.get(off);
+    party.offline?.delete(off);
+    this.memberOf.delete(off);
+    if (!info || now > info.until) { party.members = party.members.filter(m => m !== off); return { ok: false }; }
+    party.members[party.members.indexOf(off)] = sid;
+    this.memberOf.set(sid, party.id);
+    this.broadcast(party, `${this.players.get(sid)?.username || info.username} ha vuelto al grupo`);
+    return { ok: true, party };
   }
 
   getParty(socketId) {
@@ -85,20 +130,22 @@ export class PartySystem {
     this.invites.delete(sid);
     const party = this.getParty(sid);
     if (!party) return { ok: false, reason: 'No estás en ningún grupo' };
-    const name = this.players.get(sid)?.username || 'Un jugador';
+    const name = this.nameOf(party, sid) || 'Un jugador';
     party.members = party.members.filter(m => m !== sid);
     this.memberOf.delete(sid);
-    this.emit(sid, 'party_update', null);
-    if (party.members.length <= 1) {
+    party.offline?.delete(sid);
+    if (!this.isOffline(sid)) this.emit(sid, 'party_update', null);
+    if (party.members.length <= 1 || this.onlineMembers(party).length === 0) {
       for (const m of party.members) {
         this.memberOf.delete(m);
+        if (this.isOffline(m)) continue;
         this.emit(m, 'party_update', null);
         this.emit(m, 'party_message', { message: `${name} ${reason}. El grupo se ha disuelto.` });
       }
       this.parties.delete(party.id);
       return { ok: true, disbanded: true };
     }
-    if (party.leader === sid) party.leader = party.members[0];
+    if (party.leader === sid) party.leader = this.onlineMembers(party)[0];
     this.broadcast(party, `${name} ${reason}`);
     return { ok: true };
   }
@@ -107,7 +154,7 @@ export class PartySystem {
     const party = this.getParty(leaderSid);
     if (!party) return { ok: false, reason: 'No estás en ningún grupo' };
     if (party.leader !== leaderSid) return { ok: false, reason: 'Solo el líder puede expulsar' };
-    const target = party.members.find(m => (this.players.get(m)?.username || '').toLowerCase() === String(targetName || '').trim().toLowerCase());
+    const target = party.members.find(m => (this.nameOf(party, m) || '').toLowerCase() === String(targetName || '').trim().toLowerCase());
     if (!target || target === leaderSid) return { ok: false, reason: 'Ese jugador no está en tu grupo' };
     return this.leave(target, 'ha sido expulsado del grupo');
   }
@@ -118,8 +165,13 @@ export class PartySystem {
       partyId: party.id,
       leader: party.leader,
       members: party.members.map(sid => {
+        if (this.isOffline(sid)) {
+          const o = party.offline?.get(sid) || {};
+          return { socketId: null, username: o.username, hp: 0, maxHp: o.maxHp ?? 100, level: o.level ?? 1, map: o.map, isGhost: false, online: false };
+        }
         const p = this.players.get(sid) || {};
         return {
+          online: true,
           socketId: sid,
           username: p.username,
           hp: p.isGhost ? 0 : (p.hp ?? 0),
@@ -134,16 +186,20 @@ export class PartySystem {
 
   broadcast(party, message) {
     const snap = this.snapshot(party);
-    for (const m of party.members) {
+    for (const m of this.onlineMembers(party)) {
       this.emit(m, 'party_update', snap);
       if (message) this.emit(m, 'party_message', { message });
     }
   }
 
   /** Reenvía el estado solo de los grupos cuya vida/mapa ha cambiado. */
-  tick() {
-    for (const party of this.parties.values()) {
-      const key = JSON.stringify(this.snapshot(party).members.map(m => [m.hp, m.maxHp, m.map, m.level]));
+  tick(now = Date.now()) {
+    for (const party of [...this.parties.values()]) {
+      for (const [off, o] of [...(party.offline || [])]) {
+        if (now > o.until) this.leave(off, 'no ha vuelto a tiempo y sale del grupo');
+      }
+      if (!this.parties.has(party.id)) continue;
+      const key = JSON.stringify(this.snapshot(party).members.map(m => [m.online, m.hp, m.maxHp, m.map, m.level]));
       if (key !== party._last) {
         party._last = key;
         this.broadcast(party);
