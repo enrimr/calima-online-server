@@ -466,8 +466,20 @@ io.on('connection', (socket) => {
         }
       }
 
-      // Si cambió de mapa
+      // Si cambió de mapa: solo por un borde conectado o un portal cercano (nada de teletransportes)
       if (map && map !== player.map) {
+        const change = mapManager.validateMapChange(
+          player.map, player.position?.x, player.position?.y, map, x, y
+        );
+        if (!change.valid) {
+          console.log(`🚫 Cambio de mapa rechazado para ${player.username}: ${change.reason} (${x}, ${y})`);
+          socket.emit('movement_rejected', {
+            reason: change.reason,
+            mapChangeRejected: true,
+            correctPosition: { ...player.position, map: player.map }
+          });
+          return;
+        }
         const oldMap = player.map;
         
         socket.leave(oldMap);
@@ -706,12 +718,10 @@ io.on('connection', (socket) => {
         character.markModified('skills');
       }
 
-      // Actualizar posición si se proporciona
-      if (data.position) {
-        character.position = data.position;
-        // Actualizar también en connectedPlayers
-        player.position = data.position;
-        player.map = data.position.map;
+      // La posición la valida y guarda player_move; aquí se ignora la del cliente
+      // (antes se aceptaba tal cual y servía para teletransportarse a cualquier mapa)
+      if (data.position && player.position && player.map) {
+        character.position = { x: player.position.x, y: player.position.y, map: player.map };
       }
 
       await character.save();

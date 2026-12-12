@@ -8,6 +8,7 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "test:maps": "node src/tests/testMapSync.js",
+    "test:mapchange": "node src/tests/testMapChange.js",
     "test:status": "node src/tests/testStatusEffects.js",
     "test:guards": "node src/tests/testGuards.js",
     "test:pets": "node src/tests/testPets.js",
