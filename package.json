@@ -21,6 +21,7 @@
     "test:balance": "node src/tests/testBalance.js",
     "test:boat": "node src/tests/testBoat.js",
     "test:admin": "node src/tests/testAdminCharacterEdit.js",
+    "test:professions": "node src/tests/testProfessions.js",
     "test:work": "node src/tests/testWorkState.js",
     "test:monoloco": "node src/tests/testMonoloco.js",
     "test:npcdamage": "node src/tests/testNPCDamage.js",

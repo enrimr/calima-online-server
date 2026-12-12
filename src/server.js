@@ -97,6 +97,7 @@ import { checkFactionChange } from './systems/FactionRules.js';
 import { TUTORIAL_QUEST, recordTutorialEvent, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from './systems/Tutorial.js';
 import { consumeWood, checkVesselRequirements, addBoatItem, hasAnyVessel, isVessel, VESSELS, BOAT_ITEM } from './systems/Boat.js';
 import { sanitizeWorkState } from './systems/WorkState.js';
+import { mergeReportedSkills, isTameable, tameChance, TAME_RANGE } from './systems/Professions.js';
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
 app.use('/api/admin', adminRoutes);
@@ -686,8 +687,10 @@ io.on('connection', (socket) => {
       }
 
       // Actualizar skills
+      // Solo skills conocidas, 0..100 y sin bajar lo ya entrenado (web y Godot envían las suyas)
       if (data.skills) {
-        Object.assign(character.skills, data.skills);
+        Object.assign(character.skills, mergeReportedSkills(character.skills, data.skills));
+        character.markModified('skills');
       }
 
       // Actualizar posición si se proporciona
@@ -1089,6 +1092,50 @@ io.on('connection', (socket) => {
   // ===== NPC COMBAT SYSTEM =====
 
   // Ataque a NPCs
+  // 🐺 Domador: amansar un animal o bestia cercana. Si sale bien deja de atacarte;
+  // si falla, el animal se revuelve. La skill (taming) la entrena el cliente y la envía en update_stats.
+  socket.on('tame_npc', async (data) => {
+    try {
+      const player = connectedPlayers.get(socket.id);
+      if (!player) return;
+      const instanceId = data?.instanceId;
+      const npcData = npcManager.activeNPCs.get(instanceId);
+      const reply = (extra) => socket.emit('tame_result', { instanceId, ...extra });
+      if (!npcData || npcData.instance.state?.isAlive === false || npcData.instance.state?.hp <= 0) return reply({ success: false, reason: 'not_found' });
+      if (player.hp <= 0 || player.isGhost) return reply({ success: false, reason: 'dead' });
+      const { instance, npcType } = npcData;
+      const name = npcType.name;
+      if (!isTameable(npcType)) return reply({ success: false, reason: 'not_tameable', name });
+      const pos = player.position || {};
+      if (pos.map != null && instance.position.map != null && String(pos.map) !== String(instance.position.map)) return reply({ success: false, reason: 'too_far', name });
+      const dist = Math.max(Math.abs((pos.x ?? 1e9) - instance.position.x), Math.abs((pos.y ?? 1e9) - instance.position.y));
+      if (dist > TAME_RANGE) return reply({ success: false, reason: 'too_far', name });
+      if (!npcData.tamedBy) npcData.tamedBy = new Set();
+      if (npcData.tamedBy.has(player.characterId)) return reply({ success: true, already: true, name });
+      const character = await Character.findById(player.characterId).select('skills').lean();
+      const taming = Math.max(Number(character?.skills?.taming) || 0, Math.min(100, Number(data?.taming) || 0));
+      const level = npcType.stats?.level || 1;
+      if (Math.random() < tameChance(taming, level)) {
+        npcData.tamedBy.add(player.characterId);
+        if (instance.target?.id === socket.id) {
+          instance.target.type = 'none';
+          instance.target.id = null;
+          instance.state.isInCombat = false;
+        }
+        return reply({ success: true, name, level });
+      }
+      // Falla: el animal se revuelve contra ti
+      if (npcType.behavior?.retaliates || npcType.behavior?.hostile) {
+        instance.target.type = 'player';
+        instance.target.id = socket.id;
+        instance.state.isInCombat = true;
+      }
+      reply({ success: false, reason: 'failed', name, level });
+    } catch (err) {
+      console.error('Error en tame_npc:', err);
+    }
+  });
+
   socket.on('attack_npc', async (data) => {
     try {
       const attacker = connectedPlayers.get(socket.id);
