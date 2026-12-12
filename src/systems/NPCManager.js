@@ -735,6 +735,11 @@ class NPCManager {
       return { success: false, reason: 'NPC no encontrado' };
     }
     
+    // Mascotas del Domador (PetSystem): no reciben daño
+    if (npcData.pet) {
+      return { success: false, reason: 'Es una mascota' };
+    }
+
     const { instance, npcType } = npcData;
     
     // Verificar que está vivo

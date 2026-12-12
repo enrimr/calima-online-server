@@ -98,6 +98,8 @@ import { TUTORIAL_QUEST, recordTutorialEvent, normalizeTutorialState, tutorialSn
 import { consumeWood, checkVesselRequirements, addBoatItem, hasAnyVessel, isVessel, VESSELS, BOAT_ITEM } from './systems/Boat.js';
 import { sanitizeWorkState } from './systems/WorkState.js';
 import { mergeReportedSkills, isTameable, tameChance, TAME_RANGE } from './systems/Professions.js';
+import { PetSystem } from './systems/PetSystem.js';
+import NPC from './models/NPC.js';
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
 app.use('/api/admin', adminRoutes);
@@ -165,6 +167,8 @@ wsBridge.initialize();
 
 // Inicializar NPCManager
 const npcManager = new NPCManager(io);
+// Mascotas del Domador (te siguen y luchan a tu lado; se guardan en el personaje)
+const petSystem = new PetSystem({ io, npcManager, connectedPlayers, Character, NPC });
 const statusEffects = new StatusEffects({ io, npcManager, connectedPlayers });
 statusEffects.onPersist = (characterId, value) =>
   Character.findByIdAndUpdate(characterId, { 'state.isPoisoned': value }).exec();
@@ -219,6 +223,7 @@ setTimeout(async () => {
     
     // Inicializar NPCManager
     await npcManager.initialize();
+    petSystem.start();
     console.log('✅ NPCManager inicializado correctamente');
 
     // Guardias de ciudad (de los JSON de mapas)
@@ -366,6 +371,11 @@ io.on('connection', (socket) => {
       playersInMap.forEach(p => {
         console.log(`  - ${p.username} (${p.socketId}) en (${p.position.x}, ${p.position.y})`);
       });
+
+      // La mascota del Domador vuelve con su dueño
+      if (character.pet?.npcTypeId) {
+        await petSystem.spawnFor(socket.id, character.pet, character.skills?.taming || 0).catch(err => console.error('Error creando mascota:', err.message));
+      }
 
       // Obtener lista de NPCs en el mapa
       const npcsInMap = await npcManager.getNPCsInMap(playerData.map);
@@ -1092,8 +1102,9 @@ io.on('connection', (socket) => {
   // ===== NPC COMBAT SYSTEM =====
 
   // Ataque a NPCs
-  // 🐺 Domador: amansar un animal o bestia cercana. Si sale bien deja de atacarte;
-  // si falla, el animal se revuelve. La skill (taming) la entrena el cliente y la envía en update_stats.
+  // 🐺 Domador: domar un animal o bestia cercana. Si sale bien se convierte en tu mascota
+  // (te sigue y lucha a tu lado; se guarda en el personaje). Si falla, el animal se revuelve.
+  // La skill (taming) la entrena el cliente y la envía en update_stats.
   socket.on('tame_npc', async (data) => {
     try {
       const player = connectedPlayers.get(socket.id);
@@ -1105,34 +1116,42 @@ io.on('connection', (socket) => {
       if (player.hp <= 0 || player.isGhost) return reply({ success: false, reason: 'dead' });
       const { instance, npcType } = npcData;
       const name = npcType.name;
+      if (npcData.pet) {
+        const mine = npcData.pet.ownerCharId === player.characterId;
+        return reply(mine ? { success: true, already: true, name } : { success: false, reason: 'is_pet', name });
+      }
       if (!isTameable(npcType)) return reply({ success: false, reason: 'not_tameable', name });
       const pos = player.position || {};
       if (pos.map != null && instance.position.map != null && String(pos.map) !== String(instance.position.map)) return reply({ success: false, reason: 'too_far', name });
       const dist = Math.max(Math.abs((pos.x ?? 1e9) - instance.position.x), Math.abs((pos.y ?? 1e9) - instance.position.y));
       if (dist > TAME_RANGE) return reply({ success: false, reason: 'too_far', name });
-      if (!npcData.tamedBy) npcData.tamedBy = new Set();
-      if (npcData.tamedBy.has(player.characterId)) return reply({ success: true, already: true, name });
       const character = await Character.findById(player.characterId).select('skills').lean();
       const taming = Math.max(Number(character?.skills?.taming) || 0, Math.min(100, Number(data?.taming) || 0));
       const level = npcType.stats?.level || 1;
       if (Math.random() < tameChance(taming, level)) {
-        npcData.tamedBy.add(player.characterId);
-        if (instance.target?.id === socket.id) {
-          instance.target.type = 'none';
-          instance.target.id = null;
-          instance.state.isInCombat = false;
-        }
-        return reply({ success: true, name, level });
+        const res = await petSystem.adopt(socket.id, instanceId, taming);
+        return reply({ success: true, pet: true, name, level, replaced: res?.replaced || null });
       }
       // Falla: el animal se revuelve contra ti
       if (npcType.behavior?.retaliates || npcType.behavior?.hostile) {
         instance.target.type = 'player';
         instance.target.id = socket.id;
         instance.state.isInCombat = true;
+        if (!npcManager.combatTimers.has(instanceId)) npcManager.startNPCAI(instanceId);
       }
       reply({ success: false, reason: 'failed', name, level });
     } catch (err) {
       console.error('Error en tame_npc:', err);
+    }
+  });
+
+  // 🐺 Liberar la mascota: deja de seguirte y se olvida del personaje
+  socket.on('release_pet', async () => {
+    try {
+      const name = await petSystem.release(socket.id);
+      socket.emit('pet_released', { success: !!name, name });
+    } catch (err) {
+      console.error('Error en release_pet:', err);
     }
   });
 
@@ -1215,6 +1234,12 @@ io.on('connection', (socket) => {
         return;
       }
 
+      // Las mascotas no se pueden atacar (ni la tuya ni la de otros)
+      if (petSystem.isPet(instanceId)) {
+        socket.emit('attack_npc_result', { success: false, instanceId, isPet: true, reason: 'No puedes atacar a una mascota' });
+        return;
+      }
+
       // Delegar al NPCManager para aplicar el daño
       const targetType = npcManager.activeNPCs.get(instanceId)?.npcType;
       const result = await npcManager.damageNPC(
@@ -1234,6 +1259,9 @@ io.on('connection', (socket) => {
         });
         return;
       }
+
+      // Tu mascota ataca a lo que tú atacas
+      if (!result.died) attacker.lastAttackedNpc = { id: instanceId, at: Date.now() };
 
       // Pegar a un animal dentro de una ciudad sube la criminalidad
       let criminalityGained = 0;
@@ -1276,6 +1304,10 @@ io.on('connection', (socket) => {
   socket.on('cast_status_spell', async (data) => {
     try {
       const id = String(data && data.instanceId);
+      if (petSystem.isPet(id)) {
+        socket.emit('attack_npc_result', { success: false, instanceId: id, isPet: true, message: 'No puedes hechizar a una mascota' });
+        return;
+      }
       const result = guardSystem.isGuard(id)
         ? guardSystem.castStatus(id, socket.id, STATUS_SPELLS[data && data.spellId])
         : await statusEffects.castOnNPC(socket.id, id, data && data.spellId);
@@ -1445,6 +1477,7 @@ io.on('connection', (socket) => {
   // Desconexión (con guardado completo)
   socket.on('disconnect', async () => {
     adminLockedSockets.delete(socket.id);
+    petSystem.despawnFor(socket.id);
     statusEffects.clearPlayer(socket.id);
     guardSystem.clearPlayer(socket.id);
     try {
