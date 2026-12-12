@@ -102,7 +102,7 @@ const types = Object.values(maps).map(m => m.type);
 assert.ok(types.filter(t => t === 'dungeon').length >= 4, 'hay cuevas y mazmorras');
 const waystones = Object.values(maps).flatMap(m => (m.portals || []).filter(p => p.name.includes('Piedra de viaje')));
 assert.ok(waystones.length >= 6, 'hay piedras de viaje');
-for (const city of ['newbie_city', 'mountain_city', 'dark_forest_center']) {
+for (const city of ['newbie_city', 'mountain_city', 'dark_forest_center', 'desert_city', 'elf_village']) {
   assert.ok((maps[city].npcs || []).some(n => n.type.startsWith('priest')), `${city} tiene sacerdote`);
 }
 console.log(`✅ Mundo coherente: ${Object.keys(graph).length} mapas conectados, ${waystones.length} piedras de viaje`);

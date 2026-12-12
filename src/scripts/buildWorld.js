@@ -32,6 +32,7 @@
  *                                         dragon_isle
  *
  * Side branch in the mountains: volcano_crater ─ mountain_pass_middle.
+ * Extra towns: desert_city ─ desert_ruins (west) and elf_village north of dark_forest_east.
  *
  * Waystones (teleport portals): newbie_city ⇄ dark_forest_center ⇄ mountain_city,
  * mountain_peak → newbie_city, mountain_dungeon_deep → mountain_peak.
@@ -280,22 +281,41 @@ function volcanic(id, def) {
   return g0;
 }
 
-/** Small fortified town (mountain_city): plaza, buildings and roads to the gates. */
+/**
+ * Small walled town: plaza, buildings and roads to the gates. `def.style` changes the look
+ * (mountain_city: grass and stone walls; desert_city: sand, ruin walls, palms and an oasis;
+ * elf_village: meadow ringed by trees, groves and a pond).
+ */
+const TOWN_STYLES = {
+  stone: { ground: T.GRASS, wall: T.WALL, plaza: T.FLOOR },
+  desert: { ground: T.SAND, wall: T.RUINS_WALL, plaza: T.FLOOR, scatter: [[T.PALM_TREE, 0.02]], pond: [12, 19, 2, T.PALM_TREE] },
+  elven: { ground: T.GRASS, wall: T.TREE, plaza: T.GRASS, scatter: [[T.TREE, 0.05]], pond: [48, 19, 2, T.TREE] }
+};
 function town(id, def) {
   const rand = rng(id);
-  const g = grid(T.GRASS);
+  const st = TOWN_STYLES[def.style || 'stone'];
+  const g = grid(st.ground);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    if (x === 0 || y === 0 || x === W - 1 || y === H - 1) g[y][x] = T.WALL;
+    if (x === 0 || y === 0 || x === W - 1 || y === H - 1) { g[y][x] = st.wall; continue; }
+    if (!st.scatter) continue;
+    let r = rand();
+    for (const [tile, p] of st.scatter) { if (r < p) { g[y][x] = tile; break; } r -= p; }
   }
   // Buildings (solid blocks with a facade row)
-  const houses = [[5, 4, 10, 6], [20, 4, 9, 5], [40, 4, 12, 6], [5, 28, 10, 7], [22, 29, 8, 6], [40, 28, 12, 7]];
+  const houses = def.houses || [[5, 4, 10, 6], [20, 4, 9, 5], [40, 4, 12, 6], [5, 28, 10, 7], [22, 29, 8, 6], [40, 28, 12, 7]];
   for (const [x0, y0, w, h] of houses) {
     for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) g[y][x] = y === y0 + h - 1 ? T.FACADE : T.BUILDING;
   }
+  if (st.pond) {
+    // Oasis / pond with a ring of palms or trees
+    const [px, py, pr, ring] = st.pond;
+    blob(g, px, py, pr, T.WATER, rand);
+    for (const [ox, oy] of [[-pr - 1, -pr], [pr + 1, -pr], [-pr - 1, pr], [pr + 1, pr]]) g[py + oy][px + ox] = ring;
+  }
   // Plaza
-  clearArea(g, 30, 19, 6, T.FLOOR);
+  clearArea(g, 30, 19, 6, st.plaza);
   g[19][30] = T.STONE; // fountain/monument
-  return finishOutdoor(g, def, rand, T.GRASS);
+  return finishOutdoor(g, def, rand, st.ground);
 }
 
 function finishOutdoor(g, def, rand, ground) {
@@ -419,7 +439,7 @@ const WORLD = {
   },
   dark_forest_east: {
     name: '🌲🌑 Bosque Oscuro (Este)', description: 'Telarañas por todas partes; al fondo, la entrada a una cueva. Niveles 10-13.', type: 'forest', biome: 'dark_forest',
-    pos: [2, 5], adjacent: { west: 'dark_forest_center' },
+    pos: [2, 5], adjacent: { west: 'dark_forest_center', north: 'elf_village' },
     portals: [portal(50, 30, 'forest_cave', 30, 34, '🕳️ Cueva de las Arañas')],
     enemies: enemies('forest', [['wolf', 6, 10, 13], ['spider', 8, 10, 13], ['monoloco', 4, 11, 13]])
   },
@@ -458,6 +478,35 @@ const WORLD = {
       portal(27, 26, 'newbie_city', 26, 26, `${WAY}: Ullathorpe`),
       portal(33, 26, 'dark_forest_center', 28, 24, `${WAY}: Claro del Ermitaño`)
     ],
+    enemies: { enabled: false }
+  },
+  desert_city: {
+    name: '🏜️🏘️ Ciudad de Arenaria', description: 'Ciudad amurallada junto a un oasis, al oeste de las ruinas. Cimitarras, bronce y el bazar de los mineros.', type: 'city', safeZone: true, town: true, style: 'desert',
+    pos: [0, 9], adjacent: { east: 'desert_ruins' },
+    spawn: { x: 30, y: 25 }, hub: { x: 30, y: 19 },
+    npcs: [
+      { type: 'armorer_arenaria', x: 10, y: 12, name: 'Armero Zahir', dialogue: { greeting: 'El acero curvo de Arenaria corta hasta el viento.' } },
+      { type: 'merchant_arenaria', x: 24, y: 12, name: 'Bazar de Yasmina', dialogue: { greeting: '¡Pasa, pasa! Picos, carbón y mineral para los mineros del desierto.' } },
+      { type: 'priest', x: 34, y: 22, name: 'Sacerdote del Oasis', dialogue: { greeting: 'El agua del oasis y la luz devuelven la vida. ¿Necesitas resucitar?' } },
+      { type: 'guard', x: 57, y: 22, name: 'Guardia de Arenaria', dialogue: { greeting: 'Arenaria es tierra de paz. Guarda tu arma.' } },
+      { type: 'guide', x: 45, y: 13, name: 'Guía del Desierto', dialogue: { greeting: 'Las ruinas están al este. Zahir y Yasmina venden lo que no hallarás en otras ciudades.' } }
+    ],
+    portals: [portal(27, 26, 'newbie_city', 26, 26, `${WAY}: Ullathorpe`)],
+    enemies: { enabled: false }
+  },
+  elf_village: {
+    name: '🌳🏘️ Aldea Élfica de Sylvaran', description: 'Aldea élfica oculta al norte del Bosque Oscuro. Arcos largos, capas élficas y madera noble.', type: 'city', safeZone: true, town: true, style: 'elven',
+    pos: [2, 4], adjacent: { south: 'dark_forest_east' },
+    spawn: { x: 30, y: 25 }, hub: { x: 30, y: 19 },
+    houses: [[5, 4, 8, 5], [20, 4, 8, 4], [40, 4, 10, 5], [6, 29, 8, 5], [40, 29, 9, 5]],
+    npcs: [
+      { type: 'bowyer_sylvaran', x: 9, y: 12, name: 'Arquera Lúthien', dialogue: { greeting: 'Bienvenido a Sylvaran. Nuestros arcos no fallan.' } },
+      { type: 'druid_sylvaran', x: 24, y: 11, name: 'Druida Elarion', dialogue: { greeting: 'Las hojas susurraban que vendrías.' } },
+      { type: 'priest', x: 34, y: 22, name: 'Sanadora Élfica', dialogue: { greeting: 'El bosque cura a quien lo respeta. ¿Necesitas resucitar?' } },
+      { type: 'guard', x: 33, y: 36, name: 'Centinela Élfico', dialogue: { greeting: 'Los humanos son bienvenidos mientras respeten el bosque.' } },
+      { type: 'guide', x: 44, y: 13, name: 'Guía Élfico', dialogue: { greeting: 'Lúthien y Elarion venden objetos que solo los elfos saben hacer.' } }
+    ],
+    portals: [portal(27, 26, 'dark_forest_center', 28, 24, `${WAY}: Claro del Ermitaño`)],
     enemies: { enabled: false }
   },
   mountain_pass_middle: {
@@ -502,7 +551,7 @@ const WORLD = {
   },
   desert_ruins: {
     name: '🏜️ Ruinas del Desierto', description: 'Dunas, cactus y los muros caídos de una ciudad antigua. Niveles 5-8.', type: 'desert', biome: 'desert', generator: 'desert',
-    pos: [1, 9], adjacent: { east: 'sunny_coast' },
+    pos: [1, 9], adjacent: { east: 'sunny_coast', west: 'desert_city' },
     ruins: [[20, 4, 14, 9], [38, 22, 12, 9], [6, 6, 9, 7]],
     treasures: [chest(44, 26, [{ type: 'gold', quantity: 200 }, { type: 'consumable', id: 'health_potion', quantity: 3 }])],
     enemies: enemies('desert', [['goblin', 6, 5, 8], ['spider', 5, 5, 8]])
