@@ -194,6 +194,58 @@ async function runTests() {
         assert(validation.valid === false, 'Movimiento a la misma posición debería ser rechazado');
     });
 
+    console.log('\n🚪 Test 7: Puertas controladas por el servidor\n');
+
+    test('Las puertas cerradas bloquean y las abiertas no (estado inicial del mapa)', () => {
+        // newbie_city (40,10)-(41,10): puerta doble cerrada; (33,14)-(34,14): abierta
+        assert(mapManager.isDoorOpen('newbie_city', 40, 10) === false, '(40,10) empieza cerrada');
+        assert(mapManager.isWalkable('newbie_city', 40, 10) === false, 'La puerta cerrada bloquea');
+        assert(mapManager.isWalkable('newbie_city', 34, 14) === true, 'La puerta abierta no bloquea');
+        const v = mapManager.validateMovement('newbie_city', 40, 11, 40, 10);
+        assert(v.valid === false, 'No se puede cruzar una puerta cerrada');
+    });
+
+    test('getDoorStates lista todas las puertas del mapa con su estado', () => {
+        const doors = mapManager.getDoorStates('newbie_city');
+        assert(doors.length === 12, `Ullathorpe tiene 12 hojas de puerta (${doors.length})`);
+        assert(doors.find(d => d.x === 33 && d.y === 14).open === true, '(33,14) abierta');
+        assert(doors.find(d => d.x === 41 && d.y === 10).open === false, '(41,10) cerrada');
+        assert(mapManager.getDoorStates('mapa_inexistente').length === 0, 'Mapa inexistente: sin puertas');
+    });
+
+    test('Abrir una puerta doble cambia las dos hojas y deja pasar', () => {
+        const r = mapManager.toggleDoor('newbie_city', 40, 10, { fromX: 40, fromY: 11 });
+        assert(r.ok && r.open === true, 'Se abre');
+        assert(r.doors.length === 2, `Cambian las dos hojas (${r.doors.length})`);
+        assert(mapManager.isDoorOpen('newbie_city', 41, 10), 'La otra hoja también se abre');
+        assert(mapManager.validateMovement('newbie_city', 40, 11, 40, 10).valid, 'Ya se puede cruzar');
+        // El estado lo ven todos: getDoorStates refleja el cambio
+        assert(mapManager.getDoorStates('newbie_city').find(d => d.x === 40 && d.y === 10).open, 'Estado compartido');
+    });
+
+    test('Pedir abrir una puerta ya abierta no cambia nada (empujarla desde Godot)', () => {
+        const r = mapManager.toggleDoor('newbie_city', 40, 10, { fromX: 40, fromY: 11, open: true });
+        assert(r.ok && r.open === true && r.doors.length === 0, 'Sin cambios');
+    });
+
+    test('No se puede cerrar con alguien en el umbral ni desde lejos', () => {
+        const busy = mapManager.toggleDoor('newbie_city', 40, 10, {
+            fromX: 40, fromY: 11, occupied: (x, y) => x === 41 && y === 10
+        });
+        assert(!busy.ok, 'Alguien en la otra hoja: no se cierra');
+        const far = mapManager.toggleDoor('newbie_city', 40, 10, { fromX: 40, fromY: 13 });
+        assert(!far.ok, 'A 3 casillas no llega');
+        const none = mapManager.toggleDoor('newbie_city', 20, 20, { fromX: 20, fromY: 21 });
+        assert(!none.ok, 'Donde no hay puerta no se puede');
+        assert(mapManager.isDoorOpen('newbie_city', 40, 10), 'Sigue abierta');
+    });
+
+    test('Cerrar la puerta vuelve a bloquear el paso', () => {
+        const r = mapManager.toggleDoor('newbie_city', 41, 10, { fromX: 41, fromY: 11 });
+        assert(r.ok && r.open === false && r.doors.length === 2, 'Se cierran las dos hojas');
+        assert(mapManager.isWalkable('newbie_city', 40, 10) === false, 'Vuelve a bloquear');
+    });
+
     // Resumen
     console.log('\n' + '='.repeat(50));
     console.log('📈 RESUMEN DE PRUEBAS');

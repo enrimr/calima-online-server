@@ -7,6 +7,9 @@ import { dirname } from 'path';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const WATER_TILE = 1; // TILES.WATER: navegable solo con barca
+// Puertas de la capa "doors" (TileTypes.js del cliente)
+const DOOR_OPEN_TILES = [9, 17];    // DOOR_OPEN_LEFT, DOOR_OPEN_RIGHT
+const DOOR_CLOSED_TILES = [16, 18]; // DOOR_CLOSED_LEFT, DOOR_CLOSED_RIGHT
 
 /**
  * MapManager - Sistema de gestión de mapas del servidor
@@ -23,6 +26,8 @@ class MapManager {
         // Metadatos para sincronizar mapas con los clientes (el servidor es el maestro)
         this.mapMeta = new Map(); // mapId -> { id, name, hash, size, updatedAt }
         this.mapsVersion = null;
+        // Estado de las puertas que han tocado los jugadores: mapId -> Map("x,y" -> abierta)
+        this.doorStates = new Map();
         this.mapsDirectory = path.join(__dirname, '../data/maps');
         
         // Tiles que bloquean el movimiento (basado en el cliente)
@@ -52,6 +57,7 @@ class MapManager {
             const jsonFiles = files.filter(f => f.endsWith('.json'));
             
             this.maps.clear();
+            this.doorStates.clear();
             this.mapMeta.clear();
 
             for (const file of jsonFiles.sort()) {
@@ -157,11 +163,76 @@ class MapManager {
             }
         }
 
-        // Puertas: abrirlas/cerrarlas es estado del cliente (no se sincroniza con el servidor),
-        // así que aquí no bloquean. Antes bloqueaban todas, también las abiertas, y al entrar
-        // a cualquier edificio online el servidor devolvía al jugador a la puerta una y otra vez.
+        // Puertas: el servidor lleva su estado (abierta/cerrada) y es igual para todos;
+        // solo bloquean las cerradas
+        if (this.isDoorTile(mapId, x, y) && !this.isDoorOpen(mapId, x, y)) {
+            return false;
+        }
 
         return true; // La posición es caminable
+    }
+
+    /**
+     * ¿Hay una puerta (abierta o cerrada) en la capa de puertas?
+     */
+    isDoorTile(mapId, x, y) {
+        const tile = this.maps.get(mapId)?.layers?.doors?.[y]?.[x];
+        return DOOR_OPEN_TILES.includes(tile) || DOOR_CLOSED_TILES.includes(tile);
+    }
+
+    /**
+     * Estado actual de una puerta: el cambiado por los jugadores o, si nadie la ha tocado, el del mapa
+     */
+    isDoorOpen(mapId, x, y) {
+        const override = this.doorStates.get(mapId)?.get(`${x},${y}`);
+        if (override !== undefined) return override;
+        return DOOR_OPEN_TILES.includes(this.maps.get(mapId)?.layers?.doors?.[y]?.[x]);
+    }
+
+    /**
+     * Todas las puertas de un mapa con su estado actual (para enviarlas al entrar al mapa)
+     * @returns {Array<{x:number,y:number,open:boolean}>}
+     */
+    getDoorStates(mapId) {
+        const doors = this.maps.get(mapId)?.layers?.doors;
+        const result = [];
+        if (!Array.isArray(doors)) return result;
+        doors.forEach((row, y) => (row || []).forEach((_, x) => {
+            if (this.isDoorTile(mapId, x, y)) result.push({ x, y, open: this.isDoorOpen(mapId, x, y) });
+        }));
+        return result;
+    }
+
+    /**
+     * Un jugador abre/cierra una puerta. Tiene que estar al lado (o encima) y,
+     * para cerrarla, no puede haber nadie en el umbral. Las puertas dobles (hojas
+     * contiguas en la misma fila) se abren y cierran juntas.
+     * @param {object} opts - { fromX, fromY, open?: boolean (estado pedido; si falta, alterna),
+     *                          occupied(x, y) => boolean }
+     * @returns {{ok:true, open:boolean, doors:Array<{x,y}>} | {ok:false, reason:string}}
+     */
+    toggleDoor(mapId, x, y, { fromX, fromY, open, occupied } = {}) {
+        if (!Number.isInteger(x) || !Number.isInteger(y) || !this.isDoorTile(mapId, x, y)) {
+            return { ok: false, reason: 'No hay ninguna puerta ahí' };
+        }
+        if (!Number.isFinite(fromX) || !Number.isFinite(fromY) ||
+            Math.abs(fromX - x) + Math.abs(fromY - y) > 1) {
+            return { ok: false, reason: 'La puerta no está a tu alcance' };
+        }
+        const target = typeof open === 'boolean' ? open : !this.isDoorOpen(mapId, x, y);
+        // Hoja pulsada + hojas contiguas de la misma puerta
+        const leaves = [{ x, y }];
+        for (const dir of [-1, 1]) {
+            for (let nx = x + dir; this.isDoorTile(mapId, nx, y); nx += dir) leaves.push({ x: nx, y });
+        }
+        if (!target && typeof occupied === 'function' && leaves.some(d => occupied(d.x, d.y))) {
+            return { ok: false, reason: 'No puedes cerrar la puerta: hay alguien en el umbral' };
+        }
+        if (!this.doorStates.has(mapId)) this.doorStates.set(mapId, new Map());
+        const states = this.doorStates.get(mapId);
+        const doors = leaves.filter(d => this.isDoorOpen(mapId, d.x, d.y) !== target);
+        for (const d of doors) states.set(`${d.x},${d.y}`, target);
+        return { ok: true, open: target, doors };
     }
 
     /** true si la casilla es agua (navegable con barca) */

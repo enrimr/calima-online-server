@@ -282,6 +282,11 @@ io.use(async (socket, next) => {
 // Eventos de Socket.io
 // Daño [min, max] de los hechizos ofensivos (mismos valores que SpellTypes.js del front web)
 
+// Estado de todas las puertas de un mapa (al entrar al juego o cambiar de mapa)
+function sendDoorsState(socket, map) {
+  socket.emit('doors_state', { map, doors: mapManager.getDoorStates(map) });
+}
+
 io.on('connection', (socket) => {
   console.log(`🔌 Cliente conectado: ${socket.id}`);
 
@@ -396,6 +401,7 @@ io.on('connection', (socket) => {
       socket.emit('game_joined', gameJoinedData);
       socket.emit('quest_update', tutorialSnapshot(playerData.tutorial));
       guardSystem.sendState(socket.id, playerData.map);
+      sendDoorsState(socket, playerData.map);
       // Mascota del Domador guardada: vuelve con su dueño
       petSystem.restore(socket.id, playerData, character.toObject().pet || null)
         .catch(err => console.error('Error restaurando mascota:', err.message));
@@ -516,6 +522,7 @@ io.on('connection', (socket) => {
           npcs: npcsInNewMap
         });
         guardSystem.sendState(socket.id, map);
+        sendDoorsState(socket, map);
         
         console.log(`🗺️ ${player.username} cambió de ${oldMap} a ${map}, enviando lista de ${getPlayersInMap(map, socket.id).length} jugadores y ${npcsInNewMap.length} NPCs`);
       }
@@ -543,6 +550,28 @@ io.on('connection', (socket) => {
   });
 
   // Trabajando en una profesión (talar, pescar...): los demás ven la herramienta y la animación
+  // Abrir/cerrar una puerta: el servidor decide y avisa a todos los del mapa
+  socket.on('toggle_door', (data) => {
+    const player = connectedPlayers.get(socket.id);
+    if (!player || !data) return;
+    const x = Number(data.x), y = Number(data.y);
+    const result = mapManager.toggleDoor(player.map, x, y, {
+      fromX: player.position?.x,
+      fromY: player.position?.y,
+      open: typeof data.open === 'boolean' ? data.open : undefined,
+      occupied: (dx, dy) => [...connectedPlayers.values()].some(p =>
+        p.map === player.map && p.position?.x === dx && p.position?.y === dy)
+    });
+    if (!result.ok) {
+      socket.emit('door_rejected', { x, y, reason: result.reason, open: mapManager.isDoorOpen(player.map, x, y) });
+      return;
+    }
+    // Una entrada por hoja que cambia (las puertas dobles cambian las dos)
+    for (const d of result.doors) {
+      io.to(player.map).emit('door_state', { map: player.map, x: d.x, y: d.y, open: result.open, by: socket.id });
+    }
+  });
+
   socket.on('work_state', (data) => {
     const player = connectedPlayers.get(socket.id);
     if (!player || !player.map) return;
