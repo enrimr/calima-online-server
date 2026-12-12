@@ -470,6 +470,7 @@ const WORLD = {
     npcs: [
       { type: 'merchant', x: 15, y: 20, name: 'Mercader de Piedra', dialogue: { greeting: 'Provisiones para la subida, ¡a buen precio!' } },
       { type: 'blacksmith', x: 10, y: 15, name: 'Herrero de Montaña', dialogue: { greeting: 'El acero de la montaña no se rompe.' } },
+      { type: 'banker', x: 34, y: 20, name: 'Banquero Brann', dialogue: { greeting: 'Bóvedas de piedra maciza. Lo que guardes aquí lo recoges en cualquier ciudad.' } },
       { type: 'priest', x: 30, y: 20, name: 'Clérigo Alpino', dialogue: { greeting: 'Que la luz te guíe. ¿Buscas resucitar?' } },
       { type: 'guard', x: 57, y: 20, name: 'Guardia de Piedra Alta', dialogue: { greeting: 'Nadie causa problemas en Piedra Alta.' } },
       { type: 'guide', x: 45, y: 15, name: 'Guía de Montaña', dialogue: { greeting: 'La cumbre está al norte del paso. La mazmorra, en el paso alto.' } }
@@ -487,6 +488,7 @@ const WORLD = {
     npcs: [
       { type: 'armorer_arenaria', x: 10, y: 12, name: 'Armero Zahir', dialogue: { greeting: 'El acero curvo de Arenaria corta hasta el viento.' } },
       { type: 'merchant_arenaria', x: 24, y: 12, name: 'Bazar de Yasmina', dialogue: { greeting: '¡Pasa, pasa! Picos, carbón y mineral para los mineros del desierto.' } },
+      { type: 'banker', x: 38, y: 22, name: 'Banquero Harun', dialogue: { greeting: 'Tu oro y tus mercancías, a salvo de la arena. El banco es el mismo en todas las ciudades.' } },
       { type: 'priest', x: 34, y: 22, name: 'Sacerdote del Oasis', dialogue: { greeting: 'El agua del oasis y la luz devuelven la vida. ¿Necesitas resucitar?' } },
       { type: 'guard', x: 57, y: 22, name: 'Guardia de Arenaria', dialogue: { greeting: 'Arenaria es tierra de paz. Guarda tu arma.' } },
       { type: 'guide', x: 45, y: 13, name: 'Guía del Desierto', dialogue: { greeting: 'Las ruinas están al este. Zahir y Yasmina venden lo que no hallarás en otras ciudades.' } }
@@ -502,6 +504,7 @@ const WORLD = {
     npcs: [
       { type: 'bowyer_sylvaran', x: 9, y: 12, name: 'Arquera Lúthien', dialogue: { greeting: 'Bienvenido a Sylvaran. Nuestros arcos no fallan.' } },
       { type: 'druid_sylvaran', x: 24, y: 11, name: 'Druida Elarion', dialogue: { greeting: 'Las hojas susurraban que vendrías.' } },
+      { type: 'banker', x: 38, y: 22, name: 'Banquera Nimloth', dialogue: { greeting: 'Guardamos tus bienes entre raíces. Recógelos en cualquier ciudad.' } },
       { type: 'priest', x: 34, y: 22, name: 'Sanadora Élfica', dialogue: { greeting: 'El bosque cura a quien lo respeta. ¿Necesitas resucitar?' } },
       { type: 'guard', x: 33, y: 36, name: 'Centinela Élfico', dialogue: { greeting: 'Los humanos son bienvenidos mientras respeten el bosque.' } },
       { type: 'guide', x: 44, y: 13, name: 'Guía Élfico', dialogue: { greeting: 'Lúthien y Elarion venden objetos que solo los elfos saben hacer.' } }

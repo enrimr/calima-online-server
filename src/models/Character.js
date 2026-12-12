@@ -125,6 +125,15 @@ const characterSchema = new mongoose.Schema({
     quantity: { type: Number, default: 1, min: 1 }
   }],
   
+  // Banco (compartido entre ciudades: cualquier banquero da acceso)
+  bank: {
+    items: [{
+      itemId: { type: String, required: true },
+      quantity: { type: Number, default: 1, min: 1 }
+    }],
+    gold: { type: Number, default: 0, min: 0 }
+  },
+
   // Equipamiento
   equipment: {
     weapon: { type: String, default: null },

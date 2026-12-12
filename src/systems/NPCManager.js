@@ -880,7 +880,9 @@ class NPCManager {
     console.log(`\n💰 DISTRIBUYENDO RECOMPENSAS DE ${npcType.name}:`);
     console.log(`  Total jugadores participantes: ${rewards.distribution.length}`);
     
-    for (const reward of rewards.distribution) {
+    // Grupos: la experiencia se reparte entre los compañeros cercanos (lo conecta server.js)
+    const distribution = this.shareRewards ? this.shareRewards(rewards.distribution) : rewards.distribution;
+    for (const reward of distribution) {
       console.log(`\n  Procesando recompensa para ${reward.playerName} (${reward.playerId}):`);
       console.log(`    EXP: ${reward.experience}, Oro: ${reward.gold}, Killer: ${reward.wasKiller}`);
       
@@ -903,7 +905,8 @@ class NPCManager {
         npcName: npcType.name,
         experience: reward.experience,
         gold: reward.gold,
-        wasKiller: reward.wasKiller
+        wasKiller: reward.wasKiller,
+        partyShare: !!reward.partyShare
       });
       console.log(`    ✅ Evento npc_reward enviado`);
       // Progreso de la misión de bienvenida (lo conecta server.js)

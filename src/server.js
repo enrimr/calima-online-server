@@ -25,6 +25,8 @@ import { GuardSystem } from './systems/GuardSystem.js';
 import { validateReportedStats, isDead } from './systems/HealthValidator.js';
 import { STATUS_SPELLS } from './systems/StatusEffects.js';
 import { loadCorsConfig } from './config/cors.js';
+import { PartySystem } from './systems/PartySystem.js';
+import { TradeSystem, applyTrade, applyBankOp } from './systems/TradeSystem.js';
 import { playerMeleeDamage, spellDamage } from './config/balance.js';
 
 // Cargar variables de entorno
@@ -214,6 +216,45 @@ function tutorialEvent(socketId, event, amount = 1) {
     .catch(err => console.error('Error en tutorial:', err));
 }
 npcManager.onNPCKillReward = (socketId) => tutorialEvent(socketId, 'kill');
+
+// ===== GRUPOS, COMERCIO Y BANCO =====
+const emitTo = (sid, ev, data) => io.to(sid).emit(ev, data);
+const partySystem = new PartySystem({ players: connectedPlayers, emit: emitTo });
+npcManager.shareRewards = (distribution) => partySystem.shareRewards(distribution);
+setInterval(() => partySystem.tick(), 1000);
+
+// Tras un comercio/banco, el servidor manda el inventario real: durante unos segundos
+// se ignora el inventario/oro que reporte el cliente (podría ser anterior al cambio).
+const INVENTORY_LOCK_MS = 4000;
+function syncInventory(sid, character) {
+  const p = connectedPlayers.get(sid);
+  if (p) p.inventoryLockUntil = Date.now() + INVENTORY_LOCK_MS;
+  emitTo(sid, 'inventory_sync', {
+    inventory: character.inventory.map(i => ({ slot: i.slot, itemId: i.itemId, quantity: i.quantity })),
+    gold: character.stats.gold,
+    bank: { items: (character.bank?.items || []).map(i => ({ itemId: i.itemId, quantity: i.quantity })), gold: character.bank?.gold || 0 }
+  });
+}
+
+const tradeSystem = new TradeSystem({
+  players: connectedPlayers,
+  emit: emitTo,
+  execute: async (a, b) => {
+    const pa = connectedPlayers.get(a.sid), pb = connectedPlayers.get(b.sid);
+    if (!pa || !pb) return { ok: false, reason: 'El otro jugador se ha desconectado' };
+    const [ca, cb] = await Promise.all([Character.findById(pa.characterId), Character.findById(pb.characterId)]);
+    if (!ca || !cb) return { ok: false, reason: 'Personaje no encontrado' };
+    const r = applyTrade(ca, a.offer, cb, b.offer);
+    if (!r.ok) return r;
+    ca.inventory = r.invA; ca.stats.gold = r.goldA;
+    cb.inventory = r.invB; cb.stats.gold = r.goldB;
+    await Promise.all([ca.save(), cb.save()]);
+    syncInventory(a.sid, ca);
+    syncInventory(b.sid, cb);
+    console.log(`🤝 Comercio ${pa.username} ⇄ ${pb.username}: ${JSON.stringify(a.offer)} ⇄ ${JSON.stringify(b.offer)}`);
+    return { ok: true };
+  }
+});
 
 npcManager.getPlayer = (socketId) => {
   return connectedPlayers.get(socketId) || null;
@@ -673,7 +714,8 @@ io.on('connection', (socket) => {
       if (data.stats) {
         // El cliente solo puede reportar vida, maná, aguante y oro, y con límites (ver HealthValidator).
         // Nivel, experiencia, máximos y atributos los decide el servidor.
-        const reported = data.stats;
+        const reported = { ...data.stats };
+        if (Date.now() < (player.inventoryLockUntil || 0)) delete reported.gold;
         const { stats, corrected } = validateReportedStats(player, character.stats, reported);
         Object.assign(character.stats, stats);
         player.maxHp = character.stats.maxHp;
@@ -736,7 +778,7 @@ io.on('connection', (socket) => {
       }
 
       // Actualizar inventario completo
-      if (data.inventory) {
+      if (data.inventory && !(Date.now() < (player.inventoryLockUntil || 0))) {
         character.inventory = data.inventory;
       }
 
@@ -823,16 +865,15 @@ io.on('connection', (socket) => {
           break;
 
         case 'group':
-          // Mensaje de grupo: por implementar (enviar mensaje de error)
-          console.log(`👥 [Grupo] ${player.username} intentó enviar mensaje de grupo (no implementado)`);
-          socket.emit('chat_message', {
-            socketId: 'system',
-            username: 'Sistema',
-            message: 'Los grupos/parties aún no están implementados. Usa Global o Cercanos.',
-            type: 'system',
-            timestamp: Date.now()
-          });
+        {
+          const party = partySystem.getParty(socket.id);
+          if (!party) {
+            socket.emit('chat_message', { socketId: 'system', username: 'Sistema', message: 'No estás en ningún grupo. Invita con /party nombre', type: 'system', timestamp: Date.now() });
+            break;
+          }
+          for (const m of party.members) io.to(m).emit('chat_message', chatMessage);
           break;
+        }
 
         case 'private':
           // Mensaje privado: a un jugador específico
@@ -1536,8 +1577,68 @@ io.on('connection', (socket) => {
   });
 
   // Desconexión (con guardado completo)
+  // ===== GRUPOS (party) =====
+  const partyReply = (r, okMsg) => socket.emit('party_message', { message: r.ok ? okMsg : r.reason, error: !r.ok });
+  socket.on('party_invite', (data) => {
+    const r = partySystem.invite(socket.id, data?.username);
+    if (r.ok) partyReply(r, `Invitación enviada a ${r.targetName}`); else partyReply(r);
+  });
+  socket.on('party_accept', () => { const r = partySystem.accept(socket.id); if (!r.ok) partyReply(r); });
+  socket.on('party_decline', () => partySystem.decline(socket.id));
+  socket.on('party_leave', () => { const r = partySystem.leave(socket.id); if (r.ok) partyReply(r, 'Has dejado el grupo'); else partyReply(r); });
+  socket.on('party_kick', (data) => { const r = partySystem.kick(socket.id, data?.username); if (!r.ok) partyReply(r); });
+
+  // ===== COMERCIO ENTRE JUGADORES =====
+  const tradeFail = (r) => { if (r && !r.ok && r.reason) socket.emit('trade_error', { reason: r.reason }); };
+  socket.on('trade_request', (data) => {
+    let target = data?.targetSocketId;
+    if (!target && data?.username) target = partySystem.findByName(data.username);
+    const r = tradeSystem.request(socket.id, target);
+    if (r.ok && r.pending) socket.emit('trade_pending', { targetUsername: connectedPlayers.get(target)?.username });
+    tradeFail(r);
+  });
+  socket.on('trade_accept', () => tradeFail(tradeSystem.accept(socket.id)));
+  socket.on('trade_decline', () => tradeSystem.decline(socket.id));
+  socket.on('trade_offer', (data) => tradeFail(tradeSystem.setOffer(socket.id, data)));
+  socket.on('trade_confirm', async () => tradeFail(await tradeSystem.confirm(socket.id)));
+  socket.on('trade_cancel', () => tradeSystem.cancel(socket.id));
+
+  // ===== BANCO (banquero en cada ciudad) =====
+  socket.on('bank_open', async () => {
+    const player = connectedPlayers.get(socket.id);
+    if (!player) return;
+    if (!mapManager.isSafeZone(player.map)) return socket.emit('bank_error', { reason: 'Solo hay banqueros en las ciudades' });
+    const c = await Character.findById(player.characterId);
+    if (!c) return;
+    socket.emit('bank_state', { items: (c.bank?.items || []).map(i => ({ itemId: i.itemId, quantity: i.quantity })), gold: c.bank?.gold || 0 });
+  });
+  socket.on('bank_op', serial(async (data) => {
+    try {
+      const player = connectedPlayers.get(socket.id);
+      if (!player) return;
+      if (!mapManager.isSafeZone(player.map)) return socket.emit('bank_error', { reason: 'Solo hay banqueros en las ciudades' });
+      if (player.isGhost) return socket.emit('bank_error', { reason: 'Los fantasmas no pueden usar el banco' });
+      if (tradeSystem.trades.has(socket.id)) return socket.emit('bank_error', { reason: 'Termina el comercio antes de usar el banco' });
+      const c = await Character.findById(player.characterId);
+      if (!c) return;
+      const r = applyBankOp(c, data);
+      if (!r.ok) return socket.emit('bank_error', { reason: r.reason });
+      c.inventory = r.inventory;
+      c.bank = r.bank;
+      c.stats.gold = r.gold;
+      await c.save();
+      syncInventory(socket.id, c);
+      socket.emit('bank_state', r.bank);
+    } catch (e) {
+      console.error('Error en bank_op:', e);
+      socket.emit('bank_error', { reason: 'Error del servidor' });
+    }
+  }));
+
   socket.on('disconnect', async () => {
     adminLockedSockets.delete(socket.id);
+    tradeSystem.cancel(socket.id, 'El otro jugador se ha desconectado');
+    partySystem.leave(socket.id, 'se ha desconectado');
     statusEffects.clearPlayer(socket.id);
     guardSystem.clearPlayer(socket.id);
     try {
