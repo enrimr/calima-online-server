@@ -458,6 +458,8 @@ class NPCManager {
       if (player.isGhost || !player.isAlive || player.hp <= 0) {
         continue;
       }
+      // Domado por este jugador (Domador): ya no le ataca
+      if (npcData.tamedBy?.has(player.characterId)) continue;
       
       const dx = player.position.x - x;
       const dy = player.position.y - y;
@@ -500,9 +502,9 @@ class NPCManager {
       return;
     }
     
-    // Verificar que el objetivo existe
+    // Verificar que el objetivo existe (y que no le ha domado)
     const target = this.getPlayer(instance.target.id);
-    if (!target) {
+    if (!target || npcData.tamedBy?.has(target.characterId)) {
       // Objetivo desapareció, resetear
       instance.target.type = 'none';
       instance.target.id = null;
