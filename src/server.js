@@ -1664,4 +1664,4 @@ if (process.env.VERCEL !== '1') {
 export default app;
 
 // Exportar para uso interno
-export { io, connectedPlayers, characterSockets, adminLockedSockets, httpServer };
+export { io, connectedPlayers, characterSockets, adminLockedSockets, httpServer, wsBridge };

@@ -328,6 +328,22 @@ export class PureWebSocketBridge {
   }
 
   /**
+   * Avisa y cierra todas las conexiones autenticadas de una cuenta (p. ej. al banearla).
+   * @returns {number} conexiones cerradas
+   */
+  disconnectUser(userId, event, data) {
+    let closed = 0;
+    for (const [ws, clientData] of this.wsClients) {
+      if (clientData.userId != null && String(clientData.userId) === String(userId)) {
+        this._send(ws, event, data);
+        ws.close(4003, 'banned');
+        closed++;
+      }
+    }
+    return closed;
+  }
+
+  /**
    * Cierra el servidor WebSocket
    */
   close() {
