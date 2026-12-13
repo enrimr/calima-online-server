@@ -4,6 +4,7 @@ import Character from '../models/Character.js';
 import { applyClassModifier } from '../config/experienceTable.js';
 import { MONSTER_BALANCE, applyMonsterBalance, applyArmor } from '../config/balance.js';
 import { v4 as uuidv4 } from 'uuid';
+import { equipmentAffixes } from '../data/itemRarity.js';
 import { getDetectionRange, rollMonsterLoot, CHASE_LEASH_EXTRA } from '../data/monsterLoot.js';
 import { EXTRA_MONSTER_TYPES, ANIMAL_TYPES, buildSpawnMaps, getMonsterLook, isSpawnedType } from '../data/onlineSpawns.js';
 
@@ -1230,7 +1231,9 @@ class NPCManager {
       }
 
       // Aplicar modificador de clase a la experiencia
-      const modifiedExp = applyClassModifier(experience, character.class);
+      // Sabiduría de los objetos con rareza: +N% de experiencia
+      const xpBonus = equipmentAffixes(character.equipment).xp;
+      const modifiedExp = Math.round(applyClassModifier(experience, character.class) * (100 + xpBonus) / 100);
       console.log(`  💫 EXP modificada por clase ${character.class}: ${experience} → ${modifiedExp}`);
 
       // Añadir oro primero

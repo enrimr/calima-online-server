@@ -58,6 +58,8 @@ export function applyMonsterBalance(def) {
   return def;
 }
 
+import { baseItemId, equipmentAffixes } from '../data/itemRarity.js';
+
 /** Daño cuerpo a cuerpo del jugador: 10-20 + 2/nivel + bonus del arma equipada. */
 export const PLAYER_MELEE = { min: 10, max: 20, perLevel: 2 };
 
@@ -82,7 +84,7 @@ export const MAX_ARMOR_REDUCTION = 45;
 
 export function weaponBonus(weaponId) {
   if (!weaponId) return 0;
-  return WEAPON_BONUS[weaponId] ?? DEFAULT_WEAPON_BONUS;
+  return WEAPON_BONUS[baseItemId(weaponId)] ?? DEFAULT_WEAPON_BONUS;
 }
 
 /** @param {number} level @param {string|null} weaponId @param {() => number} rand */
@@ -96,8 +98,10 @@ export function armorReduction(equipment) {
   if (!equipment || typeof equipment !== 'object') return 0;
   let total = 0;
   for (const id of Object.values(equipment)) {
-    if (typeof id === 'string') total += ARMOR_REDUCTION[id] || 0;
+    if (typeof id === 'string') total += ARMOR_REDUCTION[baseItemId(id)] || 0;
   }
+  // Defensa extra de los objetos con rareza (data/itemRarity.js), dentro del mismo tope
+  total += equipmentAffixes(equipment).def;
   return Math.min(MAX_ARMOR_REDUCTION, total);
 }
 
