@@ -56,6 +56,9 @@ const corsOptions = {
 
 // Crear aplicación Express
 
+// Mínimo entre dos golpes PvP del mismo jugador (el cliente usa 1500 ms; margen para la latencia)
+const PVP_ATTACK_MIN_INTERVAL_MS = 700;
+
 const app = express();
 const httpServer = createServer(app);
 
@@ -1330,6 +1333,14 @@ io.on('connection', (socket) => {
         return;
       }
 
+      // Cadencia: el cliente espera 1,5 s entre golpes; el servidor rechaza ráfagas (margen para la latencia)
+      const nowMs = Date.now();
+      if (attacker.lastPvpAttackAt && nowMs - attacker.lastPvpAttackAt < PVP_ATTACK_MIN_INTERVAL_MS) {
+        socket.emit('player_attack_result', { success: false, reason: 'Demasiado rápido' });
+        return;
+      }
+      attacker.lastPvpAttackAt = nowMs;
+
       // Ciudades = zona segura para todos, salvo evento «todos contra todos» activo
       const pvpRule = pvpAllowed({
         mapId: attacker.map,
@@ -1427,6 +1438,12 @@ io.on('connection', (socket) => {
 
       const finalDamage = Math.max(1, baseDamage - defense);
       console.log(`💥 Daño final calculado: ${finalDamage} (${baseDamage} - ${defense})`);
+
+      // Otro golpe pudo matarlo mientras se leía la BD: no se muere dos veces
+      if (defender.isGhost || defender.hp <= 0) {
+        socket.emit('player_attack_result', { success: false, reason: 'No puedes atacar a un fantasma' });
+        return;
+      }
 
       // Aplicar daño al defensor
       const oldHp = defenderCharacter.stats.hp;
