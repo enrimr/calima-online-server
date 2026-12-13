@@ -55,6 +55,7 @@ const corsOptions = {
 };
 
 // Crear aplicación Express
+
 const app = express();
 const httpServer = createServer(app);
 
@@ -130,6 +131,7 @@ import { isTameable, tameChance, TAME_RANGE } from './systems/Professions.js';
 import { PetSystem } from './systems/PetSystem.js';
 import { resolveOverlap } from './systems/SpawnPlacement.js';
 import NPCModel from './models/NPC.js';
+import { outOfAttackRange, xy } from './systems/AttackRange.js';
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
 app.use('/api/admin', adminRoutes);
@@ -1249,7 +1251,7 @@ io.on('connection', (socket) => {
       console.log(`Atacante: ${attacker.username} (${socket.id})`);
       console.log(`Objetivo: ${targetSocketId}`);
       console.log(`Tipo de arma: ${weaponType}`);
-      console.log(`Posición atacante: (${position.x}, ${position.y})`);
+      console.log(`Posición atacante: (${attacker.position?.x}, ${attacker.position?.y})`);
 
       // Objetivo bot del servidor
       if (isBotSocketId(targetSocketId)) {
@@ -1323,15 +1325,8 @@ io.on('connection', (socket) => {
       }
 
       // Validar rango de ataque
-      const MELEE_RANGE = 1.5;
-      const RANGED_RANGE = 8;
-      const attackRange = weaponType === 'ranged' ? RANGED_RANGE : MELEE_RANGE;
-
-      const dx = position.x - defender.position.x;
-      const dy = position.y - defender.position.y;
-      const distance = Math.sqrt(dx * dx + dy * dy);
-
-      if (distance > attackRange) {
+      if (defender.map !== attacker.map ||
+          outOfAttackRange(xy(attacker.position), xy(defender.position), weaponType === 'ranged' ? 'ranged' : 'melee')) {
         socket.emit('player_attack_result', {
           success: false,
           reason: 'Objetivo fuera de rango'
@@ -1608,6 +1603,14 @@ io.on('connection', (socket) => {
       console.log(`Atacante: ${attacker.username} (${socket.id})`);
       console.log(`NPC: ${instanceId}`);
       console.log(`Tipo de arma: ${weaponType}`);
+
+      // Rango desde la posición del servidor (los guardias lo validan en GuardSystem)
+      const npcPos = npcManager.activeNPCs.get(instanceId)?.instance?.position;
+      const npcWt = data.spellId ? 'magic' : (weaponType === 'ranged' ? 'ranged' : 'melee');
+      if (!isGuard && npcPos && outOfAttackRange({ ...attacker.position, map: attacker.map }, npcPos, npcWt, 1)) {
+        socket.emit('attack_npc_result', { success: false, instanceId, outOfRange: true, reason: 'Objetivo fuera de rango', message: 'Objetivo fuera de rango' });
+        return;
+      }
 
       // Validar que el atacante está vivo
       if (attacker.hp <= 0 || attacker.isGhost) {
@@ -2010,9 +2013,8 @@ function attackBot(socket, attacker, data) {
   if (bot.map !== attacker.map) return fail('El jugador objetivo está en otro mapa');
   if (attacker.hp <= 0 || attacker.isGhost) return fail('No puedes atacar estando muerto');
   if (!bot.isAlive) return fail('No puedes atacar a un fantasma');
-  const range = weaponType === 'ranged' ? 8 : 1.5;
-  const from = position || attacker.position;
-  if (Math.hypot(from.x - bot.x, from.y - bot.y) > range) return fail('Objetivo fuera de rango');
+  if ((bot.map && bot.map !== attacker.map) ||
+      outOfAttackRange(xy(attacker.position), { x: bot.x, y: bot.y }, weaponType === 'ranged' ? 'ranged' : 'melee', 1)) return fail('Objetivo fuera de rango');
   let damage = 10 + Math.floor(Math.random() * 11) + (attacker.level || 1) * 2;
   const spellHit = data.spellId ? spellDamage(data.spellId, attacker.level || 1) : null;
   if (spellHit !== null) damage = spellHit;

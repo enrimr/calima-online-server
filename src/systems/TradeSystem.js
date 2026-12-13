@@ -1,4 +1,4 @@
-// Comercio seguro entre jugadores (UO / AO) y banco.
+// Comercio seguro entre jugadores y banco.
 // El intercambio solo se ejecuta cuando los dos confirman la MISMA oferta;
 // cualquier cambio en la oferta anula las confirmaciones.
 

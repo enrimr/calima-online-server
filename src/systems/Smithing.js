@@ -1,5 +1,5 @@
 /**
- * Herrería validada por el servidor (como en AO: solo junto a la fragua y el yunque de un herrero).
+ * Herrería validada por el servidor (solo junto a la fragua y el yunque de un herrero).
  *
  * El cliente pide `smith_craft` y el servidor comprueba, con su posición y los NPCs de su mapa:
  *  - que hay un herrero a FORGE_RANGE casillas o menos,

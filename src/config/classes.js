@@ -21,7 +21,7 @@ export const CLASS_START_STATS = {
   pirata:     { strength: 17, dexterity: 18, intelligence: 11, constitution: 17, charisma: 14, maxHp: 110, maxMana: 35,  minDamage: 2, maxDamage: 5 }
 };
 
-/** Subida por nivel (basado en AO). hp/mana: ganancia base, a la que se suma con/10 e int/10. */
+/** Subida por nivel. hp/mana: ganancia base, a la que se suma con/10 e int/10. */
 export const CLASS_LEVEL_MODS = {
   guerrero:   { str: 3, dex: 1, int: 0, con: 3, cha: 1, hp: 10, mana: 3 },
   mago:       { str: 0, dex: 1, int: 3, con: 1, cha: 2, hp: 7,  mana: 8 },

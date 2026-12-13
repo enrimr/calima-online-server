@@ -1,6 +1,6 @@
 # 🎮 Calima Online Server
 
-Servidor backend para el MMORPG 2D **Calima Online**, inspirado en el clásico Argentum Online. Proporciona autenticación de usuarios, gestión de personajes, y comunicación en tiempo real mediante WebSockets.
+Servidor backend para el MMORPG 2D **Calima Online**. Proporciona autenticación de usuarios, gestión de personajes, y comunicación en tiempo real mediante WebSockets.
 
 ## 🚀 Características
 
