@@ -308,8 +308,9 @@ class GuardSystem {
    * Un jugador ataca a un guardia. weaponType: 'melee' | 'ranged' | 'magic'.
    * Devuelve {success, hp, maxHp, died} o {success:false, reason}.
    */
-  damageGuard(guardId, socketId, damage, weaponType = 'melee') {
-    const range = weaponType === 'melee' ? MELEE_RANGE : RANGED_RANGE;
+  damageGuard(guardId, socketId, damage, weaponType = 'melee', extraRange = 0) {
+    // extraRange: casillas de más de los arcos élficos sobre el arco normal
+    const range = weaponType === 'melee' ? MELEE_RANGE : RANGED_RANGE + Math.max(0, extraRange || 0);
     const { g, p, error } = this._checkAttacker(guardId, socketId, range);
     if (error) return { success: false, reason: error };
     this._hit(g, socketId, p.username, damage);

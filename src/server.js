@@ -132,7 +132,9 @@ import { isTameable, tameChance, TAME_RANGE } from './systems/Professions.js';
 import { PetSystem } from './systems/PetSystem.js';
 import { resolveOverlap } from './systems/SpawnPlacement.js';
 import NPCModel from './models/NPC.js';
-import { outOfAttackRange, xy, resolveAttackType } from './systems/AttackRange.js';
+import { outOfAttackRange, xy, resolveAttackType, attackRange, ATTACK_RANGE } from './systems/AttackRange.js';
+import { chargeSpell, refundSpell, mergeReportedSpells } from './systems/SpellRules.js';
+import { useArrow, settleArrows, takePendingArrows, removeArrows } from './systems/Ammo.js';
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
 app.use('/api/admin', adminRoutes);
@@ -1079,8 +1081,19 @@ io.on('connection', (socket) => {
 
       // Actualizar inventario completo
       // (objetos nuevos solo con origen válido; lo equipado tiene que estar en el inventario)
+      const inventoryBefore = (character.inventory || []).map(i => ({ itemId: i.itemId, quantity: i.quantity }));
       const { equipment } = acceptReportedInventory(socket, player, character, data.inventory,
         data.equipment && typeof data.equipment === 'object' ? { ...data.equipment } : null);
+      // Flechas disparadas que el cliente no ha descontado: se quitan aquí (systems/Ammo.js)
+      if (Array.isArray(data.inventory)) {
+        const ammo = settleArrows(player, inventoryBefore, character.inventory);
+        if (ammo.forced) {
+          console.warn(`⚠️ [${player.username}] ${ammo.forced} flechas disparadas sin descontar: se quitan`);
+          character.inventory = ammo.inventory;
+          character.markModified('inventory');
+          socket.emit('inventory_sync', { inventory: ammo.inventory.map(i => ({ slot: i.slot, itemId: i.itemId, quantity: i.quantity })) });
+        }
+      }
 
       // Actualizar equipamiento
       if (equipment) {
@@ -1089,9 +1102,19 @@ io.on('connection', (socket) => {
         player.equipment = { ...(player.equipment || {}), ...equipment };
       }
 
-      // Actualizar hechizos
-      if (data.spells) {
-        character.spells = data.spells;
+      // Hechizos: el cliente no decide la lista. Solo se añade uno nuevo si en este mismo reporte
+      // se ha gastado su libro (SPELLBOOK_X); los iniciales los tiene todo el mundo (SpellRules.js)
+      if (Array.isArray(data.spells)) {
+        const merged = mergeReportedSpells({
+          stored: character.spells, reported: data.spells,
+          inventoryBefore, inventoryAfter: character.inventory
+        });
+        if (merged.changed) { character.spells = merged.spells; character.markModified('spells'); }
+        if (merged.learned.length) console.log(`📖 [${player.username}] aprende: ${merged.learned.join(', ')}`);
+        if (merged.rejected.length) {
+          console.warn(`⚠️ [${player.username}] hechizos sin libro descartados: ${merged.rejected.join(', ')}`);
+          socket.emit('spells_sync', { spells: merged.spells });
+        }
       }
 
       // Criminalidad: el cliente solo puede reducirla (decay con el tiempo); los aumentos los decide el servidor
@@ -1262,7 +1285,7 @@ io.on('connection', (socket) => {
 
       // Objetivo bot del servidor
       if (isBotSocketId(targetSocketId)) {
-        attackBot(socket, attacker, data);
+        attackBot(socket, attacker, data).catch(err => console.error('Error en ataque a bot:', err));
         return;
       }
 
@@ -1345,7 +1368,7 @@ io.on('connection', (socket) => {
       // Validar rango de ataque (a distancia solo con arco equipado según el servidor)
       const pvpWt = playerAttackType(attacker, data);
       if (defender.map !== attacker.map ||
-          outOfAttackRange(xy(attacker.position), xy(defender.position), pvpWt)) {
+          outOfAttackRange(xy(attacker.position), xy(defender.position), pvpWt, 0, attacker.equipment?.weapon)) {
         socket.emit('player_attack_result', {
           success: false,
           reason: 'Objetivo fuera de rango'
@@ -1366,6 +1389,14 @@ io.on('connection', (socket) => {
 
       if (!attackerCharacter || !defenderCharacter) {
         console.error('❌ Error al cargar personajes para combate');
+        return;
+      }
+
+      // Hechizo conocido + maná / flecha disponible (los decide el servidor)
+      const pvpCost = await payAttackCost(attacker, data, pvpWt, attackerCharacter);
+      if (!pvpCost.ok) {
+        attacker.recentAttacks.pop();
+        socket.emit('player_attack_result', { success: false, reason: pvpCost.reason, ...pvpCost.extra });
         return;
       }
 
@@ -1627,7 +1658,7 @@ io.on('connection', (socket) => {
       // Rango desde la posición del servidor (los guardias lo validan en GuardSystem)
       const npcPos = npcManager.activeNPCs.get(instanceId)?.instance?.position;
       const npcWt = playerAttackType(attacker, data);
-      if (!isGuard && npcPos && outOfAttackRange({ ...attacker.position, map: attacker.map }, npcPos, npcWt, 1)) {
+      if (!isGuard && npcPos && outOfAttackRange({ ...attacker.position, map: attacker.map }, npcPos, npcWt, 1, attacker.equipment?.weapon)) {
         socket.emit('attack_npc_result', { success: false, instanceId, outOfRange: true, reason: 'Objetivo fuera de rango', message: 'Objetivo fuera de rango' });
         return;
       }
@@ -1675,6 +1706,13 @@ io.on('connection', (socket) => {
         return;
       }
 
+      // Hechizo conocido + maná / flecha disponible (los decide el servidor)
+      const npcCost = await payAttackCost(attacker, data, npcWt, attackerCharacter);
+      if (!npcCost.ok) {
+        socket.emit('attack_npc_result', { success: false, instanceId, reason: npcCost.reason, message: npcCost.reason, ...npcCost.extra });
+        return;
+      }
+
       // Calcular daño (config/balance.js): 10-20 + 2/nivel + bonus del arma
       const weaponId = attackerCharacter.equipment && attackerCharacter.equipment.weapon;
       let baseDamage = playerMeleeDamage(attackerCharacter.stats.level, weaponId);
@@ -1689,7 +1727,8 @@ io.on('connection', (socket) => {
 
       // Guardias de ciudad (los gestiona GuardSystem, no NPCManager)
       if (isGuard) {
-        const r = guardSystem.damageGuard(instanceId, socket.id, finalDamage, npcWt);
+        const r = guardSystem.damageGuard(instanceId, socket.id, finalDamage, npcWt,
+          npcWt === 'ranged' ? attackRange('ranged', weaponId) - ATTACK_RANGE.ranged : 0);
         socket.emit('attack_npc_result', r.success
           ? { success: true, instanceId, isGuard: true, damage: finalDamage, npcHp: r.hp, npcMaxHp: r.maxHp, npcDied: r.died }
           : { success: false, instanceId, isGuard: true, reason: r.reason, message: r.reason });
@@ -1757,10 +1796,24 @@ io.on('connection', (socket) => {
   socket.on('cast_status_spell', async (data) => {
     try {
       const id = String(data && data.instanceId);
+      const spellId = data && data.spellId;
+      const caster = connectedPlayers.get(socket.id);
+      if (!caster || !STATUS_SPELLS[spellId]) {
+        socket.emit('attack_npc_result', { success: false, instanceId: id, message: 'Hechizo desconocido' });
+        return;
+      }
+      // Conocido, sin enfriamiento y con maná (se devuelve si no llega a aplicarse)
+      const charge = await chargeSpell(Character, caster, spellId);
+      if (!charge.ok) {
+        socket.emit('attack_npc_result', { success: false, instanceId: id, message: charge.reason, spellRejected: spellId,
+          ...(charge.mana !== undefined ? { mana: charge.mana } : {}) });
+        return;
+      }
       const result = guardSystem.isGuard(id)
         ? guardSystem.castStatus(id, socket.id, STATUS_SPELLS[data && data.spellId])
         : await statusEffects.castOnNPC(socket.id, id, data && data.spellId);
       if (!result.success) {
+        await refundSpell(Character, caster, spellId);
         socket.emit('attack_npc_result', {
           success: false, instanceId: id, message: result.reason,
           npcGone: result.reason === 'NPC no encontrado'
@@ -2008,6 +2061,17 @@ io.on('connection', (socket) => {
 
         console.log(`💾 Estado final guardado para ${player.username} en ${player.map} (${player.position.x}, ${player.position.y})`);
 
+        // Flechas disparadas que el cliente no llegó a descontar (systems/Ammo.js)
+        const unpaidArrows = takePendingArrows(player);
+        if (unpaidArrows > 0) {
+          const ch = await Character.findById(player.characterId);
+          if (ch) {
+            ch.inventory = removeArrows(ch.inventory.map(i => (i.toObject ? i.toObject() : i)), unpaidArrows);
+            ch.markModified('inventory');
+            await ch.save();
+          }
+        }
+
         // Notificar a otros jugadores
         socket.to(player.map).emit('player_left', { socketId: socket.id });
 
@@ -2024,7 +2088,7 @@ io.on('connection', (socket) => {
 });
 
 // Ataque de un jugador a un bot del servidor (sin criminalidad: los bots son de práctica)
-function attackBot(socket, attacker, data) {
+async function attackBot(socket, attacker, data) {
   const { targetSocketId, weaponType, position } = data;
   const bot = botManager.get(targetSocketId);
   const fail = (reason) => socket.emit('player_attack_result', { success: false, reason });
@@ -2033,7 +2097,11 @@ function attackBot(socket, attacker, data) {
   if (attacker.hp <= 0 || attacker.isGhost) return fail('No puedes atacar estando muerto');
   if (!bot.isAlive) return fail('No puedes atacar a un fantasma');
   if ((bot.map && bot.map !== attacker.map) ||
-      outOfAttackRange(xy(attacker.position), { x: bot.x, y: bot.y }, playerAttackType(attacker, data), 1)) return fail('Objetivo fuera de rango');
+      outOfAttackRange(xy(attacker.position), { x: bot.x, y: bot.y }, playerAttackType(attacker, data), 1, attacker.equipment?.weapon)) return fail('Objetivo fuera de rango');
+  const attackerCharacter = await Character.findById(attacker.characterId);
+  if (!attackerCharacter) return fail('Personaje no encontrado');
+  const cost = await payAttackCost(attacker, data, playerAttackType(attacker, data), attackerCharacter);
+  if (!cost.ok) return socket.emit('player_attack_result', { success: false, reason: cost.reason, ...cost.extra });
   let damage = 10 + Math.floor(Math.random() * 11) + (attacker.level || 1) * 2;
   const spellHit = data.spellId ? spellDamage(data.spellId, attacker.level || 1) : null;
   if (spellHit !== null) damage = spellHit;
@@ -2049,6 +2117,18 @@ function attackBot(socket, attacker, data) {
     attackerSocketId: socket.id, attackerUsername: attacker.username,
     targetSocketId, targetUsername: bot.name, damage, attackType: playerAttackType(attacker, data)
   });
+}
+
+// Coste de un ataque: hechizo de daño (conocido, sin enfriamiento y con maná, que se descuenta en
+// la BD) o disparo con arco (exige una flecha; ver systems/Ammo.js). {ok} | {ok:false, reason, extra}
+async function payAttackCost(player, data, attackType, character) {
+  if (attackType === 'magic') {
+    const r = await chargeSpell(Character, player, data.spellId);
+    if (!r.ok) return { ok: false, reason: r.reason, extra: { spellRejected: data.spellId, ...(r.mana !== undefined ? { mana: r.mana } : {}) } };
+  } else if (attackType === 'ranged') {
+    if (!useArrow(player, character.inventory)) return { ok: false, reason: 'No te quedan flechas', extra: { noArrows: true } };
+  }
+  return { ok: true };
 }
 
 // Tipo de ataque real de un jugador: el cliente pide 'ranged', pero solo vale con un arco
