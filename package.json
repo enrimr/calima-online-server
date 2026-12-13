@@ -37,7 +37,8 @@
     "seed:npcs:local": "node src/scripts/seedNPCs.js --env=.env.local",
     "test": "echo \"Error: no test specified\" && exit 1",
     "test:security": "node src/tests/testSecurity.js",
-    "test:smithing": "node src/tests/testSmithing.js"
+    "test:smithing": "node src/tests/testSmithing.js",
+    "test:ledger": "node src/tests/testItemLedger.js"
   },
   "keywords": [
     "mmorpg",

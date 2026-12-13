@@ -945,6 +945,7 @@ class NPCManager {
     const { instance, npcType } = npcData;
     const items = rollMonsterLoot(npcType.npcTypeId, rng);
     if (items.length === 0) return items;
+    this.onLoot?.(killerId, items);
     this.io.to(killerId).emit('npc_loot_dropped', {
       instanceId,
       npcName: npcType.name,

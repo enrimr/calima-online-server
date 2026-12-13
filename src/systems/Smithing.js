@@ -159,7 +159,7 @@ export function gainSmithingExp({ level, exp, recipe, made }) {
   return { level: lvl, exp: xp, levelsGained: lvl - start };
 }
 
-// ==================== LINGOTES EN EL SUELO ====================
+// ==================== OBJETOS EN EL SUELO (empezó con los lingotes) ====================
 // El suelo solo existe en el navegador, así que el servidor apunta los lingotes que tira cada jugador
 // (dónde y cuántos) para devolvérselos cuando los recoge. Duran lo que la sesión.
 
@@ -169,7 +169,8 @@ export const MAX_GROUND_DROPS = 50;
 /** Quita `qty` lingotes del inventario guardado y devuelve el montón para apuntarlo en el suelo */
 export function dropSmelted({ inventory, itemId, qty, pos, map }) {
   let inv = (Array.isArray(inventory) ? inventory : []).filter(Boolean).map(plain);
-  if (!SMELTED_ITEMS.includes(itemId)) return { ok: false, reason: 'not_smelted', inventory: inv };
+  // Vale cualquier objeto: así lo que se tira se puede volver a recoger sin que ItemLedger lo descarte
+  if (!itemId || typeof itemId !== 'string') return { ok: false, reason: 'bad_item', inventory: inv };
   const n = Math.floor(Number(qty) || 0);
   if (n < 1) return { ok: false, reason: 'bad_qty', inventory: inv };
   if (countItem(inv, itemId) < n) return { ok: false, reason: 'no_items', inventory: inv };
