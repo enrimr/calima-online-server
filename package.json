@@ -40,7 +40,8 @@
     "test:smithing": "node src/tests/testSmithing.js",
     "test:ledger": "node src/tests/testItemLedger.js",
     "test:economy": "node src/tests/testEconomy.js",
-    "test:attackrange": "node src/tests/testAttackRange.js"
+    "test:attackrange": "node src/tests/testAttackRange.js",
+    "test:attacktype": "node src/tests/testAttackType.js"
   },
   "keywords": [
     "mmorpg",
