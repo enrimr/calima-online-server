@@ -119,7 +119,7 @@ import maintenanceRoutes from './routes/maintenanceRoutes.js';
 import mapRoutes from './routes/mapRoutes.js';
 import { checkFactionChange } from './systems/FactionRules.js';
 import { TUTORIAL_QUEST, recordTutorialEvent, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from './systems/Tutorial.js';
-import { smithCraft, clampSmeltedItems } from './systems/Smithing.js';
+import { smithCraft, clampSmeltedItems, gainSmithingExp, dropSmelted, pickupSmelted, MAX_GROUND_DROPS } from './systems/Smithing.js';
 import { consumeWood, checkVesselRequirements, addBoatItem, hasAnyVessel, isVessel, VESSELS, BOAT_ITEM } from './systems/Boat.js';
 import { sanitizeWorkState } from './systems/WorkState.js';
 import { mergeReportedSkills, isTameable, tameChance, TAME_RANGE } from './systems/Professions.js';
@@ -731,8 +731,8 @@ io.on('connection', (socket) => {
       if (Array.isArray(data?.inventory) && !(Date.now() < (player.inventoryLockUntil || 0))) {
         character.inventory = clampSmeltedItems(character.inventory, data.inventory).inventory;
       }
-      // Nivel: el cliente lo reporta (como en build_boat) pero nunca baja del guardado
-      const skill = Math.max(Number(character.skills?.blacksmithing) || 0, Math.min(100, Number(data?.skill) || 0));
+      // Nivel: el guardado en el servidor (lo que reporte el cliente se ignora)
+      const skill = Math.max(1, Math.min(100, Number(character.skills?.blacksmithing) || 0));
       const r = smithCraft({
         result: recipe, qty: data?.qty, inventory: character.inventory, skill,
         pos: player.position, npcs: mapManager.getMapNPCs(player.map)
@@ -743,14 +743,75 @@ io.on('connection', (socket) => {
         return;
       }
       character.inventory = r.inventory;
-      if (character.skills) character.skills.blacksmithing = skill;
+      // La Herrería sube aquí, por cada unidad hecha (misma exp y fórmula que el web)
+      const g = gainSmithingExp({ level: skill, exp: character.smithingExp, recipe, made: r.made });
+      if (!character.skills) character.skills = {};
+      character.skills.blacksmithing = g.level;
+      character.smithingExp = g.exp;
       character.markModified('inventory');
+      character.markModified('skills');
       await character.save();
       // Que un update_stats que ya iba de camino (con los materiales sin gastar) no pise el resultado
       player.inventoryLockUntil = Date.now() + INVENTORY_LOCK_MS;
-      socket.emit('smith_crafted', { recipe, made: r.made, inventory: r.inventory });
+      socket.emit('smith_crafted', { recipe, made: r.made, inventory: r.inventory, skill: g.level, skillExp: g.exp, levelsGained: g.levelsGained });
     } catch (error) {
       console.error('Error en smith_craft:', error);
+    }
+  }));
+
+  // Lingotes tirados al suelo: el suelo vive en el navegador, así que el servidor apunta cada montón
+  // (mapa, casilla y cantidad) en la sesión del jugador y se lo devuelve solo si lo recoge estando al lado.
+  socket.on('ground_drop', serial(async (data) => {
+    try {
+      const player = connectedPlayers.get(socket.id);
+      if (!player) return;
+      const itemId = String(data?.itemId || '');
+      const character = await Character.findById(player.characterId);
+      if (!character) return;
+      // Inventario más reciente del cliente (sin lingotes inventados), como en smith_craft
+      if (Array.isArray(data?.inventory) && !(Date.now() < (player.inventoryLockUntil || 0))) {
+        character.inventory = clampSmeltedItems(character.inventory, data.inventory).inventory;
+      }
+      if (!player.groundDrops) player.groundDrops = new Map();
+      if (player.groundDrops.size >= MAX_GROUND_DROPS) {
+        return socket.emit('ground_drop_failed', { itemId, reason: 'too_many', inventory: character.inventory });
+      }
+      const r = dropSmelted({ inventory: character.inventory, itemId, qty: data?.qty, pos: player.position, map: player.map });
+      if (!r.ok) return socket.emit('ground_drop_failed', { itemId, reason: r.reason, inventory: r.inventory });
+      character.inventory = r.inventory;
+      character.markModified('inventory');
+      await character.save();
+      const dropId = `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+      player.groundDrops.set(dropId, r.drop);
+      player.inventoryLockUntil = Date.now() + INVENTORY_LOCK_MS;
+      socket.emit('ground_dropped', { dropId, ...r.drop, inventory: r.inventory });
+    } catch (error) {
+      console.error('Error en ground_drop:', error);
+    }
+  }));
+
+  socket.on('ground_pickup', serial(async (data) => {
+    try {
+      const player = connectedPlayers.get(socket.id);
+      if (!player) return;
+      const dropId = String(data?.dropId || '');
+      const drop = player.groundDrops?.get(dropId);
+      const character = await Character.findById(player.characterId);
+      if (!character) return;
+      // Inventario más reciente del cliente (sin lingotes inventados), como en smith_craft
+      if (Array.isArray(data?.inventory) && !(Date.now() < (player.inventoryLockUntil || 0))) {
+        character.inventory = clampSmeltedItems(character.inventory, data.inventory).inventory;
+      }
+      const r = pickupSmelted({ inventory: character.inventory, drop, pos: player.position, map: player.map });
+      if (!r.ok) return socket.emit('ground_pickup_failed', { dropId, reason: r.reason, inventory: r.inventory });
+      player.groundDrops.delete(dropId);
+      character.inventory = r.inventory;
+      character.markModified('inventory');
+      await character.save();
+      player.inventoryLockUntil = Date.now() + INVENTORY_LOCK_MS;
+      socket.emit('ground_picked', { dropId, itemId: drop.itemId, qty: drop.qty, inventory: r.inventory });
+    } catch (error) {
+      console.error('Error en ground_pickup:', error);
     }
   }));
 
@@ -863,7 +924,9 @@ io.on('connection', (socket) => {
       // Actualizar skills
       // Solo skills conocidas, 0..100 y sin bajar lo ya entrenado (web y Godot envían las suyas)
       if (data.skills) {
-        Object.assign(character.skills, mergeReportedSkills(character.skills, data.skills));
+        // La Herrería solo la sube smith_craft en el servidor
+        const { blacksmithing, ...reportedSkills } = data.skills || {};
+        Object.assign(character.skills, mergeReportedSkills(character.skills, reportedSkills));
         character.markModified('skills');
       }
 

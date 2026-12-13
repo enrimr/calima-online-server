@@ -31,6 +31,8 @@ const characterSchema = new mongoose.Schema({
   },
   // Barca construida con madera: permite navegar por el agua (p. ej. hasta la Isla del Dragón)
   hasBoat: { type: Boolean, default: false },
+  // Exp de Herrería hacia el siguiente nivel: la Herrería la sube el servidor (smith_craft), no el cliente
+  smithingExp: { type: Number, default: 0, min: 0 },
   // Mascota del Domador: animal domado que sigue al jugador y lucha a su lado (null si no tiene)
   pet: {
     type: new mongoose.Schema({
