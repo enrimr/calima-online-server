@@ -119,7 +119,8 @@ import maintenanceRoutes from './routes/maintenanceRoutes.js';
 import mapRoutes from './routes/mapRoutes.js';
 import { checkFactionChange } from './systems/FactionRules.js';
 import { TUTORIAL_QUEST, recordTutorialEvent, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from './systems/Tutorial.js';
-import { smithCraft, clampSmeltedItems, gainSmithingExp, dropSmelted, pickupSmelted, MAX_GROUND_DROPS } from './systems/Smithing.js';
+import { reconcileInventory, newLedger, grantCredits, addShopBudget } from './systems/ItemLedger.js';
+import { smithCraft, gainSmithingExp, dropSmelted, pickupSmelted, MAX_GROUND_DROPS } from './systems/Smithing.js';
 import { consumeWood, checkVesselRequirements, addBoatItem, hasAnyVessel, isVessel, VESSELS, BOAT_ITEM } from './systems/Boat.js';
 import { sanitizeWorkState } from './systems/WorkState.js';
 import { mergeReportedSkills, isTameable, tameChance, TAME_RANGE } from './systems/Professions.js';
@@ -229,6 +230,29 @@ setInterval(() => partySystem.tick(), 1000);
 // Tras un comercio/banco, el servidor manda el inventario real: durante unos segundos
 // se ignora el inventario/oro que reporte el cliente (podría ser anterior al cambio).
 const INVENTORY_LOCK_MS = 4000;
+
+const ledgerOf = player => (player.itemLedger ||= newLedger());
+// El botín que rueda el servidor es lo único que el cliente puede añadirse "gratis" (ver ItemLedger)
+npcManager.onLoot = (sid, items) => { const p = connectedPlayers.get(sid); if (p) grantCredits(ledgerOf(p), items); };
+
+/**
+ * Inventario que reporta el cliente: se aceptan bajadas, pero cada objeto nuevo tiene que venir del
+ * botín, de una receta (con sus materiales gastados), de recolectar a ritmo normal o de una tienda
+ * pagada con oro (ItemLedger). Lo demás se descarta y se le reenvía al cliente el inventario real.
+ * @returns {{ equipment: Object|null, rejected: Object }}
+ */
+function acceptReportedInventory(socket, player, character, reported, reportedEquipment = null) {
+  if (!Array.isArray(reported) || Date.now() < (player.inventoryLockUntil || 0)) return { equipment: reportedEquipment, rejected: {} };
+  const r = reconcileInventory({ stored: character.inventory, reported, reportedEquipment: reportedEquipment || {}, ledger: ledgerOf(player) });
+  character.inventory = r.inventory;
+  character.markModified('inventory');
+  if (Object.keys(r.rejected).length) {
+    console.warn(`⚠️ [${player.username}] objetos sin origen válido descartados: ${Object.entries(r.rejected).map(([id, n]) => `${n}x ${id}`).join(', ')}`);
+    player.inventoryLockUntil = Date.now() + INVENTORY_LOCK_MS;
+    socket.emit('inventory_sync', { inventory: r.inventory.map(i => ({ slot: i.slot, itemId: i.itemId, quantity: i.quantity })) });
+  }
+  return { equipment: reportedEquipment ? r.equipment : null, rejected: r.rejected };
+}
 function syncInventory(sid, character) {
   const p = connectedPlayers.get(sid);
   if (p) p.inventoryLockUntil = Date.now() + INVENTORY_LOCK_MS;
@@ -689,7 +713,7 @@ io.on('connection', (socket) => {
         return;
       }
       // El inventario lo reporta el cliente (igual que en update_stats); si llega, se usa el más reciente
-      if (data && Array.isArray(data.inventory)) character.inventory = data.inventory;
+      acceptReportedInventory(socket, player, character, data?.inventory);
       // Serrucho, Carpintería mínima y (Barco pirata) clase Pirata; el cliente reporta su nivel, como el inventario
       const carpentry = Math.max(Number(character.skills?.carpentry) || 0, Math.min(100, Number(data?.carpentry) || 0));
       const req = checkVesselRequirements(vessel, character.inventory, carpentry, character.class);
@@ -728,9 +752,7 @@ io.on('connection', (socket) => {
       const character = await Character.findById(player.characterId);
       if (!character) return;
       // Inventario más reciente del cliente, pero sin lingotes inventados (solo salen de aquí)
-      if (Array.isArray(data?.inventory) && !(Date.now() < (player.inventoryLockUntil || 0))) {
-        character.inventory = clampSmeltedItems(character.inventory, data.inventory).inventory;
-      }
+      acceptReportedInventory(socket, player, character, data?.inventory);
       // Nivel: el guardado en el servidor (lo que reporte el cliente se ignora)
       const skill = Math.max(1, Math.min(100, Number(character.skills?.blacksmithing) || 0));
       const r = smithCraft({
@@ -769,9 +791,7 @@ io.on('connection', (socket) => {
       const character = await Character.findById(player.characterId);
       if (!character) return;
       // Inventario más reciente del cliente (sin lingotes inventados), como en smith_craft
-      if (Array.isArray(data?.inventory) && !(Date.now() < (player.inventoryLockUntil || 0))) {
-        character.inventory = clampSmeltedItems(character.inventory, data.inventory).inventory;
-      }
+      acceptReportedInventory(socket, player, character, data?.inventory);
       if (!player.groundDrops) player.groundDrops = new Map();
       if (player.groundDrops.size >= MAX_GROUND_DROPS) {
         return socket.emit('ground_drop_failed', { itemId, reason: 'too_many', inventory: character.inventory });
@@ -799,9 +819,7 @@ io.on('connection', (socket) => {
       const character = await Character.findById(player.characterId);
       if (!character) return;
       // Inventario más reciente del cliente (sin lingotes inventados), como en smith_craft
-      if (Array.isArray(data?.inventory) && !(Date.now() < (player.inventoryLockUntil || 0))) {
-        character.inventory = clampSmeltedItems(character.inventory, data.inventory).inventory;
-      }
+      acceptReportedInventory(socket, player, character, data?.inventory);
       const r = pickupSmelted({ inventory: character.inventory, drop, pos: player.position, map: player.map });
       if (!r.ok) return socket.emit('ground_pickup_failed', { dropId, reason: r.reason, inventory: r.inventory });
       player.groundDrops.delete(dropId);
@@ -830,8 +848,11 @@ io.on('connection', (socket) => {
         // Nivel, experiencia, máximos y atributos los decide el servidor.
         const reported = { ...data.stats };
         if (Date.now() < (player.inventoryLockUntil || 0)) delete reported.gold;
+        const goldBefore = Number(character.stats.gold) || 0;
         const { stats, corrected } = validateReportedStats(player, character.stats, reported);
         Object.assign(character.stats, stats);
+        // Oro gastado: paga las compras en tiendas que lleguen en el inventario
+        addShopBudget(ledgerOf(player), goldBefore - (Number(character.stats.gold) || 0));
         player.maxHp = character.stats.maxHp;
         if (corrected) {
           console.warn(`⚠️ [${player.username}] stats reportados corregidos: hp ${reported.hp}→${stats.hp}, mana ${reported.mana}→${stats.mana}, oro ${reported.gold}→${stats.gold}, nivel ${reported.level}→${character.stats.level}`);
@@ -892,22 +913,15 @@ io.on('connection', (socket) => {
       }
 
       // Actualizar inventario completo
-      if (data.inventory && !(Date.now() < (player.inventoryLockUntil || 0))) {
-        // Los lingotes solo se funden en el servidor (smith_craft): no se aceptan más de los que ya tenía
-        const { inventory, clamped } = clampSmeltedItems(character.inventory, data.inventory);
-        character.inventory = inventory;
-        if (clamped.length) {
-          console.warn(`⚠️ [${player.username}] lingotes no fundidos en el servidor descartados: ${clamped.join(', ')}`);
-          player.inventoryLockUntil = Date.now() + INVENTORY_LOCK_MS;
-          socket.emit('inventory_sync', { inventory: inventory.map(i => ({ slot: i.slot, itemId: i.itemId, quantity: i.quantity })) });
-        }
-      }
+      // (objetos nuevos solo con origen válido; lo equipado tiene que estar en el inventario)
+      const { equipment } = acceptReportedInventory(socket, player, character, data.inventory,
+        data.equipment && typeof data.equipment === 'object' ? { ...data.equipment } : null);
 
       // Actualizar equipamiento
-      if (data.equipment) {
-        Object.assign(character.equipment, data.equipment);
+      if (equipment) {
+        Object.assign(character.equipment, equipment);
         // El daño de los NPCs usa la armadura del jugador en memoria
-        player.equipment = { ...(player.equipment || {}), ...data.equipment };
+        player.equipment = { ...(player.equipment || {}), ...equipment };
       }
 
       // Actualizar hechizos

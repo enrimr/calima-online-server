@@ -1,7 +1,7 @@
 // node src/tests/testSmithing.js — herrería validada por el servidor (fragua, nivel, materiales y lingotes)
 import assert from 'assert';
 import fs from 'fs';
-import { smithCraft, clampSmeltedItems, findForge, SMITH_RECIPES, FORGE_RANGE, isForgeNPC } from '../systems/Smithing.js';
+import { smithCraft, findForge, SMITH_RECIPES, FORGE_RANGE, isForgeNPC } from '../systems/Smithing.js';
 import { getInstance } from '../systems/MapManager.js';
 
 const npcs = [{ type: 'merchant', x: 20, y: 21 }, { type: 'blacksmith_ullathorpe', x: 12, y: 12 }];
@@ -31,15 +31,6 @@ assert.strictEqual(smithCraft({ result: 'HELMET_FULL', inventory: full, skill: 3
 assert.ok(isForgeNPC({ type: 'armorer_arenaria' }) && isForgeNPC({ type: 'blacksmith' }) && !isForgeNPC({ type: 'merchant' }));
 assert.strictEqual(findForge(npcs, { x: 'a', y: 1 }), null);
 
-// El cliente no puede inventarse lingotes en update_stats (sí gastarlos)
-const stored = [{ slot: 1, itemId: 'IRON_INGOT', quantity: 2 }];
-let c = clampSmeltedItems(stored, [{ slot: 1, itemId: 'IRON_INGOT', quantity: 2 }, { slot: 2, itemId: 'GOLD_INGOT', quantity: 5 }, { slot: 3, itemId: 'SWORD', quantity: 1 }]);
-assert.deepStrictEqual(c.clamped, ['GOLD_INGOT']);
-assert.deepStrictEqual(c.inventory.map(i => i.itemId), ['IRON_INGOT', 'SWORD']);
-c = clampSmeltedItems(stored, [{ slot: 1, itemId: 'IRON_INGOT', quantity: 1 }, { slot: 4, itemId: 'IRON_INGOT', quantity: 9 }]);
-assert.deepStrictEqual(c.inventory.map(i => i.quantity), [1, 1]);
-c = clampSmeltedItems(stored, [{ slot: 1, itemId: 'IRON_INGOT', quantity: 1 }]);
-assert.deepStrictEqual(c.clamped, []);
 
 // Los herreros de los mapas del servidor cuentan como fragua
 const mm = getInstance();
@@ -88,7 +79,8 @@ console.log('✅ testSmithing OK');
   assert.strictEqual(d.inventory[0].quantity, 2);
   assert.strictEqual(bag[0].quantity, 5, 'no muta la entrada');
   assert.strictEqual(dropSmelted({ inventory: bag, itemId: 'IRON_INGOT', qty: 6, pos: { x: 1, y: 1 } }).reason, 'no_items');
-  assert.strictEqual(dropSmelted({ inventory: bag, itemId: 'WOOD', qty: 1, pos: { x: 1, y: 1 } }).reason, 'not_smelted');
+  assert.strictEqual(dropSmelted({ inventory: bag, itemId: 'WOOD', qty: 1, pos: { x: 1, y: 1 } }).ok, bag.some(i => i.itemId === 'WOOD'), 'cualquier objeto se puede tirar');
+  assert.strictEqual(dropSmelted({ inventory: bag, itemId: '', qty: 1, pos: { x: 1, y: 1 } }).reason, 'bad_item');
   assert.strictEqual(dropSmelted({ inventory: bag, itemId: 'IRON_INGOT', qty: 0, pos: { x: 1, y: 1 } }).reason, 'bad_qty');
   // Recoger: solo al lado y en el mismo mapa; vuelve al montón
   assert.strictEqual(pickupSmelted({ inventory: d.inventory, drop: d.drop, pos: { x: 12, y: 10 }, map: 'm1' }).reason, 'too_far');
@@ -97,8 +89,6 @@ console.log('✅ testSmithing OK');
   const p = pickupSmelted({ inventory: d.inventory, drop: d.drop, pos: { x: 11, y: 9 }, map: 'm1' });
   assert.ok(p.ok);
   assert.deepStrictEqual(p.inventory.map(i => [i.itemId, i.quantity]), [['IRON_INGOT', 5], ['WOOD', 1]]);
-  // Tras recogerlos, update_stats ya no los recorta
-  assert.deepStrictEqual(clampSmeltedItems(p.inventory, p.inventory).clamped, []);
   // Mochila llena: no se recoge nada
   const fullBag = Array.from({ length: 30 }, (_, i) => ({ slot: i + 1, itemId: `X${i}`, quantity: 1 }));
   const f = pickupSmelted({ inventory: fullBag, drop: d.drop, pos: { x: 10, y: 10 }, map: 'm1' });
