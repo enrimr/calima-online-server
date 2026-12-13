@@ -41,7 +41,8 @@
     "test:ledger": "node src/tests/testItemLedger.js",
     "test:economy": "node src/tests/testEconomy.js",
     "test:attackrange": "node src/tests/testAttackRange.js",
-    "test:attacktype": "node src/tests/testAttackType.js"
+    "test:attacktype": "node src/tests/testAttackType.js",
+    "test:pvpevent": "node src/tests/testPvpEvent.js"
   },
   "keywords": [
     "mmorpg",
