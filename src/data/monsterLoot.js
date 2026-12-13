@@ -10,6 +10,14 @@
  * Mismo criterio que el modo local de la web (js/entities/EnemyTypes.js).
  */
 
+import { WEAPON_BONUS, ARMOR_REDUCTION } from '../config/balance.js';
+import { rollRarity, parseItemId, RARITIES } from './itemRarity.js';
+
+/** Armas y armaduras (las que pueden salir con rareza) */
+export function isEquippable(itemId) {
+  return itemId in WEAPON_BONUS || itemId in ARMOR_REDUCTION;
+}
+
 export const DEFAULT_DETECTION_RANGE = 6;
 export const CHASE_LEASH_EXTRA = 4;
 
@@ -56,7 +64,14 @@ export function rollMonsterLoot(npcTypeId, rng = Math.random) {
   const drops = [];
   for (const e of MONSTER_LOOT[npcTypeId]?.loot || []) {
     if (rng() >= e.chance) continue;
-    drops.push({ itemId: e.item, amount: e.min + Math.floor(rng() * (e.max - e.min + 1)) });
+    const amount = e.min + Math.floor(rng() * (e.max - e.min + 1));
+    if (!isEquippable(e.item)) { drops.push({ itemId: e.item, amount }); continue; }
+    // Armas y armaduras: cada una tira su rareza (normal, mágico, raro o legendario)
+    for (let i = 0; i < amount; i++) {
+      const itemId = rollRarity(e.item, rng);
+      const { rarity } = parseItemId(itemId);
+      drops.push(rarity ? { itemId, amount: 1, rarity: RARITIES[rarity].key } : { itemId, amount: 1 });
+    }
   }
   return drops;
 }

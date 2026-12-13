@@ -28,6 +28,7 @@ import { loadCorsConfig } from './config/cors.js';
 import { PartySystem } from './systems/PartySystem.js';
 import { TradeSystem, applyTrade, applyBankOp } from './systems/TradeSystem.js';
 import { playerMeleeDamage, spellDamage } from './config/balance.js';
+import { equipmentAffixes } from './data/itemRarity.js';
 
 // Cargar variables de entorno
 dotenv.config();
@@ -1346,6 +1347,8 @@ io.on('connection', (socket) => {
       // Calcular daño (config/balance.js): 10-20 + 2/nivel + bonus del arma
       const weaponId = attackerCharacter.equipment && attackerCharacter.equipment.weapon;
       let baseDamage = playerMeleeDamage(attackerCharacter.stats.level, weaponId);
+      // Fuerza de los objetos con rareza (data/itemRarity.js)
+      baseDamage += equipmentAffixes(attackerCharacter.equipment).str;
       // Hechizos ofensivos (clientes Godot/web): daño según el hechizo (SpellTypes.js del web)
       const spellHit = data.spellId ? spellDamage(data.spellId, attackerCharacter.stats.level) : null;
       if (spellHit !== null) baseDamage = spellHit;
