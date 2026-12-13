@@ -119,7 +119,8 @@ import maintenanceRoutes from './routes/maintenanceRoutes.js';
 import mapRoutes from './routes/mapRoutes.js';
 import { checkFactionChange } from './systems/FactionRules.js';
 import { TUTORIAL_QUEST, recordTutorialEvent, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from './systems/Tutorial.js';
-import { reconcileInventory, newLedger, grantCredits, addShopBudget } from './systems/ItemLedger.js';
+import { reconcileInventory, newLedger, grantCredits } from './systems/ItemLedger.js';
+import { shopBuy, craftItem, gatherAttempt, GatherNodes } from './systems/Economy.js';
 import { smithCraft, gainSmithingExp, dropSmelted, pickupSmelted, MAX_GROUND_DROPS } from './systems/Smithing.js';
 import { consumeWood, checkVesselRequirements, addBoatItem, hasAnyVessel, isVessel, VESSELS, BOAT_ITEM } from './systems/Boat.js';
 import { sanitizeWorkState } from './systems/WorkState.js';
@@ -236,9 +237,8 @@ const ledgerOf = player => (player.itemLedger ||= newLedger());
 npcManager.onLoot = (sid, items) => { const p = connectedPlayers.get(sid); if (p) grantCredits(ledgerOf(p), items); };
 
 /**
- * Inventario que reporta el cliente: se aceptan bajadas, pero cada objeto nuevo tiene que venir del
- * botín, de una receta (con sus materiales gastados), de recolectar a ritmo normal o de una tienda
- * pagada con oro (ItemLedger). Lo demás se descarta y se le reenvía al cliente el inventario real.
+ * Inventario que reporta el cliente: se aceptan bajadas, pero cada objeto nuevo tiene que ser un crédito
+ * del servidor (botín; ItemLedger). Compras, recolección y fabricación las hace el servidor (Economy.js). Lo demás se descarta y se le reenvía al cliente el inventario real.
  * @returns {{ equipment: Object|null, rejected: Object }}
  */
 function acceptReportedInventory(socket, player, character, reported, reportedEquipment = null) {
@@ -781,6 +781,63 @@ io.on('connection', (socket) => {
     }
   }));
 
+  // Compras, fabricación y recolección: las hace el servidor con SU inventario, oro, posición y equipo
+  // (Economy.js). El cliente solo pide la acción y copia el inventario que le devuelve.
+  const economyAction = (name, run) => serial(async (data) => {
+    try {
+      const player = connectedPlayers.get(socket.id);
+      if (!player) return;
+      if (player.isGhost) return socket.emit(`${name}_failed`, { ...data, inventory: undefined, reason: 'ghost' });
+      const character = await Character.findById(player.characterId);
+      if (!character) return;
+      // Inventario más reciente del cliente (solo bajadas y créditos del servidor)
+      acceptReportedInventory(socket, player, character, data?.inventory);
+      const reply = await run({ player, character, data: data || {} });
+      if (!reply.ok) {
+        socket.emit(`${name}_failed`, { ...reply.event, reason: reply.r.reason, have: reply.r.have, need: reply.r.need, gold: character.stats.gold, inventory: character.inventory });
+        if (reply.save) await character.save();
+        return;
+      }
+      character.inventory = reply.r.inventory;
+      character.markModified('inventory');
+      await character.save();
+      // Que un update_stats que ya iba de camino no pise el resultado
+      player.inventoryLockUntil = Date.now() + INVENTORY_LOCK_MS;
+      socket.emit(reply.done, { ...reply.event, gold: character.stats.gold, inventory: reply.r.inventory });
+    } catch (error) {
+      console.error(`Error en ${name}:`, error);
+    }
+  });
+
+  socket.on('shop_buy', economyAction('shop_buy', async ({ player, character, data }) => {
+    const r = shopBuy({
+      itemId: data.itemId, qty: data.qty, inventory: character.inventory, gold: character.stats.gold,
+      pos: player.position, npcs: mapManager.getMapNPCs(player.map)
+    });
+    const event = { itemId: String(data.itemId || ''), qty: r.qty ?? data.qty, cost: r.cost };
+    if (!r.ok) return { ok: false, r, event };
+    character.stats.gold = r.gold;
+    character.markModified('stats');
+    return { ok: true, r, event, done: 'shop_bought' };
+  }));
+
+  socket.on('craft_item', economyAction('craft_item', async ({ character, data }) => {
+    const r = craftItem({ profession: data.profession, result: data.recipe, qty: data.qty, inventory: character.inventory, skills: character.skills });
+    const event = { profession: String(data.profession || ''), recipe: String(data.recipe || ''), made: r.made, produced: r.produced, result: r.recipe?.result };
+    return r.ok ? { ok: true, r, event, done: 'item_crafted' } : { ok: false, r, event };
+  }));
+
+  socket.on('gather_attempt', economyAction('gather_attempt', async ({ player, character, data }) => {
+    const state = (player.gatherState ||= { lastAt: 0, nodes: new GatherNodes() });
+    const r = gatherAttempt({
+      resourceType: data.resourceType, x: data.x, y: data.y, map: player.map, pos: player.position,
+      weapon: [data.weapon, character.equipment?.weapon].find(w => w && character.inventory.some(it => it.itemId === w)), skills: character.skills, inventory: character.inventory, state,
+      isWater: (m, x, y) => mapManager.isWater(m, x, y)
+    });
+    const event = { resourceType: String(data.resourceType || ''), x: data.x, y: data.y, succeeded: r.succeeded, items: r.items, remaining: r.remaining, total: r.total, depleted: r.depleted };
+    return r.ok ? { ok: true, r, event, done: 'gathered' } : { ok: false, r, event };
+  }));
+
   // Lingotes tirados al suelo: el suelo vive en el navegador, así que el servidor apunta cada montón
   // (mapa, casilla y cantidad) en la sesión del jugador y se lo devuelve solo si lo recoge estando al lado.
   socket.on('ground_drop', serial(async (data) => {
@@ -848,11 +905,8 @@ io.on('connection', (socket) => {
         // Nivel, experiencia, máximos y atributos los decide el servidor.
         const reported = { ...data.stats };
         if (Date.now() < (player.inventoryLockUntil || 0)) delete reported.gold;
-        const goldBefore = Number(character.stats.gold) || 0;
         const { stats, corrected } = validateReportedStats(player, character.stats, reported);
         Object.assign(character.stats, stats);
-        // Oro gastado: paga las compras en tiendas que lleguen en el inventario
-        addShopBudget(ledgerOf(player), goldBefore - (Number(character.stats.gold) || 0));
         player.maxHp = character.stats.maxHp;
         if (corrected) {
           console.warn(`⚠️ [${player.username}] stats reportados corregidos: hp ${reported.hp}→${stats.hp}, mana ${reported.mana}→${stats.mana}, oro ${reported.gold}→${stats.gold}, nivel ${reported.level}→${character.stats.level}`);
