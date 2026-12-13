@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { knowsSpell, mergeReportedSpells, checkCast, markCast, chargeSpell, STARTER_SPELLS } from '../systems/SpellRules.js';
+import { useArrow, settleArrows, availableArrows, removeArrows, takePendingArrows, AMMO_GRACE_MS } from '../systems/Ammo.js';
+import { attackRange, outOfAttackRange } from '../systems/AttackRange.js';
+
+// --- Hechizos conocidos ---
+assert.ok(knowsSpell([], 'MAGIC_ARROW'), 'los iniciales se conocen siempre');
+assert.ok(!knowsSpell([], 'LIGHTNING'), 'Rayo no se conoce sin aprenderlo');
+assert.ok(knowsSpell([{ spellId: 'FIREBALL', slot: 1 }], 'FIREBALL'));
+assert.ok(!knowsSpell([{ spellId: 'NOPE', slot: 1 }], 'NOPE'));
+
+// El cliente manda hechizos que no ha aprendido: se descartan
+const inv = [{ slot: 0, itemId: 'SPELLBOOK_FIREBALL', quantity: 1 }];
+let m = mergeReportedSpells({ stored: [], reported: [{ spellId: 'LIGHTNING' }, { spellId: 'FIREBALL' }], inventoryBefore: inv, inventoryAfter: inv });
+assert.deepEqual(m.rejected, ['LIGHTNING', 'FIREBALL']);
+assert.equal(m.spells.length, 0);
+// Gastando el libro sí se aprende (y los iniciales se aceptan)
+m = mergeReportedSpells({ stored: [], reported: [{ spellId: 'MAGIC_ARROW' }, { spellId: 'FIREBALL' }], inventoryBefore: inv, inventoryAfter: [] });
+assert.deepEqual(m.learned, ['FIREBALL']);
+assert.deepEqual(m.spells.map(s => s.spellId), ['MAGIC_ARROW', 'FIREBALL']);
+assert.ok(m.changed);
+// El cliente no puede borrar hechizos aprendidos
+m = mergeReportedSpells({ stored: [{ spellId: 'FIREBALL', slot: 1 }], reported: [], inventoryBefore: [], inventoryAfter: [] });
+assert.deepEqual(m.spells.map(s => s.spellId), ['FIREBALL']);
+assert.ok(!m.changed);
+
+// --- Enfriamiento ---
+const p = { characterId: 'c1' };
+assert.ok(checkCast(p, [], 'MAGIC_ARROW', 1000).ok);
+markCast(p, 'MAGIC_ARROW', 1000);
+assert.equal(checkCast(p, [], 'MAGIC_ARROW', 1500).ok, false);
+assert.ok(checkCast(p, [], 'MAGIC_ARROW', 3000).ok);
+assert.equal(checkCast(p, [], 'LIGHTNING', 3000).reason, 'No conoces ese hechizo');
+
+// --- Maná (modelo falso con la misma consulta condicional que Mongo) ---
+function fakeCharacter(doc) {
+  const q = v => ({ select: () => q(v), lean: async () => v && JSON.parse(JSON.stringify(v)) });
+  return {
+    doc,
+    findById: () => q(doc),
+    findOneAndUpdate: (filter, update) => {
+      const ok = doc.stats.mana >= filter['stats.mana'].$gte;
+      if (ok) doc.stats.mana += update.$inc['stats.mana'];
+      return q(ok ? doc : null);
+    }
+  };
+}
+const C = fakeCharacter({ spells: [], stats: { mana: 15 } });
+const pl = { characterId: 'c1' };
+let r = await chargeSpell(C, pl, 'MAGIC_ARROW', 0);
+assert.ok(r.ok && C.doc.stats.mana === 5, 'descuenta el maná');
+r = await chargeSpell(C, pl, 'HEAL_WOUNDS', 10000);
+assert.equal(r.ok, false); assert.equal(r.reason, 'No tienes suficiente maná');
+assert.equal(C.doc.stats.mana, 5, 'sin maná no se descuenta nada');
+r = await chargeSpell(C, pl, 'LIGHTNING', 20000);
+assert.equal(r.reason, 'No conoces ese hechizo');
+
+// --- Flechas ---
+const shooter = {};
+const quiver = [{ slot: 1, itemId: 'ARROW', quantity: 2 }];
+assert.ok(useArrow(shooter, quiver, 0));
+assert.ok(useArrow(shooter, quiver, 0));
+assert.equal(useArrow(shooter, quiver, 0), false, 'sin flechas no dispara');
+assert.equal(useArrow({}, [{ itemId: 'SWORD', quantity: 1 }], 0), false);
+// El cliente reporta 1 flecha gastada: queda 1 pendiente, aún en plazo
+let s = settleArrows(shooter, quiver, [{ slot: 1, itemId: 'ARROW', quantity: 1 }], 1000);
+assert.equal(s.forced, 0);
+assert.equal(availableArrows(shooter, [{ itemId: 'ARROW', quantity: 1 }]), 0);
+// Pasa el plazo sin reportarla: se quita a la fuerza
+s = settleArrows(shooter, [{ itemId: 'ARROW', quantity: 1 }], [{ itemId: 'ARROW', quantity: 1 }], AMMO_GRACE_MS + 1);
+assert.equal(s.forced, 1);
+assert.equal(s.inventory.length, 0);
+assert.equal(availableArrows(shooter, [{ itemId: 'ARROW', quantity: 5 }]), 5);
+useArrow(shooter, quiver, 0);
+assert.equal(takePendingArrows(shooter), 1);
+assert.deepEqual(removeArrows([{ itemId: 'ARROW', quantity: 3 }, { itemId: 'AXE', quantity: 1 }], 2), [{ itemId: 'ARROW', quantity: 1 }, { itemId: 'AXE', quantity: 1 }]);
+
+// --- Alcance de cada arco ---
+assert.equal(attackRange('ranged', 'BOW'), 8);
+assert.equal(attackRange('ranged', 'BOW_ELVEN'), 10);
+assert.equal(attackRange('ranged', 'BOW_LONG_ELVEN~rare~str2'), 11);
+assert.equal(attackRange('melee', 'BOW_ELVEN'), 1.5);
+const a = { x: 0, y: 0 }, at10 = { x: 10, y: 0 }, at11 = { x: 11, y: 0 };
+assert.ok(outOfAttackRange(a, at10, 'ranged', 0, 'BOW'));
+assert.ok(!outOfAttackRange(a, at10, 'ranged', 0, 'BOW_ELVEN'));
+assert.ok(outOfAttackRange(a, at11, 'ranged', 0, 'BOW_ELVEN'));
+assert.ok(!outOfAttackRange(a, at11, 'ranged', 0, 'BOW_LONG_ELVEN'));
+assert.ok(STARTER_SPELLS.includes('ANTIDOTE'));
+
+console.log('✅ testSpellsAmmo OK');
