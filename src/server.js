@@ -270,7 +270,8 @@ function flushSkillAccrual(socketId, player = connectedPlayers.get(socketId)) {
     const last = {};
     for (const it of items) {
       const t = trainSkill(character, it.skill, it.baseExp, it.times);
-      last[it.skill] = { ...t, levelsGained: (last[it.skill]?.levelsGained || 0) + t.levelsGained };
+      // times: acciones incluidas, para que la web descuente lo que ya estimó (SkillPrediction.js)
+      last[it.skill] = { ...t, levelsGained: (last[it.skill]?.levelsGained || 0) + t.levelsGained, times: (last[it.skill]?.times || 0) + it.times };
     }
     await character.save();
     io.to(socketId).emit('skill_training', { trainings: Object.values(last) });

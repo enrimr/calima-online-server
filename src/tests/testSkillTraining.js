@@ -63,6 +63,8 @@ const upd = src.slice(src.indexOf("socket.on('update_stats'"), src.indexOf("sock
 assert.ok(!/character\.skills\s*\[|Object\.assign\(character\.skills/.test(upd), 'update_stats no toca skills');
 assert.ok(!/data\?\.taming/.test(src), 'tame_npc no usa la skill del cliente');
 assert.ok(/socket\.on\('spend_skill_point'/.test(src) && /accrueSkill\(socket\.id, 'NAVIGATION'/.test(src));
+// skill_training dice cuántas acciones incluye: la web descuenta lo que ya estimó
+assert.ok(/times: \(last\[it\.skill\]\?\.times \|\| 0\) \+ it\.times/.test(src), 'skill_training manda times');
 
 console.log('✅ testSkillTraining OK');
 process.exit(0);
