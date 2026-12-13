@@ -254,6 +254,7 @@ export const resetNPCSystem = async (req, res) => {
 
     // 2. Limpiar estado en memoria
     npcManager.activeNPCs.clear();
+    if (npcManager.movementTimers) npcManager.movementTimers.clear();
     if (npcManager.combatTimers) npcManager.combatTimers.clear();
     if (npcManager.respawnTimers) npcManager.respawnTimers.clear();
 
