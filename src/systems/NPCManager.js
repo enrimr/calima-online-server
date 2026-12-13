@@ -16,6 +16,12 @@ class NPCManager {
     this.combatTimers = new Map(); // instanceId -> timer
     this.respawnTimers = new Map(); // instanceId -> timer
     this._saveChains = new WeakMap(); // documento -> última promesa de guardado
+    // Cambios no críticos (movimiento, objetivo de la IA) pendientes de guardar:
+    // se agrupan y se vuelcan cada PERSIST_FLUSH_INTERVAL en vez de un save() por paso
+    this._dirty = new Set();
+    this.PERSIST_FLUSH_INTERVAL = 5000; // ms
+    this._flushTimer = setInterval(() => this.flushDirty(), this.PERSIST_FLUSH_INTERVAL);
+    this._flushTimer.unref?.();
     
     // Configuración
     this.MOVEMENT_INTERVAL = 2000; // ms
@@ -323,12 +329,7 @@ class NPCManager {
     instance.lastMovement = Date.now();
     
     // Guardar sin bloquear (no await para evitar ParallelSaveError y DocumentNotFoundError)
-    this.persist(instance).catch(err => {
-      // Silenciar errores comunes que no son críticos
-      if (err.name !== 'ParallelSaveError' && err.name !== 'DocumentNotFoundError') {
-        console.error('Error guardando movimiento de NPC:', err);
-      }
-    });
+    this.persistSoon(instance);
     
     // Actualizar en memoria
     npcData.lastMovement = Date.now();
@@ -380,7 +381,7 @@ class NPCManager {
       instance.target.id = null;
       instance.state.isInCombat = false;
       npcData.lastMovement = Date.now();
-      this.persist(instance).catch(() => {});
+      this.persistSoon(instance);
       this.io.to(map).emit('npc_moved', {
         instanceId, flying: true, from: { x, y },
         position: { x: nx, y: ny, map, heading }
@@ -483,11 +484,7 @@ class NPCManager {
       instance.state.isInCombat = true;
       
       // Guardar sin bloquear
-      this.persist(instance).catch(err => {
-        if (err.name !== 'ParallelSaveError' && err.name !== 'DocumentNotFoundError') {
-          console.error('Error guardando objetivo de NPC:', err);
-        }
-      });
+      this.persistSoon(instance);
       
       await this.attackTarget(instanceId);
     }
@@ -516,11 +513,7 @@ class NPCManager {
       instance.state.isInCombat = false;
       
       // Guardar sin bloquear
-      this.persist(instance).catch(err => {
-        if (err.name !== 'ParallelSaveError' && err.name !== 'DocumentNotFoundError') {
-          console.error('Error guardando reset de objetivo NPC:', err);
-        }
-      });
+      this.persistSoon(instance);
       return;
     }
     
@@ -534,11 +527,7 @@ class NPCManager {
       instance.state.isInCombat = false;
       
       // Guardar sin bloquear
-      this.persist(instance).catch(err => {
-        if (err.name !== 'ParallelSaveError' && err.name !== 'DocumentNotFoundError') {
-          console.error('Error guardando reset de objetivo NPC:', err);
-        }
-      });
+      this.persistSoon(instance);
       return;
     }
     
@@ -552,11 +541,7 @@ class NPCManager {
       instance.state.isInCombat = false;
       
       // Guardar sin bloquear
-      this.persist(instance).catch(err => {
-        if (err.name !== 'ParallelSaveError' && err.name !== 'DocumentNotFoundError') {
-          console.error('Error guardando reset de objetivo NPC:', err);
-        }
-      });
+      this.persistSoon(instance);
       return;
     }
     
@@ -574,7 +559,7 @@ class NPCManager {
       instance.target.type = 'none';
       instance.target.id = null;
       instance.state.isInCombat = false;
-      this.persist(instance).catch(() => {});
+      this.persistSoon(instance);
       return;
     }
 
@@ -598,11 +583,7 @@ class NPCManager {
     instance.target.lastAttackTime = new Date();
     
     // Guardar sin bloquear
-    this.persist(instance).catch(err => {
-      if (err.name !== 'ParallelSaveError' && err.name !== 'DocumentNotFoundError') {
-        console.error('Error guardando ataque de NPC:', err);
-      }
-    });
+    this.persistSoon(instance);
     
     // Enviar evento de ataque al jugador objetivo
     this.io.to(instance.target.id).emit('npc_attacked_player', {
@@ -735,11 +716,7 @@ class NPCManager {
     instance.lastMovement = Date.now();
     
     // Guardar sin bloquear (no await para evitar ParallelSaveError y DocumentNotFoundError)
-    this.persist(instance).catch(err => {
-      if (err.name !== 'ParallelSaveError' && err.name !== 'DocumentNotFoundError') {
-        console.error('Error guardando persecución de NPC:', err);
-      }
-    });
+    this.persistSoon(instance);
     
     // Broadcast movimiento
     this.io.to(instance.position.map).emit('npc_moved', {
@@ -758,10 +735,27 @@ class NPCManager {
    * paralelo sobre el mismo documento (Mongoose lanza ParallelSaveError).
    */
   persist(instance) {
+    this._dirty.delete(instance);
     const prev = this._saveChains.get(instance) || Promise.resolve();
     const next = prev.catch(() => {}).then(() => instance.save());
     this._saveChains.set(instance, next);
     return next;
+  }
+
+  /** Marca el NPC para guardarlo en el próximo volcado (movimiento, objetivo...). */
+  persistSoon(instance) {
+    this._dirty.add(instance);
+  }
+
+  /** Guarda de una vez todos los NPC con cambios pendientes. */
+  flushDirty() {
+    const pending = [...this._dirty];
+    this._dirty.clear();
+    return Promise.all(pending.map(instance => this.persist(instance).catch(err => {
+      if (err.name !== 'ParallelSaveError' && err.name !== 'DocumentNotFoundError') {
+        console.error('Error guardando NPC:', err.message);
+      }
+    })));
   }
 
   // ==================== DAMAGE & DEATH SYSTEM ====================

@@ -400,17 +400,21 @@ setInterval(async () => {
   // Log comentado para evitar spam en consola
   // console.log(`🔄 Guardado automático: ${connectedPlayers.size} jugadores online`);
   
-  for (const [socketId, playerData] of connectedPlayers) {
+  // Una sola operación con los jugadores que se han movido desde el último guardado
+  const moved = [...connectedPlayers.values()].filter(p => p.positionDirty && p.characterId && p.position);
+  if (moved.length) {
+    for (const p of moved) p.positionDirty = false;
+    const now = new Date();
     try {
-      // Guardar posición actualizada
-      await Character.findByIdAndUpdate(playerData.characterId, {
-        'position.x': playerData.position.x,
-        'position.y': playerData.position.y,
-        'position.map': playerData.map,
-        lastPlayed: new Date()
-      });
+      await Character.bulkWrite(moved.map(p => ({
+        updateOne: {
+          filter: { _id: p.characterId },
+          update: { $set: { 'position.x': p.position.x, 'position.y': p.position.y, 'position.map': p.map, lastPlayed: now } }
+        }
+      })), { ordered: false });
     } catch (error) {
-      console.error(`Error en guardado automático para ${playerData.username}:`, error);
+      for (const p of moved) p.positionDirty = true; // reintentar en el siguiente ciclo
+      console.error('Error en guardado automático de posiciones:', error.message);
     }
   }
   botManager.saveAll().catch(err => console.error('Error guardando bots:', err.message));
@@ -607,6 +611,7 @@ io.on('connection', (socket) => {
       if (!player) return;
 
       const { x, y, map } = data;
+      let changedMap = false;
 
       // Reenvío de la posición que ya tenemos (al entrar al juego o justo tras cambiar de mapa):
       // no es un movimiento, así que no se rechaza ni se guarda otra vez
@@ -656,6 +661,7 @@ io.on('connection', (socket) => {
           return;
         }
         const oldMap = player.map;
+        changedMap = true;
         
         socket.leave(oldMap);
         socket.join(map);
@@ -685,15 +691,16 @@ io.on('connection', (socket) => {
         // IMPORTANTE: Enviar lista de jugadores y NPCs en el nuevo mapa al jugador que cambió
         const npcsInNewMap = await npcManager.getNPCsInMap(map);
         
+        const playersInMap = getPlayersInMap(map, socket.id);
         socket.emit('map_changed', {
           newMap: map,
-          playersInMap: getPlayersInMap(map, socket.id),
+          playersInMap,
           npcs: npcsInNewMap
         });
         guardSystem.sendState(socket.id, map);
         sendDoorsState(socket, map);
         
-        console.log(`🗺️ ${player.username} cambió de ${oldMap} a ${map}, enviando lista de ${getPlayersInMap(map, socket.id).length} jugadores y ${npcsInNewMap.length} NPCs`);
+        console.log(`🗺️ ${player.username} cambió de ${oldMap} a ${map}, enviando lista de ${playersInMap.length} jugadores y ${npcsInNewMap.length} NPCs`);
       }
 
       // Actualizar posición (al moverse deja de trabajar)
@@ -703,12 +710,17 @@ io.on('connection', (socket) => {
       // ⛵ Cada casilla de agua recorrida en barca entrena Navegación (sin barca no se puede pisar el agua)
       if (sameMap && player.hasBoat && mapManager.isWater(player.map, x, y)) accrueSkill(socket.id, 'NAVIGATION', SAIL_SKILL_EXP);
 
-      // Actualizar en base de datos (sin esperar)
-      Character.findByIdAndUpdate(player.characterId, {
-        'position.x': x,
-        'position.y': y,
-        'position.map': player.map
-      }).catch(err => console.error('Error al actualizar posición:', err));
+      // La posición se guarda en el autoguardado periódico y al desconectar, no en cada paso;
+      // un cambio de mapa sí se guarda ya
+      player.positionDirty = true;
+      if (changedMap) {
+        player.positionDirty = false;
+        Character.findByIdAndUpdate(player.characterId, {
+          'position.x': x,
+          'position.y': y,
+          'position.map': player.map
+        }).catch(err => console.error('Error al actualizar posición:', err));
+      }
 
       // Broadcast a otros jugadores en el mismo mapa
       socket.to(player.map).emit('player_moved', {
