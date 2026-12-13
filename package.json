@@ -45,7 +45,8 @@
     "test:attackrange": "node src/tests/testAttackRange.js",
     "test:attacktype": "node src/tests/testAttackType.js",
     "test:spells": "node src/tests/testSpellsAmmo.js",
-    "test:pvpevent": "node src/tests/testPvpEvent.js"
+    "test:pvpevent": "node src/tests/testPvpEvent.js",
+    "test:npcticker": "node src/tests/testNPCTicker.js"
   },
   "keywords": [
     "mmorpg",

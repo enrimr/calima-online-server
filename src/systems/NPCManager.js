@@ -12,8 +12,10 @@ class NPCManager {
   constructor(io) {
     this.io = io;
     this.activeNPCs = new Map(); // instanceId -> NPC instance data
-    this.movementTimers = new Map(); // instanceId -> timer
-    this.combatTimers = new Map(); // instanceId -> timer
+    // Agendas por NPC (instanceId -> { interval, nextAt, busy }). No son timers propios:
+    // un único temporizador (_tick) las recorre y ejecuta las que toquen.
+    this.movementTimers = new Map();
+    this.combatTimers = new Map();
     this.respawnTimers = new Map(); // instanceId -> timer
     this._saveChains = new WeakMap(); // documento -> última promesa de guardado
     // Cambios no críticos (movimiento, objetivo de la IA) pendientes de guardar:
@@ -27,6 +29,42 @@ class NPCManager {
     this.MOVEMENT_INTERVAL = 2000; // ms
     this.COMBAT_CHECK_INTERVAL = 1000; // ms
     this.MAX_CHASE_DISTANCE = 15; // tiles
+    this.TICK_INTERVAL = 100; // ms: resolución del temporizador común de movimiento e IA
+    this._tickTimer = null;
+  }
+
+  // ==================== TEMPORIZADOR ÚNICO ====================
+
+  /** Programa una tarea periódica para un NPC dentro del temporizador común. */
+  _schedule(timers, instanceId, interval) {
+    timers.set(instanceId, { interval, nextAt: Date.now() + interval, busy: false });
+    if (!this._tickTimer) {
+      this._tickTimer = setInterval(() => this._tick(), this.TICK_INTERVAL);
+      this._tickTimer.unref?.();
+    }
+  }
+
+  /** Un paso del temporizador común: mueve y actualiza la IA de los NPCs a los que les toca. */
+  _tick(now = Date.now()) {
+    this._runDue(this.movementTimers, now, id => this.moveNPC(id));
+    this._runDue(this.combatTimers, now, id => this.updateNPCAI(id));
+    if (this.movementTimers.size === 0 && this.combatTimers.size === 0 && this._tickTimer) {
+      clearInterval(this._tickTimer);
+      this._tickTimer = null;
+    }
+  }
+
+  _runDue(timers, now, fn) {
+    for (const [instanceId, task] of timers) {
+      if (!this.activeNPCs.has(instanceId)) { timers.delete(instanceId); continue; }
+      if (task.busy || now < task.nextAt) continue; // la anterior aún no ha terminado o no toca
+      task.nextAt = now + task.interval;
+      task.busy = true;
+      Promise.resolve()
+        .then(() => fn(instanceId))
+        .catch(err => console.error(`❌ Error en tarea de NPC ${instanceId}:`, err))
+        .finally(() => { task.busy = false; });
+    }
   }
 
   // ==================== INITIALIZATION ====================
@@ -249,17 +287,7 @@ class NPCManager {
     const { npcType } = npcData;
     const movementSpeed = npcType.behavior.movementSpeed || 2000;
     
-    // Limpiar timer anterior si existe
-    if (this.movementTimers.has(instanceId)) {
-      clearInterval(this.movementTimers.get(instanceId));
-    }
-    
-    // Crear nuevo timer
-    const timer = setInterval(async () => {
-      await this.moveNPC(instanceId);
-    }, movementSpeed);
-    
-    this.movementTimers.set(instanceId, timer);
+    this._schedule(this.movementTimers, instanceId, movementSpeed);
   }
 
   async moveNPC(instanceId) {
@@ -403,17 +431,7 @@ class NPCManager {
     const npcData = this.activeNPCs.get(instanceId);
     if (!npcData) return;
     
-    // Limpiar timer anterior si existe
-    if (this.combatTimers.has(instanceId)) {
-      clearInterval(this.combatTimers.get(instanceId));
-    }
-    
-    // Crear nuevo timer
-    const timer = setInterval(async () => {
-      await this.updateNPCAI(instanceId);
-    }, this.COMBAT_CHECK_INTERVAL);
-    
-    this.combatTimers.set(instanceId, timer);
+    this._schedule(this.combatTimers, instanceId, this.COMBAT_CHECK_INTERVAL);
   }
 
   async updateNPCAI(instanceId) {
@@ -1355,15 +1373,8 @@ class NPCManager {
   }
 
   stopNPCTimers(instanceId) {
-    if (this.movementTimers.has(instanceId)) {
-      clearInterval(this.movementTimers.get(instanceId));
-      this.movementTimers.delete(instanceId);
-    }
-    
-    if (this.combatTimers.has(instanceId)) {
-      clearInterval(this.combatTimers.get(instanceId));
-      this.combatTimers.delete(instanceId);
-    }
+    this.movementTimers.delete(instanceId);
+    this.combatTimers.delete(instanceId);
   }
 
   getPlayersInMap(mapId) {
@@ -1452,6 +1463,10 @@ class NPCManager {
     this.movementTimers.clear();
     this.combatTimers.clear();
     this.respawnTimers.clear();
+    if (this._tickTimer) {
+      clearInterval(this._tickTimer);
+      this._tickTimer = null;
+    }
     
     console.log('✅ NPCManager limpiado');
   }
