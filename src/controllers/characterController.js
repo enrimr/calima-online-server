@@ -3,6 +3,8 @@ import User from '../models/User.js';
 import { GAME_CONFIG } from '../config/gameConfig.js';
 import { CLASS_START_STATS, resolveClass } from '../config/classes.js';
 import { startingInventory, startingEquipment } from '../config/startingKits.js';
+import { getInstance as getMapManager } from '../systems/MapManager.js';
+import { pickSpawnTile } from '../systems/SpawnPlacement.js';
 
 // @desc    Obtener todos los personajes del usuario
 // @route   GET /api/characters
@@ -99,6 +101,23 @@ export const createCharacter = async (req, res) => {
     // Calcular stats iniciales según clase
     const stats = CLASS_START_STATS[resolveClass(charClass)];
 
+    // Posición inicial: casilla libre al azar dentro de la zona de aparición (no todos en la misma)
+    const { defaultMap, defaultX, defaultY, zoneRadius = 3 } = GAME_CONFIG.spawn;
+    const center = { x: defaultX, y: defaultY };
+    const nearby = await Character.find({
+      'position.map': defaultMap,
+      'position.x': { $gte: defaultX - zoneRadius, $lte: defaultX + zoneRadius },
+      'position.y': { $gte: defaultY - zoneRadius, $lte: defaultY + zoneRadius }
+    }).select('position').lean();
+    const taken = new Set(nearby.map(c => `${c.position.x},${c.position.y}`));
+    const mapManager = getMapManager();
+    const spawnTile = pickSpawnTile({
+      center,
+      radius: zoneRadius,
+      isWalkable: (x, y) => !mapManager.getMap(defaultMap) || mapManager.isWalkable(defaultMap, x, y),
+      isOccupied: (x, y) => taken.has(`${x},${y}`)
+    });
+
     // Crear personaje con posición inicial desde configuración
     const character = await Character.create({
       userId: req.user.userId,
@@ -106,9 +125,9 @@ export const createCharacter = async (req, res) => {
       class: charClass,
       appearance: appearance || {},
       position: {
-        map: GAME_CONFIG.spawn.defaultMap,
-        x: GAME_CONFIG.spawn.defaultX,
-        y: GAME_CONFIG.spawn.defaultY
+        map: defaultMap,
+        x: spawnTile.x,
+        y: spawnTile.y
       },
       stats: {
         ...stats,

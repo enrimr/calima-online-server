@@ -122,6 +122,7 @@ import { consumeWood, checkVesselRequirements, addBoatItem, hasAnyVessel, isVess
 import { sanitizeWorkState } from './systems/WorkState.js';
 import { mergeReportedSkills, isTameable, tameChance, TAME_RANGE } from './systems/Professions.js';
 import { PetSystem } from './systems/PetSystem.js';
+import { resolveOverlap } from './systems/SpawnPlacement.js';
 import NPCModel from './models/NPC.js';
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
@@ -386,6 +387,17 @@ io.on('connection', (socket) => {
         y: character.position.y || 50,
         map: character.position.map || 'newbie_city'
       };
+
+      // Si otro jugador conectado ocupa esa casilla, aparece en la libre más cercana (no se pisan los nombres)
+      const freeTile = resolveOverlap({
+        pos: savedPosition,
+        radius: GAME_CONFIG.spawn.zoneRadius || 3,
+        isWalkable: (x, y) => !mapManager.getMap(savedPosition.map) || mapManager.isWalkable(savedPosition.map, x, y),
+        isOccupied: (x, y) => [...connectedPlayers.entries()].some(([sid, p]) =>
+          sid !== socket.id && p.map === savedPosition.map && p.position?.x === x && p.position?.y === y)
+      });
+      savedPosition.x = freeTile.x;
+      savedPosition.y = freeTile.y;
 
       // Mapear race de número a string para el cliente
       const raceMap = { 1: 'human', 2: 'dwarf', 3: 'creature' };

@@ -30,6 +30,7 @@ export const GAME_CONFIG = {
     defaultMap: 'newbie_city',
     defaultX: 25,
     defaultY: 15,
+    zoneRadius: 3, // Zona de aparición: cuadrado de 7x7 casillas alrededor de (defaultX, defaultY)
     safeZoneRadius: 10 // Radio en tiles considerado zona segura
   },
 
