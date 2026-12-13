@@ -107,7 +107,11 @@ calima-online-server/
 │   ├── routes/
 │   │   ├── authRoutes.js        # Rutas de autenticación
 │   │   └── characterRoutes.js   # Rutas de personajes
-│   └── server.js                # Punto de entrada principal
+│   ├── socket/
+│   │   ├── characterAction.js   # Leer personaje → cambiarlo → guardarlo → contestar (común)
+│   │   └── handlers/            # Mensajes del juego por temas: session, chat, character,
+│   │                            # combat, economy, partyTrade, bank
+│   └── server.js                # Punto de entrada: Express, sistemas y registro de handlers
 ├── .env.example                 # Ejemplo de variables de entorno
 ├── .gitignore
 ├── package.json

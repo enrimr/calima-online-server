@@ -3,6 +3,7 @@ import assert from 'assert';
 import fs from 'fs';
 import { smithCraft, findForge, SMITH_RECIPES, FORGE_RANGE, isForgeNPC } from '../systems/Smithing.js';
 import { getInstance } from '../systems/MapManager.js';
+import { readServerSource } from './serverSource.js';
 
 const npcs = [{ type: 'merchant', x: 20, y: 21 }, { type: 'blacksmith_ullathorpe', x: 12, y: 12 }];
 const inv = [{ slot: 1, itemId: 'IRON_ORE', quantity: 10 }, { slot: 2, itemId: 'WOOD', quantity: 1 }];
@@ -97,7 +98,7 @@ console.log('✅ testSmithing OK');
 
 // server.js: la Herrería que reporta el cliente se ignora
 {
-  const src = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  const src = readServerSource();
   assert.ok(/Las skills que reporta el cliente \(data\.skills\) se ignoran/.test(src));
   assert.ok(!/data\?\.skill\b/.test(src), 'smith_craft no usa el nivel del cliente');
 }

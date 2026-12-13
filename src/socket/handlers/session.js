@@ -1,0 +1,396 @@
+// ===== SESIÓN: entrar al juego, moverse, puertas, trabajo visible, misión de bienvenida y desconexión =====
+import { GAME_CONFIG } from '../../config/gameConfig.js';
+import { TUTORIAL_QUEST, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from '../../systems/Tutorial.js';
+import { ensureSkillPoints, SAIL_SKILL_EXP } from '../../systems/SkillTraining.js';
+import { addBoatItem, hasAnyVessel } from '../../systems/Boat.js';
+import { sanitizeWorkState } from '../../systems/WorkState.js';
+import { resolveOverlap } from '../../systems/SpawnPlacement.js';
+import { takePendingArrows, removeArrows } from '../../systems/Ammo.js';
+
+export default function registerSessionHandlers(socket, ctx) {
+  const {
+    io, Character, connectedPlayers, characterSockets, adminLockedSockets,
+    mapManager, npcManager, guardSystem, petSystem, partySystem, tradeSystem, statusEffects, pvpEvent,
+    getPlayersInMap, sendDoorsState, accrueSkill, flushSkillAccrual, tutorialEvent, serial
+  } = ctx;
+
+  // Unirse al juego con un personaje
+  socket.on('join_game', async (data) => {
+    console.log(`📥 [${socket.id}] Recibido join_game:`, data);
+    try {
+      const { characterId } = data;
+      console.log(`🔍 [${socket.id}] Buscando personaje ${characterId} para usuario ${socket.userId}`);
+
+      // Verificar que el personaje existe y pertenece al usuario
+      const character = await Character.findOne({
+        _id: characterId,
+        userId: socket.userId
+      });
+
+      if (!character) {
+        console.error(`❌ [${socket.id}] Personaje ${characterId} no encontrado`);
+        socket.emit('error', { message: 'Personaje no encontrado' });
+        return;
+      }
+      
+      console.log(`✅ [${socket.id}] Personaje encontrado: ${character.name}`);
+
+      // Barca construida antes de que fuera un objeto: el objeto «Barca» va al inventario (y se ve en el admin)
+      if (character.hasBoat && !hasAnyVessel(character.inventory)) {
+        const fix = addBoatItem(character.inventory);
+        if (fix.added) { character.inventory = fix.inventory; character.markModified('inventory'); }
+      }
+
+      // Puntos de habilidad (personajes antiguos: se calculan con su nivel)
+      ensureSkillPoints(character);
+      // Marcar personaje como online
+      character.state.isOnline = true;
+      await character.save();
+
+      // IMPORTANTE: Usar la posición guardada en la BD
+      const savedPosition = {
+        x: character.position.x || 50,
+        y: character.position.y || 50,
+        map: character.position.map || 'newbie_city'
+      };
+
+      // Si otro jugador conectado ocupa esa casilla, aparece en la libre más cercana (no se pisan los nombres)
+      const freeTile = resolveOverlap({
+        pos: savedPosition,
+        radius: GAME_CONFIG.spawn.zoneRadius || 3,
+        isWalkable: (x, y) => !mapManager.getMap(savedPosition.map) || mapManager.isWalkable(savedPosition.map, x, y),
+        isOccupied: (x, y) => [...connectedPlayers.entries()].some(([sid, p]) =>
+          sid !== socket.id && p.map === savedPosition.map && p.position?.x === x && p.position?.y === y)
+      });
+      savedPosition.x = freeTile.x;
+      savedPosition.y = freeTile.y;
+
+      // Mapear race de número a string para el cliente
+      const raceMap = { 1: 'human', 2: 'dwarf', 3: 'creature' };
+      const raceString = character.appearance?.race ? raceMap[character.appearance.race] : 'human';
+
+      // Guardar información del jugador conectado con apariencia, equipamiento, stats y estado
+      const playerData = {
+        userId: socket.userId,
+        characterId: character._id.toString(),
+        username: character.name,
+        position: savedPosition,
+        map: savedPosition.map,
+        hasBoat: !!character.hasBoat,
+        class: character.class,
+        level: character.stats.level,
+        appearance: character.appearance,
+        equipment: character.equipment,
+        race: raceString,
+        // Stats para mostrar vida
+        hp: character.stats.hp || 0,
+        maxHp: character.stats.maxHp || 100,
+        // Estado (vivo/muerto/fantasma)
+        isAlive: character.state.isAlive !== false,
+        isGhost: character.stats.hp === 0 || character.state.isAlive === false,
+        // Facción
+        faction: character.faction || 'ciudadano',
+        criminalStatus: character.criminalStatus || 0
+      };
+
+      playerData.tutorial = normalizeTutorialState(character.tutorial);
+      // Personajes veteranos (anteriores a la misión) no la empiezan
+      if (playerData.tutorial.step === 0 && playerData.tutorial.progress === 0 && (character.stats.level || 1) >= 5) {
+        playerData.tutorial = { step: TUTORIAL_QUEST.steps.length, progress: 0, done: true };
+      }
+      // Cola del socket (serial): lo que guarda el personaje va en orden con update_stats
+      playerData.enqueue = fn => serial(fn)();
+      connectedPlayers.set(socket.id, playerData);
+      // Si se desconectó estando en un grupo y su hueco sigue guardado, vuelve a él
+      partySystem.reconnect(socket.id, playerData.username);
+      
+      // Registrar mapeo characterId -> socketId para desconexión forzada
+      characterSockets.set(character._id.toString(), socket.id);
+
+      // Unirse a la sala del mapa
+      socket.join(playerData.map);
+
+      console.log(`✅ ${playerData.username} se unió al mapa ${playerData.map} en posición (${savedPosition.x}, ${savedPosition.y})`);
+
+      // Obtener lista de jugadores en el mapa (excepto el que se está uniendo)
+      const playersInMap = getPlayersInMap(playerData.map, socket.id);
+      console.log(`📋 [${socket.id}] Jugadores en el mapa ${playerData.map}: ${playersInMap.length}`);
+      playersInMap.forEach(p => {
+        console.log(`  - ${p.username} (${p.socketId}) en (${p.position.x}, ${p.position.y})`);
+      });
+
+      // Obtener lista de NPCs en el mapa
+      const npcsInMap = await npcManager.getNPCsInMap(playerData.map);
+      console.log(`📋 [${socket.id}] NPCs en el mapa ${playerData.map}: ${npcsInMap.length}`);
+
+      // Preparar datos para game_joined
+      const gameJoinedData = {
+        characterData: character,
+        onlinePlayers: playersInMap,
+        npcs: npcsInMap,
+        startPosition: savedPosition,
+        // Versión de los mapas del servidor: si no coincide con la del cliente, debe resincronizar
+        mapsVersion: mapManager.mapsVersion
+      };
+
+      console.log(`📤 [${socket.id}] Enviando game_joined a ${playerData.username}...`);
+      console.log(`  - characterData.name: ${character.name}`);
+      console.log(`  - onlinePlayers.length: ${playersInMap.length}`);
+      console.log(`  - startPosition:`, savedPosition);
+
+      // Notificar al jugador que se unió exitosamente
+      socket.emit('game_joined', gameJoinedData);
+      socket.emit('quest_update', tutorialSnapshot(playerData.tutorial));
+      if (pvpEvent.isActive()) socket.emit('pvp_event', pvpEvent.status());
+      // Skills guardadas: las sube solo el servidor, la web copia estas
+      socket.emit('skills_sync', { skills: character.toObject().skills || {}, skillExp: character.skillExp || {}, skillPoints: character.skillPoints ?? 0 });
+      guardSystem.sendState(socket.id, playerData.map);
+      sendDoorsState(socket, playerData.map);
+      // Mascota del Domador guardada: vuelve con su dueño
+      petSystem.restore(socket.id, playerData, character.toObject().pet || null)
+        .catch(err => console.error('Error restaurando mascota:', err.message));
+      
+      console.log(`✅ [${socket.id}] game_joined enviado a ${playerData.username}`);
+
+      // Notificar a otros jugadores en el mismo mapa con información completa
+      console.log(`📣 [${socket.id}] Enviando player_joined a otros jugadores en ${playerData.map}...`);
+      socket.to(playerData.map).emit('player_joined', {
+        socketId: socket.id,
+        username: playerData.username,
+        position: savedPosition,
+        class: playerData.class,
+        level: playerData.level,
+        appearance: playerData.appearance,
+        equipment: playerData.equipment,
+        race: playerData.race,
+        hp: playerData.hp,
+        maxHp: playerData.maxHp,
+        isAlive: playerData.isAlive,
+        isGhost: playerData.isGhost,
+        faction: playerData.faction
+      });
+    } catch (error) {
+      console.error('Error en join_game:', error);
+      socket.emit('error', { message: 'Error al unirse al juego' });
+    }
+  });
+
+  // Movimiento del jugador
+  socket.on('player_move', async (data) => {
+    try {
+      const player = connectedPlayers.get(socket.id);
+      if (!player) return;
+
+      const { x, y, map } = data;
+      let changedMap = false;
+
+      // Reenvío de la posición que ya tenemos (al entrar al juego o justo tras cambiar de mapa):
+      // no es un movimiento, así que no se rechaza ni se guarda otra vez
+      if ((!map || map === player.map) && x === player.position?.x && y === player.position?.y) return;
+
+      // Validar movimiento con MapManager (solo si no es cambio de mapa)
+      if (!map || map === player.map) {
+        const currentMap = map || player.map;
+        const validation = mapManager.validateMovement(
+          currentMap,
+          player.position.x,
+          player.position.y,
+          x,
+          y,
+          { hasBoat: !!player.hasBoat }
+        );
+
+        if (!validation.valid) {
+          console.log(`🚫 Movimiento rechazado para ${player.username}: ${validation.reason}`);
+          // Enviar posición actual de vuelta al cliente para corregir
+          socket.emit('movement_rejected', {
+            reason: validation.reason,
+            correctPosition: player.position
+          });
+          return;
+        }
+
+        // Si hay un portal en la posición de destino, manejarlo
+        if (validation.portal) {
+          console.log(`🚪 ${player.username} usó portal: ${validation.portal.name} -> ${validation.portal.targetMap}`);
+          // El cliente manejará el cambio de mapa con la información del portal
+        }
+      }
+
+      // Si cambió de mapa: solo por un borde conectado o un portal cercano (nada de teletransportes)
+      if (map && map !== player.map) {
+        const change = mapManager.validateMapChange(
+          player.map, player.position?.x, player.position?.y, map, x, y
+        );
+        if (!change.valid) {
+          console.log(`🚫 Cambio de mapa rechazado para ${player.username}: ${change.reason} (${x}, ${y})`);
+          socket.emit('movement_rejected', {
+            reason: change.reason,
+            mapChangeRejected: true,
+            correctPosition: { ...player.position, map: player.map }
+          });
+          return;
+        }
+        const oldMap = player.map;
+        changedMap = true;
+        
+        socket.leave(oldMap);
+        socket.join(map);
+        
+        // Notificar salida del mapa anterior
+        socket.to(oldMap).emit('player_left', { socketId: socket.id });
+        
+        player.map = map;
+        
+        // Notificar entrada al nuevo mapa con información completa
+        socket.to(map).emit('player_joined', {
+          socketId: socket.id,
+          username: player.username,
+          position: { x, y, map },
+          class: player.class,
+          level: player.level,
+          appearance: player.appearance,
+          equipment: player.equipment,
+          race: player.race,
+          hp: player.hp,
+          maxHp: player.maxHp,
+          isAlive: player.isAlive,
+          isGhost: player.isGhost,
+          faction: player.faction
+        });
+
+        // IMPORTANTE: Enviar lista de jugadores y NPCs en el nuevo mapa al jugador que cambió
+        const npcsInNewMap = await npcManager.getNPCsInMap(map);
+        
+        const playersInMap = getPlayersInMap(map, socket.id);
+        socket.emit('map_changed', {
+          newMap: map,
+          playersInMap,
+          npcs: npcsInNewMap
+        });
+        guardSystem.sendState(socket.id, map);
+        sendDoorsState(socket, map);
+        
+        console.log(`🗺️ ${player.username} cambió de ${oldMap} a ${map}, enviando lista de ${playersInMap.length} jugadores y ${npcsInNewMap.length} NPCs`);
+      }
+
+      // Actualizar posición (al moverse deja de trabajar)
+      const sameMap = !map || map === player.map;
+      player.position = { x, y, map: map || player.map };
+      player.work = null;
+      // ⛵ Cada casilla de agua recorrida en barca entrena Navegación (sin barca no se puede pisar el agua)
+      if (sameMap && player.hasBoat && mapManager.isWater(player.map, x, y)) accrueSkill(socket.id, 'NAVIGATION', SAIL_SKILL_EXP);
+
+      // La posición se guarda en el autoguardado periódico y al desconectar, no en cada paso;
+      // un cambio de mapa sí se guarda ya
+      player.positionDirty = true;
+      if (changedMap) {
+        player.positionDirty = false;
+        Character.findByIdAndUpdate(player.characterId, {
+          'position.x': x,
+          'position.y': y,
+          'position.map': player.map
+        }).catch(err => console.error('Error al actualizar posición:', err));
+      }
+
+      // Broadcast a otros jugadores en el mismo mapa
+      socket.to(player.map).emit('player_moved', {
+        socketId: socket.id,
+        position: player.position
+      });
+      tutorialEvent(socket.id, 'move');
+    } catch (error) {
+      console.error('Error en player_move:', error);
+    }
+  });
+
+  // Abrir/cerrar una puerta: el servidor decide y avisa a todos los del mapa
+  socket.on('toggle_door', (data) => {
+    const player = connectedPlayers.get(socket.id);
+    if (!player || !data) return;
+    const x = Number(data.x), y = Number(data.y);
+    const result = mapManager.toggleDoor(player.map, x, y, {
+      fromX: player.position?.x,
+      fromY: player.position?.y,
+      open: typeof data.open === 'boolean' ? data.open : undefined,
+      occupied: (dx, dy) => [...connectedPlayers.values()].some(p =>
+        p.map === player.map && p.position?.x === dx && p.position?.y === dy)
+    });
+    if (!result.ok) {
+      socket.emit('door_rejected', { x, y, reason: result.reason, open: mapManager.isDoorOpen(player.map, x, y) });
+      return;
+    }
+    // Una entrada por hoja que cambia (las puertas dobles cambian las dos)
+    for (const d of result.doors) {
+      io.to(player.map).emit('door_state', { map: player.map, x: d.x, y: d.y, open: result.open, by: socket.id });
+    }
+  });
+
+  // Trabajando en una profesión (talar, pescar...): los demás ven la herramienta y la animación
+  socket.on('work_state', (data) => {
+    const player = connectedPlayers.get(socket.id);
+    if (!player || !player.map) return;
+    const work = player.isGhost || player.isAlive === false ? null : sanitizeWorkState(data);
+    if (!work && !player.work) return;
+    // 'caught' es un aviso puntual (captura): no se guarda en el estado persistente
+    if (work) { const { caught, ...persistent } = work; player.work = persistent; } else player.work = null;
+    socket.to(player.map).emit('player_working', { socketId: socket.id, active: !!work, ...(work || {}) });
+  });
+
+  // Misión de bienvenida: acciones que solo ve el cliente ({action} ∈ CLIENT_TUTORIAL_ACTIONS)
+  socket.on('tutorial_action', (data) => {
+    const action = data && data.action;
+    if (CLIENT_TUTORIAL_ACTIONS.includes(action)) tutorialEvent(socket.id, action);
+  });
+
+  socket.on('disconnect', async () => {
+    // Exp de Navegación/Domar aún sin guardar
+    flushSkillAccrual(socket.id, connectedPlayers.get(socket.id));
+    adminLockedSockets.delete(socket.id);
+    tradeSystem.cancel(socket.id, 'El otro jugador se ha desconectado');
+    partySystem.disconnect(socket.id);
+    statusEffects.clearPlayer(socket.id);
+    guardSystem.clearPlayer(socket.id);
+    try {
+      const player = connectedPlayers.get(socket.id);
+      
+      if (player) {
+        console.log(`🔌 ${player.username} se desconectó, guardando estado final...`);
+
+        // Marcar personaje como offline y guardar última posición
+        await Character.findByIdAndUpdate(player.characterId, {
+          'state.isOnline': false,
+          'state.isMeditating': false,
+          'position.x': player.position.x,
+          'position.y': player.position.y,
+          'position.map': player.map,
+          lastPlayed: new Date()
+        });
+
+        console.log(`💾 Estado final guardado para ${player.username} en ${player.map} (${player.position.x}, ${player.position.y})`);
+
+        // Flechas disparadas que el cliente no llegó a descontar (systems/Ammo.js)
+        const unpaidArrows = takePendingArrows(player);
+        if (unpaidArrows > 0) {
+          const ch = await Character.findById(player.characterId);
+          if (ch) {
+            ch.inventory = removeArrows(ch.inventory.map(i => (i.toObject ? i.toObject() : i)), unpaidArrows);
+            ch.markModified('inventory');
+            await ch.save();
+          }
+        }
+
+        // Notificar a otros jugadores
+        socket.to(player.map).emit('player_left', { socketId: socket.id });
+
+        await petSystem.dismiss(player.characterId);
+
+        // Eliminar de la lista de conectados y del mapeo
+        connectedPlayers.delete(socket.id);
+        characterSockets.delete(player.characterId);
+      }
+    } catch (error) {
+      console.error('Error en disconnect:', error);
+    }
+  });
+}
