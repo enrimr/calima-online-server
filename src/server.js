@@ -119,6 +119,7 @@ import maintenanceRoutes from './routes/maintenanceRoutes.js';
 import mapRoutes from './routes/mapRoutes.js';
 import { checkFactionChange } from './systems/FactionRules.js';
 import { TUTORIAL_QUEST, recordTutorialEvent, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from './systems/Tutorial.js';
+import { smithCraft, clampSmeltedItems } from './systems/Smithing.js';
 import { consumeWood, checkVesselRequirements, addBoatItem, hasAnyVessel, isVessel, VESSELS, BOAT_ITEM } from './systems/Boat.js';
 import { sanitizeWorkState } from './systems/WorkState.js';
 import { mergeReportedSkills, isTameable, tameChance, TAME_RANGE } from './systems/Professions.js';
@@ -716,6 +717,43 @@ io.on('connection', (socket) => {
     }
   }));
 
+  // Herrería (fundir y forjar): la valida el servidor con SU posición del jugador y los NPCs de su mapa
+  // (herrero a 4 casillas), el nivel de Herrería y los materiales. Así no se salta manipulando el navegador.
+  socket.on('smith_craft', serial(async (data) => {
+    try {
+      const player = connectedPlayers.get(socket.id);
+      if (!player) return;
+      const recipe = String(data?.recipe || '');
+      if (player.isGhost) return socket.emit('smith_craft_failed', { recipe, reason: 'ghost' });
+      const character = await Character.findById(player.characterId);
+      if (!character) return;
+      // Inventario más reciente del cliente, pero sin lingotes inventados (solo salen de aquí)
+      if (Array.isArray(data?.inventory) && !(Date.now() < (player.inventoryLockUntil || 0))) {
+        character.inventory = clampSmeltedItems(character.inventory, data.inventory).inventory;
+      }
+      // Nivel: el cliente lo reporta (como en build_boat) pero nunca baja del guardado
+      const skill = Math.max(Number(character.skills?.blacksmithing) || 0, Math.min(100, Number(data?.skill) || 0));
+      const r = smithCraft({
+        result: recipe, qty: data?.qty, inventory: character.inventory, skill,
+        pos: player.position, npcs: mapManager.getMapNPCs(player.map)
+      });
+      if (!r.ok) {
+        const { inventory, ...fail } = r;
+        socket.emit('smith_craft_failed', { recipe, ...fail, inventory });
+        return;
+      }
+      character.inventory = r.inventory;
+      if (character.skills) character.skills.blacksmithing = skill;
+      character.markModified('inventory');
+      await character.save();
+      // Que un update_stats que ya iba de camino (con los materiales sin gastar) no pise el resultado
+      player.inventoryLockUntil = Date.now() + INVENTORY_LOCK_MS;
+      socket.emit('smith_crafted', { recipe, made: r.made, inventory: r.inventory });
+    } catch (error) {
+      console.error('Error en smith_craft:', error);
+    }
+  }));
+
   socket.on('update_stats', serial(async (data) => {
     try {
       const player = connectedPlayers.get(socket.id);
@@ -794,7 +832,14 @@ io.on('connection', (socket) => {
 
       // Actualizar inventario completo
       if (data.inventory && !(Date.now() < (player.inventoryLockUntil || 0))) {
-        character.inventory = data.inventory;
+        // Los lingotes solo se funden en el servidor (smith_craft): no se aceptan más de los que ya tenía
+        const { inventory, clamped } = clampSmeltedItems(character.inventory, data.inventory);
+        character.inventory = inventory;
+        if (clamped.length) {
+          console.warn(`⚠️ [${player.username}] lingotes no fundidos en el servidor descartados: ${clamped.join(', ')}`);
+          player.inventoryLockUntil = Date.now() + INVENTORY_LOCK_MS;
+          socket.emit('inventory_sync', { inventory: inventory.map(i => ({ slot: i.slot, itemId: i.itemId, quantity: i.quantity })) });
+        }
       }
 
       // Actualizar equipamiento
