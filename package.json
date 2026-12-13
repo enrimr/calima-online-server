@@ -28,6 +28,7 @@
     "test:work": "node src/tests/testWorkState.js",
     "test:monoloco": "node src/tests/testMonoloco.js",
     "test:npcdamage": "node src/tests/testNPCDamage.js",
+    "test:npcpersist": "node src/tests/testNPCPersist.js",
     "test:bots": "node src/tests/testBots.js",
     "test:kick": "node src/tests/testKickUser.js",
     "test:party": "node src/tests/testPartyTrade.js",
