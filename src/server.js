@@ -120,7 +120,8 @@ import mapRoutes from './routes/mapRoutes.js';
 import { checkFactionChange } from './systems/FactionRules.js';
 import { TUTORIAL_QUEST, recordTutorialEvent, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from './systems/Tutorial.js';
 import { reconcileInventory, newLedger, grantCredits } from './systems/ItemLedger.js';
-import { shopBuy, craftItem, gatherAttempt, GatherNodes } from './systems/Economy.js';
+import { shopBuy, shopSell, shopsNear, craftItem, gatherAttempt, GatherNodes, MerchantStock, gainSkillExp, tradingExp, SERVER_TRAINED_SKILLS } from './systems/Economy.js';
+import { ResourceNodeIndex } from './systems/ResourceNodes.js';
 import { smithCraft, gainSmithingExp, dropSmelted, pickupSmelted, MAX_GROUND_DROPS } from './systems/Smithing.js';
 import { consumeWood, checkVesselRequirements, addBoatItem, hasAnyVessel, isVessel, VESSELS, BOAT_ITEM } from './systems/Boat.js';
 import { sanitizeWorkState } from './systems/WorkState.js';
@@ -231,6 +232,20 @@ setInterval(() => partySystem.tick(), 1000);
 // Tras un comercio/banco, el servidor manda el inventario real: durante unos segundos
 // se ignora el inventario/oro que reporte el cliente (podría ser anterior al cambio).
 const INVENTORY_LOCK_MS = 4000;
+
+// Existencias de los mercaderes (compartidas) y árboles/vetas de cada mapa: los decide el servidor
+const merchantStock = new MerchantStock();
+const resourceNodes = new ResourceNodeIndex(id => mapManager.getMap(id));
+const stockOf = (map, npc) => (npc ? { ...merchantStock.get(map, npc).items } : null);
+/** Sube una profesión en el personaje guardado (Economy.gainSkillExp) */
+function trainSkill(character, skill, baseExp, times = 1) {
+  if (!character.skills) character.skills = {};
+  if (!character.skillExp || typeof character.skillExp !== 'object') character.skillExp = {};
+  const g = gainSkillExp({ skills: character.skills, skillExp: character.skillExp, cls: character.class, skill, baseExp, times });
+  character.markModified('skills');
+  character.markModified('skillExp');
+  return { skill, level: g.level, exp: g.exp, levelsGained: g.levelsGained };
+}
 
 const ledgerOf = player => (player.itemLedger ||= newLedger());
 // El botín que rueda el servidor es lo único que el cliente puede añadirse "gratis" (ver ItemLedger)
@@ -812,18 +827,59 @@ io.on('connection', (socket) => {
   socket.on('shop_buy', economyAction('shop_buy', async ({ player, character, data }) => {
     const r = shopBuy({
       itemId: data.itemId, qty: data.qty, inventory: character.inventory, gold: character.stats.gold,
-      pos: player.position, npcs: mapManager.getMapNPCs(player.map)
+      pos: player.position, npcs: mapManager.getMapNPCs(player.map), stock: merchantStock, map: player.map
     });
     const event = { itemId: String(data.itemId || ''), qty: r.qty ?? data.qty, cost: r.cost };
+    if (!r.ok) return { ok: false, r: { ...r, need: data.qty }, event };
+    character.stats.gold = r.gold;
+    character.markModified('stats');
+    // Comercio lo sube el servidor (más oro, más exp; tradingExp del web)
+    event.training = trainSkill(character, 'TRADING', tradingExp(r.cost));
+    event.stock = stockOf(player.map, r.npc);
+    return { ok: true, r, event, done: 'shop_bought' };
+  }));
+
+  // Ventas: el servidor quita los objetos y paga el oro a su precio (la web ya no manda el oro)
+  socket.on('shop_sell', economyAction('shop_sell', async ({ player, character, data }) => {
+    const r = shopSell({
+      itemId: data.itemId, qty: data.qty, inventory: character.inventory, gold: character.stats.gold,
+      pos: player.position, npcs: mapManager.getMapNPCs(player.map), stock: merchantStock, map: player.map
+    });
+    const event = { itemId: String(data.itemId || ''), qty: r.qty ?? data.qty, earned: r.earned };
     if (!r.ok) return { ok: false, r, event };
     character.stats.gold = r.gold;
     character.markModified('stats');
-    return { ok: true, r, event, done: 'shop_bought' };
+    event.training = trainSkill(character, 'TRADING', tradingExp(r.earned));
+    event.stock = stockOf(player.map, r.npc);
+    return { ok: true, r, event, done: 'shop_sold' };
   }));
+
+  // Existencias del mercader más cercano a (x, y) entre los que el jugador tiene al lado
+  socket.on('shop_stock', (data) => {
+    const player = connectedPlayers.get(socket.id);
+    if (!player) return;
+    const near = shopsNear(mapManager.getMapNPCs(player.map), player.position);
+    const at = { x: Number(data?.x), y: Number(data?.y) };
+    const npc = Number.isFinite(at.x) && Number.isFinite(at.y)
+      ? [...near].sort((a, b) => Math.max(Math.abs(a.x - at.x), Math.abs(a.y - at.y)) - Math.max(Math.abs(b.x - at.x), Math.abs(b.y - at.y)))[0]
+      : near[0];
+    socket.emit('shop_stock', { x: data?.x, y: data?.y, stock: stockOf(player.map, npc) });
+  });
+
+  // Árboles y vetas del mapa: los decide el servidor (ResourceNodes.js)
+  socket.on('get_resource_nodes', (data) => {
+    const player = connectedPlayers.get(socket.id);
+    if (!player) return;
+    const map = String(data?.map || player.map || '');
+    if (!mapManager.getMap(map)) return socket.emit('resource_nodes', { map, nodes: [] });
+    socket.emit('resource_nodes', { map, nodes: resourceNodes.nodes(map).map(({ type, x, y }) => ({ type, x, y })) });
+  });
 
   socket.on('craft_item', economyAction('craft_item', async ({ character, data }) => {
     const r = craftItem({ profession: data.profession, result: data.recipe, qty: data.qty, inventory: character.inventory, skills: character.skills });
     const event = { profession: String(data.profession || ''), recipe: String(data.recipe || ''), made: r.made, produced: r.produced, result: r.recipe?.result };
+    // La profesión la sube el servidor: exp de la receta por unidad hecha (como el web)
+    if (r.ok) event.training = trainSkill(character, r.recipe.skill, r.recipe.exp, r.made);
     return r.ok ? { ok: true, r, event, done: 'item_crafted' } : { ok: false, r, event };
   }));
 
@@ -832,9 +888,12 @@ io.on('connection', (socket) => {
     const r = gatherAttempt({
       resourceType: data.resourceType, x: data.x, y: data.y, map: player.map, pos: player.position,
       weapon: [data.weapon, character.equipment?.weapon].find(w => w && character.inventory.some(it => it.itemId === w)), skills: character.skills, inventory: character.inventory, state,
-      isWater: (m, x, y) => mapManager.isWater(m, x, y)
+      isWater: (m, x, y) => mapManager.isWater(m, x, y),
+      hasNode: (m, type, x, y) => resourceNodes.has(m, type, x, y)
     });
     const event = { resourceType: String(data.resourceType || ''), x: data.x, y: data.y, succeeded: r.succeeded, items: r.items, remaining: r.remaining, total: r.total, depleted: r.depleted };
+    // 10 de exp si sale, 5 si no (gainSkillExperience del web)
+    if (r.ok) event.training = trainSkill(character, r.skill, r.succeeded ? 10 : 5);
     return r.ok ? { ok: true, r, event, done: 'gathered' } : { ok: false, r, event };
   }));
 
@@ -993,7 +1052,9 @@ io.on('connection', (socket) => {
       // Solo skills conocidas, 0..100 y sin bajar lo ya entrenado (web y Godot envían las suyas)
       if (data.skills) {
         // La Herrería solo la sube smith_craft en el servidor
+        // y las profesiones que hace el servidor (Economy.js) solo las suben shop_buy/sell, craft_item y gather_attempt
         const { blacksmithing, ...reportedSkills } = data.skills || {};
+        for (const k of SERVER_TRAINED_SKILLS) delete reportedSkills[k];
         Object.assign(character.skills, mergeReportedSkills(character.skills, reportedSkills));
         character.markModified('skills');
       }
