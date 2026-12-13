@@ -33,6 +33,8 @@ const characterSchema = new mongoose.Schema({
   hasBoat: { type: Boolean, default: false },
   // Exp de Herrería hacia el siguiente nivel: la Herrería la sube el servidor (smith_craft), no el cliente
   smithingExp: { type: Number, default: 0, min: 0 },
+  // Exp hacia el siguiente nivel de las profesiones que sube el servidor (mining, tailoring… ver Economy.js)
+  skillExp: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
   // Mascota del Domador: animal domado que sigue al jugador y lucha a su lado (null si no tiene)
   pet: {
     type: new mongoose.Schema({
