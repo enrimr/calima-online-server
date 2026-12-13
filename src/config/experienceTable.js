@@ -1,6 +1,6 @@
 /**
  * Tabla de Experiencia de Calima Online
- * Basada en Argentum Online pero con una escala más moderna y accesible
+ * Tabla de experiencia con una escala más moderna y accesible
  * 
  * Cada valor es la EXP necesaria para pasar del nivel anterior a ese nivel (no es acumulada).
  * Ajustada con el simulador (npm run sim:balance): en la zona de su nivel hacen falta
@@ -10,7 +10,7 @@
  * - Niveles iniciales más rápidos (mejor retención de jugadores)
  * - Curva exponencial suave en niveles bajos
  * - Progresión más lineal en niveles altos
- * - Máximo nivel: 50 (vs 47 de AO)
+ * - Máximo nivel: 50
  */
 
 export const EXPERIENCE_TABLE = {

@@ -249,7 +249,7 @@ characterSchema.methods.levelUp = function() {
   this.skillPoints = ensureSkillPoints(this) + SKILL_POINTS_PER_LEVEL;
   this.stats.level += 1;
   
-  // Aumentar stats base según clase (config/classes.js, basado en AO)
+  // Aumentar stats base según clase (config/classes.js)
   const mods = CLASS_LEVEL_MODS[resolveClass(this.class)];
   
   // Aumentar stats (máximo 99)

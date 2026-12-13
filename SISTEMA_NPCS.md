@@ -2,7 +2,7 @@
 
 ## Descripción General
 
-El sistema de NPCs de Calima Online está inspirado en Argentum Online y proporciona un sistema completo de enemigos y NPCs que son sincronizados entre todos los jugadores. Los NPCs tienen posiciones persistentes en la base de datos, pueden moverse, atacar jugadores, y respawnear después de ser derrotados.
+El sistema de NPCs de Calima Online proporciona un sistema completo de enemigos y NPCs que son sincronizados entre todos los jugadores. Los NPCs tienen posiciones persistentes en la base de datos, pueden moverse, atacar jugadores, y respawnear después de ser derrotados.
 
 ## Características Principales
 

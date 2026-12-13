@@ -39,13 +39,13 @@
     "test:security": "node src/tests/testSecurity.js",
     "test:smithing": "node src/tests/testSmithing.js",
     "test:ledger": "node src/tests/testItemLedger.js",
-    "test:economy": "node src/tests/testEconomy.js"
+    "test:economy": "node src/tests/testEconomy.js",
+    "test:attackrange": "node src/tests/testAttackRange.js"
   },
   "keywords": [
     "mmorpg",
     "game-server",
-    "websocket",
-    "argentum"
+    "websocket"
   ],
   "author": "",
   "license": "ISC",

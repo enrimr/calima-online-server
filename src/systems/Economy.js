@@ -254,7 +254,7 @@ export function craftItem({ profession, result, qty, inventory, skills }) {
 /** Tiempo entre intentos del web: a más nivel, más rápido (hasta un 50%) */
 export const workTime = (base, level) => Math.floor(base * (1 - level / 200));
 
-/** Fórmula cuadrática de AO (calculateSuccessChance del web): éxito si rand(1..n) <= 3 */
+/** Fórmula cuadrática (calculateSuccessChance del web): éxito si rand(1..n) <= 3 */
 const successChance = level => Math.max(1, Math.floor(-0.00125 * level * level - 0.3 * level + 49));
 
 /**

@@ -2,7 +2,7 @@
 
 ## Descripción General
 
-Sistema completo de progresión de personajes basado en Argentum Online pero modernizado para una mejor experiencia de juego. El sistema incluye:
+Sistema completo de progresión de personajes, inspirado en las curvas clásicas pero modernizado para una mejor experiencia de juego. El sistema incluye:
 
 - Tabla de experiencia balanceada (niveles 1-50)
 - Modificadores de experiencia por clase
@@ -12,9 +12,9 @@ Sistema completo de progresión de personajes basado en Argentum Online pero mod
 
 ## Tabla de Experiencia
 
-### Comparación con Argentum Online
+### Comparación con la curva clásica
 
-| Nivel | Calima Online | Argentum Online | Diferencia |
+| Nivel | Calima Online | Curva clásica  | Diferencia |
 |-------|---------------|-----------------|------------|
 | 2     | 100 EXP       | 300 EXP        | -66%       |
 | 5     | 900 EXP       | 8,100 EXP      | -89%       |

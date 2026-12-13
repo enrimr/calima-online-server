@@ -1,4 +1,4 @@
-// Grupos (party) estilo WoW / Argentum: invitar con /party, ver la vida de los
+// Grupos (party) estilo WoW: invitar con /party, ver la vida de los
 // compañeros y repartir la experiencia entre los miembros cercanos.
 // En memoria: quien se desconecta sigue en el grupo como «desconectado» durante
 // offlineGraceMs y recupera su sitio al volver a entrar con el mismo personaje.
