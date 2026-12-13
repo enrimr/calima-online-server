@@ -9,3 +9,21 @@ export function outOfAttackRange(from, to, weaponType, slack = 0) {
   return Math.hypot(from.x - to.x, from.y - to.y) > range + slack;
 }
 export const xy = p => p && { x: p.x, y: p.y };
+
+import { baseItemId } from '../data/itemRarity.js';
+
+// Armas a distancia (arcos; la rareza va tras el id base, ver data/itemRarity.js)
+export const RANGED_WEAPONS = new Set(['BOW', 'BOW_ELVEN', 'BOW_LONG_ELVEN']);
+export const isRangedWeapon = id => !!id && RANGED_WEAPONS.has(baseItemId(id));
+
+/**
+ * Tipo de ataque real (para el rango): el cliente solo lo propone.
+ * - 'magic' si es un hechizo de daño conocido (isDamageSpell).
+ * - 'ranged' solo si pide distancia Y lleva un arco equipado (equipo del servidor).
+ * - 'melee' en cualquier otro caso.
+ */
+export function resolveAttackType({ claimed, weaponId, isDamageSpell = false }) {
+  if (isDamageSpell) return 'magic';
+  if (claimed === 'ranged' && isRangedWeapon(weaponId)) return 'ranged';
+  return 'melee';
+}

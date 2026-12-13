@@ -131,7 +131,7 @@ import { isTameable, tameChance, TAME_RANGE } from './systems/Professions.js';
 import { PetSystem } from './systems/PetSystem.js';
 import { resolveOverlap } from './systems/SpawnPlacement.js';
 import NPCModel from './models/NPC.js';
-import { outOfAttackRange, xy } from './systems/AttackRange.js';
+import { outOfAttackRange, xy, resolveAttackType } from './systems/AttackRange.js';
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
 app.use('/api/admin', adminRoutes);
@@ -1324,9 +1324,10 @@ io.on('connection', (socket) => {
         return;
       }
 
-      // Validar rango de ataque
+      // Validar rango de ataque (a distancia solo con arco equipado según el servidor)
+      const pvpWt = playerAttackType(attacker, data);
       if (defender.map !== attacker.map ||
-          outOfAttackRange(xy(attacker.position), xy(defender.position), weaponType === 'ranged' ? 'ranged' : 'melee')) {
+          outOfAttackRange(xy(attacker.position), xy(defender.position), pvpWt)) {
         socket.emit('player_attack_result', {
           success: false,
           reason: 'Objetivo fuera de rango'
@@ -1451,7 +1452,7 @@ io.on('connection', (socket) => {
         targetSocketId: targetSocketId,
         targetUsername: defender.username,
         damage: finalDamage,
-        attackType: weaponType
+        attackType: pvpWt
       });
 
       console.log(`✅ ⚔️ PvP COMPLETADO: ${attacker.username} atacó a ${defender.username} (${finalDamage} daño, HP: ${oldHp}→${defender.hp})`);
@@ -1606,7 +1607,7 @@ io.on('connection', (socket) => {
 
       // Rango desde la posición del servidor (los guardias lo validan en GuardSystem)
       const npcPos = npcManager.activeNPCs.get(instanceId)?.instance?.position;
-      const npcWt = data.spellId ? 'magic' : (weaponType === 'ranged' ? 'ranged' : 'melee');
+      const npcWt = playerAttackType(attacker, data);
       if (!isGuard && npcPos && outOfAttackRange({ ...attacker.position, map: attacker.map }, npcPos, npcWt, 1)) {
         socket.emit('attack_npc_result', { success: false, instanceId, outOfRange: true, reason: 'Objetivo fuera de rango', message: 'Objetivo fuera de rango' });
         return;
@@ -1669,8 +1670,7 @@ io.on('connection', (socket) => {
 
       // Guardias de ciudad (los gestiona GuardSystem, no NPCManager)
       if (isGuard) {
-        const wt = data.spellId ? 'magic' : (weaponType === 'ranged' ? 'ranged' : 'melee');
-        const r = guardSystem.damageGuard(instanceId, socket.id, finalDamage, wt);
+        const r = guardSystem.damageGuard(instanceId, socket.id, finalDamage, npcWt);
         socket.emit('attack_npc_result', r.success
           ? { success: true, instanceId, isGuard: true, damage: finalDamage, npcHp: r.hp, npcMaxHp: r.maxHp, npcDied: r.died }
           : { success: false, instanceId, isGuard: true, reason: r.reason, message: r.reason });
@@ -2014,7 +2014,7 @@ function attackBot(socket, attacker, data) {
   if (attacker.hp <= 0 || attacker.isGhost) return fail('No puedes atacar estando muerto');
   if (!bot.isAlive) return fail('No puedes atacar a un fantasma');
   if ((bot.map && bot.map !== attacker.map) ||
-      outOfAttackRange(xy(attacker.position), { x: bot.x, y: bot.y }, weaponType === 'ranged' ? 'ranged' : 'melee', 1)) return fail('Objetivo fuera de rango');
+      outOfAttackRange(xy(attacker.position), { x: bot.x, y: bot.y }, playerAttackType(attacker, data), 1)) return fail('Objetivo fuera de rango');
   let damage = 10 + Math.floor(Math.random() * 11) + (attacker.level || 1) * 2;
   const spellHit = data.spellId ? spellDamage(data.spellId, attacker.level || 1) : null;
   if (spellHit !== null) damage = spellHit;
@@ -2028,7 +2028,17 @@ function attackBot(socket, attacker, data) {
   });
   socket.to(attacker.map).emit('combat_action', {
     attackerSocketId: socket.id, attackerUsername: attacker.username,
-    targetSocketId, targetUsername: bot.name, damage, attackType: weaponType
+    targetSocketId, targetUsername: bot.name, damage, attackType: playerAttackType(attacker, data)
+  });
+}
+
+// Tipo de ataque real de un jugador: el cliente pide 'ranged', pero solo vale con un arco
+// equipado (equipo en memoria, validado contra el inventario); 'magic' solo con un hechizo de daño.
+function playerAttackType(player, data) {
+  return resolveAttackType({
+    claimed: data && data.weaponType,
+    weaponId: player.equipment && player.equipment.weapon,
+    isDamageSpell: !!(data && data.spellId) && spellDamage(data.spellId, 1) !== null
   });
 }
 
