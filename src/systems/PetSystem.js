@@ -175,6 +175,7 @@ export class PetSystem {
     const st = p.instance.state;
     st.hp = Math.max(0, st.hp - damage);
     p.lastHitAt = Date.now();
+    this.onPetCombat?.(p.ownerSocketId, false);    // recibir golpes también entrena Domar
     this.io.to(p.instance.position.map).emit('npc_hp_changed', { instanceId, hp: st.hp, maxHp: st.maxHp, damage, attackerName });
     if (st.hp > 0) return;
     const { ownerCharId, ownerSocketId } = p;
@@ -243,6 +244,7 @@ export class PetSystem {
       const min = p.npcType.stats?.minHit || 1, max = Math.max(min, p.npcType.stats?.maxHit || 3);
       const damage = min + Math.floor(Math.random() * (max - min + 1));
       this.io.to(ownerMap).emit('npc_combat_action', { instanceId, npcName: p.npcType.name, targetInstanceId: targetId, damage, isPet: true });
+      this.onPetCombat?.(p.ownerSocketId, true);   // entrena Domar del dueño
       await this.npcManager.damageNPC(targetId, p.ownerSocketId, `${p.npcType.name} de ${p.ownerName}`, damage, { petId: instanceId });
       return;
     }

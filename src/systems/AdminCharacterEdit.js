@@ -93,7 +93,9 @@ export const SKILL_KEYS = [
   'sword', 'axe', 'mace', 'dagger', 'staff', 'bow', 'projectile', 'shield', 'meditation',
   'survival', 'taming', 'mining', 'woodcutting', 'fishing', 'blacksmithing', 'carpentry',
   'navigation', 'tailoring', 'cooking', 'alchemy', 'trading',
-  'lockpicking', 'stealth', 'magic'
+  'lockpicking', 'stealth', 'magic',
+  // Skills del web sin equivalente antiguo (se suben con puntos de habilidad)
+  'combat', 'defense', 'ranged', 'wrestling', 'tactics', 'leadership', 'stealing', 'stabbing'
 ];
 export const MAX_SKILL = 100;
 

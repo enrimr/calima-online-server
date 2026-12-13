@@ -1264,6 +1264,7 @@ class NPCManager {
         // Enviar evento detallado de level up al cliente
         console.log(`  📤 Enviando evento level_up al cliente...`);
         this.io.to(playerId).emit('level_up', {
+          skillPoints: character.skillPoints ?? 0,
           levelsGained: result.levelUps.length,
           newLevel: result.currentLevel,
           currentExp: result.currentExp,

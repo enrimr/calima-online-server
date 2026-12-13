@@ -53,6 +53,6 @@ assert.strictEqual(sanitizeSkills({ sword: null }).ok, false);
 assert.strictEqual(sanitizeSkills({ __proto__x: 5 }).ok, false);
 assert.strictEqual(sanitizeSkills([1, 2]).ok, false);
 assert.strictEqual(sanitizeSkills('x').ok, false);
-assert.strictEqual(SKILL_KEYS.length, 24);
+assert.strictEqual(SKILL_KEYS.length, 32);
 for (const k of ['navigation', 'tailoring', 'cooking', 'alchemy', 'trading']) assert.ok(SKILL_KEYS.includes(k), `skill ${k}`);
 console.log('✅ sanitizeSkills OK');

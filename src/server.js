@@ -120,12 +120,13 @@ import mapRoutes from './routes/mapRoutes.js';
 import { checkFactionChange } from './systems/FactionRules.js';
 import { TUTORIAL_QUEST, recordTutorialEvent, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from './systems/Tutorial.js';
 import { reconcileInventory, newLedger, grantCredits } from './systems/ItemLedger.js';
-import { shopBuy, shopSell, shopsNear, craftItem, gatherAttempt, GatherNodes, MerchantStock, gainSkillExp, tradingExp, SERVER_TRAINED_SKILLS } from './systems/Economy.js';
+import { ensureSkillPoints, spendSkillPoint, tameAttemptExp, SkillAccrual, SAIL_SKILL_EXP, PET_HIT_TAMING_EXP, PET_HURT_TAMING_EXP } from './systems/SkillTraining.js';
+import { shopBuy, shopSell, shopsNear, craftItem, gatherAttempt, GatherNodes, MerchantStock, gainSkillExp, tradingExp } from './systems/Economy.js';
 import { ResourceNodeIndex } from './systems/ResourceNodes.js';
 import { smithCraft, gainSmithingExp, dropSmelted, pickupSmelted, MAX_GROUND_DROPS } from './systems/Smithing.js';
 import { consumeWood, checkVesselRequirements, addBoatItem, hasAnyVessel, isVessel, VESSELS, BOAT_ITEM } from './systems/Boat.js';
 import { sanitizeWorkState } from './systems/WorkState.js';
-import { mergeReportedSkills, isTameable, tameChance, TAME_RANGE } from './systems/Professions.js';
+import { isTameable, tameChance, TAME_RANGE } from './systems/Professions.js';
 import { PetSystem } from './systems/PetSystem.js';
 import { resolveOverlap } from './systems/SpawnPlacement.js';
 import NPCModel from './models/NPC.js';
@@ -246,6 +247,38 @@ function trainSkill(character, skill, baseExp, times = 1) {
   character.markModified('skillExp');
   return { skill, level: g.level, exp: g.exp, levelsGained: g.levelsGained };
 }
+
+// Navegar y los golpes de la mascota dan exp muy a menudo: se acumula y se guarda cada pocos segundos
+const SKILL_FLUSH_MS = 3000;
+function accrueSkill(socketId, skill, baseExp) {
+  const player = connectedPlayers.get(socketId);
+  if (!player?.characterId) return;
+  const acc = (player.skillAccrual ||= new SkillAccrual());
+  acc.add(skill, baseExp);
+  if (!acc.timer) acc.timer = setTimeout(() => flushSkillAccrual(socketId), SKILL_FLUSH_MS);
+}
+/** Guarda la exp acumulada (en la cola del socket, como update_stats) y manda skill_training */
+function flushSkillAccrual(socketId, player = connectedPlayers.get(socketId)) {
+  const acc = player?.skillAccrual;
+  if (!acc) return Promise.resolve();
+  if (acc.timer) { clearTimeout(acc.timer); acc.timer = null; }
+  const run = async () => {
+    const items = acc.drain();
+    if (!items.length) return;
+    const character = await Character.findById(player.characterId);
+    if (!character) return;
+    const last = {};
+    for (const it of items) {
+      const t = trainSkill(character, it.skill, it.baseExp, it.times);
+      last[it.skill] = { ...t, levelsGained: (last[it.skill]?.levelsGained || 0) + t.levelsGained };
+    }
+    await character.save();
+    io.to(socketId).emit('skill_training', { trainings: Object.values(last) });
+  };
+  return (player.enqueue ? player.enqueue(run) : run()).catch(err => console.error('Error guardando skills:', err));
+}
+// Domar sube con cada golpe en el que participa tu mascota (atacando o recibiendo)
+petSystem.onPetCombat = (ownerSocketId, hit) => accrueSkill(ownerSocketId, 'TAMING', hit ? PET_HIT_TAMING_EXP : PET_HURT_TAMING_EXP);
 
 const ledgerOf = player => (player.itemLedger ||= newLedger());
 // El botín que rueda el servidor es lo único que el cliente puede añadirse "gratis" (ver ItemLedger)
@@ -418,6 +451,8 @@ io.on('connection', (socket) => {
         if (fix.added) { character.inventory = fix.inventory; character.markModified('inventory'); }
       }
 
+      // Puntos de habilidad (personajes antiguos: se calculan con su nivel)
+      ensureSkillPoints(character);
       // Marcar personaje como online
       character.state.isOnline = true;
       await character.save();
@@ -473,6 +508,8 @@ io.on('connection', (socket) => {
       if (playerData.tutorial.step === 0 && playerData.tutorial.progress === 0 && (character.stats.level || 1) >= 5) {
         playerData.tutorial = { step: TUTORIAL_QUEST.steps.length, progress: 0, done: true };
       }
+      // Cola del socket (serial): lo que guarda el personaje va en orden con update_stats
+      playerData.enqueue = fn => serial(fn)();
       connectedPlayers.set(socket.id, playerData);
       // Si se desconectó estando en un grupo y su hueco sigue guardado, vuelve a él
       partySystem.reconnect(socket.id, playerData.username);
@@ -514,6 +551,8 @@ io.on('connection', (socket) => {
       // Notificar al jugador que se unió exitosamente
       socket.emit('game_joined', gameJoinedData);
       socket.emit('quest_update', tutorialSnapshot(playerData.tutorial));
+      // Skills guardadas: las sube solo el servidor, la web copia estas
+      socket.emit('skills_sync', { skills: character.toObject().skills || {}, skillExp: character.skillExp || {}, skillPoints: character.skillPoints ?? 0 });
       guardSystem.sendState(socket.id, playerData.map);
       sendDoorsState(socket, playerData.map);
       // Mascota del Domador guardada: vuelve con su dueño
@@ -642,8 +681,11 @@ io.on('connection', (socket) => {
       }
 
       // Actualizar posición (al moverse deja de trabajar)
+      const sameMap = !map || map === player.map;
       player.position = { x, y, map: map || player.map };
       player.work = null;
+      // ⛵ Cada casilla de agua recorrida en barca entrena Navegación (sin barca no se puede pisar el agua)
+      if (sameMap && player.hasBoat && mapManager.isWater(player.map, x, y)) accrueSkill(socket.id, 'NAVIGATION', SAIL_SKILL_EXP);
 
       // Actualizar en base de datos (sin esperar)
       Character.findByIdAndUpdate(player.characterId, {
@@ -1050,14 +1092,9 @@ io.on('connection', (socket) => {
 
       // Actualizar skills
       // Solo skills conocidas, 0..100 y sin bajar lo ya entrenado (web y Godot envían las suyas)
-      if (data.skills) {
-        // La Herrería solo la sube smith_craft en el servidor
-        // y las profesiones que hace el servidor (Economy.js) solo las suben shop_buy/sell, craft_item y gather_attempt
-        const { blacksmithing, ...reportedSkills } = data.skills || {};
-        for (const k of SERVER_TRAINED_SKILLS) delete reportedSkills[k];
-        Object.assign(character.skills, mergeReportedSkills(character.skills, reportedSkills));
-        character.markModified('skills');
-      }
+      // Las skills que reporta el cliente (data.skills) se ignoran: todas las sube el servidor.
+      // Profesiones: smith_craft, shop_buy/sell, craft_item y gather_attempt; el resto: SkillTraining.js
+      // (puntos de habilidad con spend_skill_point, Navegación en player_move, Domar en tame_npc y con la mascota)
 
       // La posición la valida y guarda player_move; aquí se ignora la del cliente
       // (antes se aceptaba tal cual y servía para teletransportarse a cualquier mapa)
@@ -1458,8 +1495,8 @@ io.on('connection', (socket) => {
 
   // Ataque a NPCs
   // 🐺 Domador: amansar un animal o bestia cercana. Si sale bien deja de atacarte;
-  // si falla, el animal se revuelve. La skill (taming) la entrena el cliente y la envía en update_stats.
-  socket.on('tame_npc', async (data) => {
+  // si falla, el animal se revuelve. Domar lo sube el servidor con cada intento (training en tame_result).
+  socket.on('tame_npc', serial(async (data) => {
     try {
       const player = connectedPlayers.get(socket.id);
       if (!player) return;
@@ -1476,19 +1513,33 @@ io.on('connection', (socket) => {
       const dist = Math.max(Math.abs((pos.x ?? 1e9) - instance.position.x), Math.abs((pos.y ?? 1e9) - instance.position.y));
       if (dist > TAME_RANGE) return reply({ success: false, reason: 'too_far', name });
       if (npcData.isPet) return reply({ success: false, reason: 'is_pet', name, owner: npcData.ownerName });
-      const character = await Character.findById(player.characterId).select('skills pet').lean();
+      const character = await Character.findById(player.characterId);
+      if (!character) return;
+      // Cada intento entrena Domar (menos si falla); se guarda antes de contestar
+      const train = async (outcome) => {
+        const exp = tameAttemptExp(outcome);
+        if (!exp) return null;
+        const t = trainSkill(character, 'TAMING', exp);
+        await character.save();
+        return t;
+      };
       // Una mascota a la vez: hay que liberar la actual antes
-      if (character?.pet?.npcTypeId != null) return reply({ success: false, reason: 'has_pet', name, pet: character.pet.name });
-      const taming = Math.max(Number(character?.skills?.taming) || 0, Math.min(100, Number(data?.taming) || 0));
+      if (character.pet?.npcTypeId != null) {
+        return reply({ success: false, reason: 'has_pet', name, pet: character.pet.name, training: await train({ reason: 'has_pet' }) });
+      }
+      // Solo cuenta el nivel guardado (el que mande el cliente en data.taming se ignora)
+      const taming = Math.max(0, Number(character.skills?.taming) || 0);
       const level = npcType.stats?.level || 1;
       if (Math.random() < tameChance(taming, level)) {
+        const training = await train({ success: true, level });
         // El animal se une al jugador: el salvaje desaparece (y reaparecerá salvaje) y nace su mascota
         const at = { x: instance.position.x, y: instance.position.y, map: instance.position.map };
         const saved = { npcTypeId: npcType.npcTypeId, name, hp: npcType.stats?.maxHp || 30, faintedUntil: null };
         await Character.updateOne({ _id: player.characterId }, { $set: { pet: saved } });
+        character.pet = saved;
         await npcManager.removeForTaming(instanceId);
         await petSystem.summon(socket.id, player, saved, at);
-        reply({ success: true, name, level, pet: petSystem.describe(player.characterId, saved) });
+        reply({ success: true, name, level, pet: petSystem.describe(player.characterId, saved), training });
         petSystem.sendUpdate(socket.id, player.characterId, saved, { event: 'tamed' });
         return;
       }
@@ -1498,11 +1549,30 @@ io.on('connection', (socket) => {
         instance.target.id = socket.id;
         instance.state.isInCombat = true;
       }
-      reply({ success: false, reason: 'failed', name, level });
+      reply({ success: false, reason: 'failed', name, level, training: await train({ reason: 'failed', level }) });
     } catch (err) {
       console.error('Error en tame_npc:', err);
     }
-  });
+  }));
+
+  // Gastar un punto de habilidad (10 por nivel): +1 nivel a la skill. Lo decide el servidor con SUS puntos.
+  socket.on('spend_skill_point', serial(async (data) => {
+    try {
+      const player = connectedPlayers.get(socket.id);
+      if (!player) return;
+      const character = await Character.findById(player.characterId);
+      if (!character) return;
+      const wanted = String(data?.['skill'] ?? '');
+      const r = spendSkillPoint(character, wanted);
+      if (r.ok) {
+        character.markModified('skills');
+        await character.save();
+      }
+      socket.emit('skill_point_result', { success: r.ok, reason: r.reason, skill: wanted, level: r.level, skillPoints: r.skillPoints });
+    } catch (err) {
+      console.error('Error en spend_skill_point:', err);
+    }
+  }));
 
   // Liberar la mascota: se va para siempre y puedes domar otra
   socket.on('release_pet', async () => {
@@ -1890,6 +1960,8 @@ io.on('connection', (socket) => {
   }));
 
   socket.on('disconnect', async () => {
+    // Exp de Navegación/Domar aún sin guardar
+    flushSkillAccrual(socket.id, connectedPlayers.get(socket.id));
     adminLockedSockets.delete(socket.id);
     tradeSystem.cancel(socket.id, 'El otro jugador se ha desconectado');
     partySystem.disconnect(socket.id);

@@ -147,6 +147,7 @@ export async function recordTutorialEvent({ io, Character, player, socketId }, e
       player.maxHp = character.stats.maxHp;
       if (!player.isGhost && player.isAlive !== false) player.hp = character.stats.hp;
       io.to(socketId).emit('level_up', {
+        skillPoints: character.skillPoints ?? 0,
         levelsGained: exp.levelUps.length,
         newLevel: exp.currentLevel,
         currentExp: exp.currentExp,
