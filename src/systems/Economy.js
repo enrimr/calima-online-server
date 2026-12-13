@@ -21,7 +21,9 @@ export const GATHER_TIME_SLACK = 0.8;
 /** Clave de skill del web -> clave guardada en el servidor */
 export const SERVER_SKILL = {
   MINING: 'mining', WOODCUTTING: 'woodcutting', FISHING: 'fishing', CARPENTRY: 'carpentry',
-  TAILORING: 'tailoring', COOKING: 'cooking', ALCHEMY: 'alchemy', TRADING: 'trading'
+  TAILORING: 'tailoring', COOKING: 'cooking', ALCHEMY: 'alchemy', TRADING: 'trading',
+  // Las suben navegar y domar (SkillTraining.js)
+  NAVIGATION: 'navigation', TAMING: 'taming'
 };
 /** Skills que sube solo el servidor (lo que reporte el cliente en update_stats se ignora) */
 export const SERVER_TRAINED_SKILLS = Object.values(SERVER_SKILL);

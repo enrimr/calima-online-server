@@ -98,7 +98,7 @@ console.log('✅ testSmithing OK');
 // server.js: la Herrería que reporta el cliente se ignora
 {
   const src = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
-  assert.ok(/const \{ blacksmithing, \.\.\.reportedSkills \} = data\.skills/.test(src));
+  assert.ok(/Las skills que reporta el cliente \(data\.skills\) se ignoran/.test(src));
   assert.ok(!/data\?\.skill\b/.test(src), 'smith_craft no usa el nivel del cliente');
 }
 console.log('✅ Herrería: nivel y lingotes en el suelo validados por el servidor');

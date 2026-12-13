@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { getExpForNextLevel } from '../config/experienceTable.js';
 import { CLASS_LEVEL_MODS, resolveClass } from '../config/classes.js';
+import { ensureSkillPoints, SKILL_POINTS_PER_LEVEL } from '../systems/SkillTraining.js';
 
 const characterSchema = new mongoose.Schema({
   userId: {
@@ -35,6 +36,8 @@ const characterSchema = new mongoose.Schema({
   smithingExp: { type: Number, default: 0, min: 0 },
   // Exp hacia el siguiente nivel de las profesiones que sube el servidor (mining, tailoring… ver Economy.js)
   skillExp: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
+  // Puntos de habilidad sin gastar: 10 por nivel, los gasta spend_skill_point (null = personaje antiguo, ver SkillTraining.js)
+  skillPoints: { type: Number, default: null, min: 0 },
   // Mascota del Domador: animal domado que sigue al jugador y lucha a su lado (null si no tiene)
   pet: {
     type: new mongoose.Schema({
@@ -119,7 +122,16 @@ const characterSchema = new mongoose.Schema({
     trading: { type: Number, default: 0, min: 0, max: 100 },
     lockpicking: { type: Number, default: 0, min: 0, max: 100 },
     stealth: { type: Number, default: 0, min: 0, max: 100 },
-    magic: { type: Number, default: 0, min: 0, max: 100 }
+    magic: { type: Number, default: 0, min: 0, max: 100 },
+    // Skills del web que se suben con puntos de habilidad (SkillTraining.js)
+    combat: { type: Number, default: 0, min: 0, max: 100 },
+    defense: { type: Number, default: 0, min: 0, max: 100 },
+    ranged: { type: Number, default: 0, min: 0, max: 100 },
+    wrestling: { type: Number, default: 0, min: 0, max: 100 },
+    tactics: { type: Number, default: 0, min: 0, max: 100 },
+    leadership: { type: Number, default: 0, min: 0, max: 100 },
+    stealing: { type: Number, default: 0, min: 0, max: 100 },
+    stabbing: { type: Number, default: 0, min: 0, max: 100 }
   },
   
   // Inventario (slots 1-30; objetos iguales se apilan en un solo hueco)
@@ -233,6 +245,8 @@ characterSchema.methods.getExpForNextLevel = function() {
 // Método para subir de nivel
 characterSchema.methods.levelUp = function() {
   const oldLevel = this.stats.level;
+  // Puntos de habilidad: 10 por nivel (los de antes se calculan con el nivel viejo)
+  this.skillPoints = ensureSkillPoints(this) + SKILL_POINTS_PER_LEVEL;
   this.stats.level += 1;
   
   // Aumentar stats base según clase (config/classes.js, basado en AO)
