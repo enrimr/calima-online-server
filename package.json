@@ -13,6 +13,7 @@
     "test:guards": "node src/tests/testGuards.js",
     "test:pets": "node src/tests/testPets.js",
     "test:health": "node src/tests/testHealth.js",
+    "test:damage": "node src/tests/testPlayerDamage.js",
     "test:priest": "node src/tests/testPriest.js",
     "test:world": "node src/tests/testWorld.js",
     "test:wild": "node src/tests/testWildCreatures.js",
