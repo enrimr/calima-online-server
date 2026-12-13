@@ -137,6 +137,7 @@ import { resolveOverlap } from './systems/SpawnPlacement.js';
 import NPCModel from './models/NPC.js';
 import { outOfAttackRange, xy, resolveAttackType, attackRange, ATTACK_RANGE } from './systems/AttackRange.js';
 import { chargeSpell, refundSpell, mergeReportedSpells } from './systems/SpellRules.js';
+import { applyPlayerDamage } from './systems/PlayerDamage.js';
 import { useArrow, settleArrows, takePendingArrows, removeArrows } from './systems/Ammo.js';
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
@@ -1445,26 +1446,21 @@ io.on('connection', (socket) => {
         return;
       }
 
-      // Aplicar daño al defensor
-      const oldHp = defenderCharacter.stats.hp;
-      defenderCharacter.stats.hp -= finalDamage;
-      const targetDied = defenderCharacter.stats.hp <= 0;
-
-      if (targetDied) {
-        defenderCharacter.stats.hp = 0;
-        defenderCharacter.state.isAlive = false;
+      // Aplicar daño al defensor: resta atómica en la BD (varios golpes a la vez no se pisan)
+      const hit = await applyPlayerDamage(Character, defender.characterId, finalDamage);
+      if (!hit.ok) {
+        socket.emit('player_attack_result', { success: false, reason: 'No puedes atacar a un fantasma' });
+        return;
       }
+      const targetDied = hit.died;
+      console.log(`❤️ HP del defensor: → ${hit.hp} (${targetDied ? '💀 MUERTO' : 'VIVO'})`);
 
-      console.log(`❤️ HP del defensor: ${oldHp} → ${defenderCharacter.stats.hp} (${targetDied ? '💀 MUERTO' : 'VIVO'})`);
-
-      // Actualizar HP en connectedPlayers
-      defender.hp = defenderCharacter.stats.hp;
-      defender.isAlive = defenderCharacter.state.isAlive;
-      defender.isGhost = targetDied;
-
-      // Guardar cambios en BD
-      await defenderCharacter.save();
-      console.log(`💾 Cambios guardados en BD`);
+      // Actualizar HP en connectedPlayers (sin revivir a quien otro golpe ya mató)
+      if (!defender.isGhost) {
+        defender.hp = hit.hp;
+        defender.isAlive = !targetDied;
+        defender.isGhost = targetDied;
+      }
 
       // Sistema de criminalidad
       let criminalityGained = 0;
