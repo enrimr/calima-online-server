@@ -119,6 +119,7 @@ import adminRoutes from './routes/adminRoutes.js';
 import maintenanceRoutes from './routes/maintenanceRoutes.js';
 import mapRoutes from './routes/mapRoutes.js';
 import { checkFactionChange } from './systems/FactionRules.js';
+import { PvpEvent, pvpAllowed } from './systems/PvpEvent.js';
 import { TUTORIAL_QUEST, recordTutorialEvent, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from './systems/Tutorial.js';
 import { reconcileInventory, newLedger, grantCredits } from './systems/ItemLedger.js';
 import { ensureSkillPoints, spendSkillPoint, tameAttemptExp, SkillAccrual, SAIL_SKILL_EXP, PET_HIT_TAMING_EXP, PET_HURT_TAMING_EXP } from './systems/SkillTraining.js';
@@ -347,6 +348,11 @@ const mapManager = getMapManager();
 // Jugadores simulados por el servidor; se gestionan desde el admin (/api/admin/bots)
 const botManager = new BotManager({ io, store: mongooseBotStore(Bot), mapManager });
 app.locals.botManager = botManager;
+// Evento «todos contra todos» (lo activan admin/moderador desde /api/admin/pvp-event)
+const pvpEvent = new PvpEvent();
+app.locals.pvpEvent = pvpEvent;
+app.locals.io = io;
+app.locals.mapManager = mapManager;
 
 // Inicializar sistemas después de que la base de datos esté conectada
 setTimeout(async () => {
@@ -554,6 +560,7 @@ io.on('connection', (socket) => {
       // Notificar al jugador que se unió exitosamente
       socket.emit('game_joined', gameJoinedData);
       socket.emit('quest_update', tutorialSnapshot(playerData.tutorial));
+      if (pvpEvent.isActive()) socket.emit('pvp_event', pvpEvent.status());
       // Skills guardadas: las sube solo el servidor, la web copia estas
       socket.emit('skills_sync', { skills: character.toObject().skills || {}, skillExp: character.skillExp || {}, skillPoints: character.skillPoints ?? 0 });
       guardSystem.sendState(socket.id, playerData.map);
@@ -1300,6 +1307,17 @@ io.on('connection', (socket) => {
         return;
       }
 
+      // Ciudades = zona segura para todos, salvo evento «todos contra todos» activo
+      const pvpRule = pvpAllowed({
+        mapId: attacker.map,
+        isSafeZone: !!(attacker.map && mapManager?.isSafeZone(attacker.map)),
+        event: pvpEvent
+      });
+      if (!pvpRule.allowed) {
+        socket.emit('player_attack_result', { success: false, reason: pvpRule.reason, safeZone: true });
+        return;
+      }
+
       // Rate limiting mejorado: 10 ataques por segundo (ventana deslizante)
       const now = Date.now();
       const RATE_LIMIT_WINDOW = 1000; // 1 segundo
@@ -1407,8 +1425,9 @@ io.on('connection', (socket) => {
       const CRIMINAL_POINTS_PER_KILL = 20;
 
       // Si el defensor no es criminal, el atacante gana puntos criminales
+      // Durante el evento «todos contra todos» en la ciudad no se gana criminalidad
       const defenderCriminalStatus = defenderCharacter.criminalStatus || 0;
-      if (defenderCriminalStatus < CRIMINAL_THRESHOLD) {
+      if (!pvpRule.inEvent && defenderCriminalStatus < CRIMINAL_THRESHOLD) {
         criminalityGained = CRIMINAL_POINTS_PER_ATTACK;
         
         if (targetDied) {
