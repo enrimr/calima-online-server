@@ -2,6 +2,7 @@
 import assert from 'assert';
 import { readFileSync } from 'fs';
 import { outOfAttackRange, ATTACK_RANGE } from '../systems/AttackRange.js';
+import { readServerSource } from './serverSource.js';
 
 const a = { x: 10, y: 10, map: 'm1' };
 assert.equal(outOfAttackRange(a, { x: 11, y: 11 }, 'melee'), false, 'diagonal a melé');
@@ -17,7 +18,7 @@ assert.equal(outOfAttackRange(null, { x: 1, y: 1 }, 'melee'), true, 'sin posici�
 assert.equal(ATTACK_RANGE.melee, 1.5);
 
 // Los handlers no usan la posición que manda el cliente para medir el rango
-const src = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+const src = readServerSource();
 assert.ok(!/position\.x - defender\.position\.x/.test(src), 'PvP no mide desde data.position');
 assert.ok(!/const from = position \|\| attacker\.position/.test(src), 'bots no miden desde data.position');
 assert.ok((src.match(/outOfAttackRange\(/g) || []).length >= 3, 'PvP, bots y NPCs validan el rango');

@@ -1,0 +1,123 @@
+// ===== CHAT: global, local, grupo y privado =====
+import { sanitizeChatMessage, CHAT_TYPES } from '../../systems/ChatSanitizer.js';
+
+export default function registerChatHandlers(socket, ctx) {
+  const { io, connectedPlayers, partySystem, tutorialEvent } = ctx;
+
+  // Chat - Manejo completo de mensajes (Global, Local, Group, Private)
+  socket.on('chat_message', (data) => {
+    try {
+      const player = connectedPlayers.get(socket.id);
+      if (!player) {
+        console.error('❌ Jugador no encontrado para enviar mensaje de chat');
+        return;
+      }
+
+      const { type = 'global', targetSocketId } = data || {};
+      const message = sanitizeChatMessage(data?.message);
+      if (!message || !CHAT_TYPES.has(type)) return;
+
+      console.log(`💬 [${player.username}] Mensaje tipo ${type}:`, message.substring(0, 50));
+
+      // Estructura base del mensaje
+      const chatMessage = {
+        socketId: socket.id,
+        username: player.username,
+        message,
+        type,
+        timestamp: Date.now()
+      };
+
+      if (typeof message === 'string' && message.trim()) tutorialEvent(socket.id, 'chat');
+
+      switch (type) {
+        case 'global':
+          // Mensaje global: a TODOS los jugadores online en todos los mapas
+          console.log(`📢 [Global] ${player.username}: ${message}`);
+          io.emit('chat_message', chatMessage);
+          break;
+
+        case 'local':
+          // Mensaje local: solo a jugadores en el mismo mapa (cercanos)
+          console.log(`📍 [Local/${player.map}] ${player.username}: ${message}`);
+          io.to(player.map).emit('chat_message', chatMessage);
+          break;
+
+        case 'group':
+        {
+          const party = partySystem.getParty(socket.id);
+          if (!party) {
+            socket.emit('chat_message', { socketId: 'system', username: 'Sistema', message: 'No estás en ningún grupo. Invita con /party nombre', type: 'system', timestamp: Date.now() });
+            break;
+          }
+          for (const m of party.members) io.to(m).emit('chat_message', chatMessage);
+          break;
+        }
+
+        case 'private':
+          // Mensaje privado: a un jugador específico
+          if (!targetSocketId) {
+            console.error('❌ Mensaje privado sin destinatario');
+            socket.emit('chat_message', {
+              socketId: 'system',
+              username: 'Sistema',
+              message: 'Error: Debes especificar un destinatario para mensajes privados.',
+              type: 'system',
+              timestamp: Date.now()
+            });
+            return;
+          }
+
+          const targetPlayer = connectedPlayers.get(targetSocketId);
+          if (!targetPlayer) {
+            console.error(`❌ Jugador destinatario ${targetSocketId} no encontrado`);
+            socket.emit('chat_message', {
+              socketId: 'system',
+              username: 'Sistema',
+              message: 'Error: El jugador destinatario no está online.',
+              type: 'system',
+              timestamp: Date.now()
+            });
+            return;
+          }
+
+          console.log(`💌 [Privado] ${player.username} → ${targetPlayer.username}: ${message}`);
+
+          // Enviar mensaje al destinatario
+          io.to(targetSocketId).emit('chat_message', {
+            ...chatMessage,
+            targetUsername: player.username // Para que sepa quién le envió el mensaje
+          });
+
+          // Confirmar al remitente (echo del mensaje enviado)
+          socket.emit('chat_message', {
+            socketId: socket.id,
+            username: targetPlayer.username, // Mostrar a quién se lo envió
+            message,
+            type: 'private',
+            timestamp: Date.now()
+          });
+          break;
+
+        default:
+          console.error(`❌ Tipo de mensaje desconocido: ${type}`);
+          socket.emit('chat_message', {
+            socketId: 'system',
+            username: 'Sistema',
+            message: 'Error: Tipo de mensaje no válido.',
+            type: 'system',
+            timestamp: Date.now()
+          });
+      }
+    } catch (error) {
+      console.error('Error en chat_message:', error);
+      socket.emit('chat_message', {
+        socketId: 'system',
+        username: 'Sistema',
+        message: 'Error al enviar mensaje de chat.',
+        type: 'system',
+        timestamp: Date.now()
+      });
+    }
+  });
+}

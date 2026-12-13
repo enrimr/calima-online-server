@@ -4,6 +4,7 @@ import fs from 'fs';
 import { initialSkillPoints, ensureSkillPoints, spendSkillPoint, tameAttemptExp, SkillAccrual, serverSkillKey } from '../systems/SkillTraining.js';
 import { gainSkillExp } from '../systems/Economy.js';
 import Character from '../models/Character.js';
+import { readServerSource } from './serverSource.js';
 
 // Personajes antiguos: puntos = 10 por nivel menos lo ya puesto en skills de puntos
 assert.strictEqual(initialSkillPoints({ stats: { level: 1 }, skills: {} }), 0);
@@ -57,8 +58,8 @@ acc.add('NAVIGATION', 25); acc.add('NAVIGATION', 25); acc.add('TAMING', 4); acc.
 assert.deepStrictEqual(acc.drain(), [{ skill: 'NAVIGATION', baseExp: 25, times: 2 }, { skill: 'TAMING', baseExp: 4, times: 1 }]);
 assert.strictEqual(acc.size, 0);
 
-// server.js: update_stats ya no acepta skills del cliente; tame_npc no usa data.taming
-const src = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+// update_stats ya no acepta skills del cliente; tame_npc no usa data.taming
+const src = readServerSource();
 const upd = src.slice(src.indexOf("socket.on('update_stats'"), src.indexOf("socket.on('update_stats'") + 6000);
 assert.ok(!/character\.skills\s*\[|Object\.assign\(character\.skills/.test(upd), 'update_stats no toca skills');
 assert.ok(!/data\?\.taming/.test(src), 'tame_npc no usa la skill del cliente');
