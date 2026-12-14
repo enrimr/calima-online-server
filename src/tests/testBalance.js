@@ -8,7 +8,7 @@ import { EXPERIENCE_TABLE } from '../config/experienceTable.js';
 import { EXTRA_MONSTER_TYPES, SPAWN_TABLE } from '../data/onlineSpawns.js';
 import { fightStats, simulateRun, SIM_CLASSES } from '../systems/BalanceSim.js';
 import { CLASS_START_STATS, CLASS_LEVEL_MODS, CLASS_ALIASES, resolveClass, classMaxStats } from '../config/classes.js';
-import { spellDamage } from '../config/balance.js';
+import { spellDamage, applyNpcDefense, npcMissChance, NPC_DEFENSE } from '../config/balance.js';
 import { CLASS_STARTING_KITS, startingInventory, startingEquipment } from '../config/startingKits.js';
 import { CLASS_PLAYSTYLE } from '../systems/BalanceSim.js';
 import { GAME_CONFIG } from '../config/gameConfig.js';
@@ -91,6 +91,17 @@ test('los hechizos escalan con el nivel', () => {
   assert.strictEqual(spellDamage('MAGIC_ARROW', 10, fixed), 8 + 30);
   assert.strictEqual(spellDamage('HEAL_WOUNDS', 10, fixed), null);
   assert.strictEqual(spellDamage('NOPE', 10, fixed), null);
+});
+
+test('los monstruos esquivan y se defienden (los hechizos no se esquivan)', () => {
+  const st = { defense: 20, magicDefense: 10, evasion: 15 };
+  assert.deepStrictEqual(applyNpcDefense(50, st, { level: 5, rand: () => 0 }), { damage: 0, missed: true });
+  assert.deepStrictEqual(applyNpcDefense(50, st, { level: 5, rand: () => 0.99 }), { damage: 45, missed: false });
+  assert.deepStrictEqual(applyNpcDefense(50, st, { level: 5, magic: true, rand: () => 0 }), { damage: 48, missed: false });
+  assert.strictEqual(applyNpcDefense(1, st, { rand: () => 0.99 }).damage, 1, 'mínimo 1');
+  assert.strictEqual(npcMissChance(15, 5), 0.10);
+  assert.strictEqual(npcMissChance(15, 30), 0, 'a nivel alto no esquiva');
+  assert.strictEqual(npcMissChance(99, 1), NPC_DEFENSE.MAX_MISS_PCT / 100);
 });
 
 test('partida simulada de cada clase: sin muertes y ritmo parecido al guerrero', () => {
