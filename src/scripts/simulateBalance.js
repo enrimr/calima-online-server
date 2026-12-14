@@ -3,9 +3,7 @@
  */
 import { MONSTER_BALANCE } from '../config/balance.js';
 import { fightStats, simulateRun, SIM_CLASSES, CLASS_PLAYSTYLE } from '../systems/BalanceSim.js';
-
-const NAMES = { 1: 'Goblin', 2: 'Araña Gigante', 3: 'Lobo Salvaje', 4: 'Goblin Bandido', 5: 'Lobo Sombrío',
-  6: 'Araña de Cueva', 7: 'Orco Guerrero', 8: 'Huargo de Montaña', 9: 'Tejedora Abisal', 10: 'Señor de la Guerra' };
+import { MONSTER_NAMES as NAMES } from '../systems/BalanceReport.js';
 
 console.log('== Combate a nivel de diseño (vida perdida por combate) ==');
 console.log('monstruo'.padEnd(20), 'nivel', 'sin arma', 'espada', 'esp.hierro+armadura');

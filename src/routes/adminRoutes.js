@@ -2,6 +2,7 @@ import express from 'express';
 import { getGameStats, getUsers, updateUser, banUser, getAllCharacters, updateCharacter, getActiveNPCs, regenerateNPCInstances } from '../controllers/adminController.js';
 import { listBots, createBot, updateBot, deleteBot, resurrectBot, teleportBot } from '../controllers/botController.js';
 import { getPvpEvent, startPvpEvent, stopPvpEvent } from '../controllers/pvpEventController.js';
+import { getBalance } from '../controllers/balanceController.js';
 import { protect, authorize } from '../middleware/auth.js';
 
 const router = express.Router();
@@ -41,6 +42,9 @@ router.post('/bots/:botId/resurrect', resurrectBot);
 router.post('/bots/:botId/teleport', teleportBot);
 
 // Evento «todos contra todos» en las ciudades (solo admin/moderator)
+// GET /api/admin/balance - Simulación de combates para el balanceo
+router.get('/balance', getBalance);
+
 router.get('/pvp-event', getPvpEvent);
 router.post('/pvp-event', startPvpEvent);
 router.delete('/pvp-event', stopPvpEvent);

@@ -16,9 +16,9 @@
  * wild: criatura salvaje de los mapas; el simulador de progresión no la toma como monstruo de referencia.
  */
 export const MONSTER_BALANCE = {
-  1:  { designLevel: 1,  level: 1,  hp: 60,  minHit: 4,  maxHit: 7,  defense: 2,  evasion: 5,  experience: 20,   gold: 18,  respawnTime: 15000 }, // Goblin
-  3:  { designLevel: 2,  level: 2,  hp: 60,  minHit: 5,  maxHit: 9,  defense: 3,  evasion: 6,  experience: 28,   gold: 22,  respawnTime: 18000 }, // Lobo Salvaje
-  2:  { designLevel: 3,  level: 3,  hp: 90,  minHit: 5,  maxHit: 8,  defense: 4,  evasion: 6,  experience: 40,   gold: 30,  respawnTime: 20000 }, // Araña Gigante
+  1:  { designLevel: 1,  level: 1,  hp: 75,  minHit: 4,  maxHit: 7,  defense: 2,  evasion: 5,  experience: 20,   gold: 18,  respawnTime: 15000 }, // Goblin
+  3:  { designLevel: 2,  level: 2,  hp: 75,  minHit: 5,  maxHit: 9,  defense: 3,  evasion: 6,  experience: 28,   gold: 22,  respawnTime: 18000 }, // Lobo Salvaje
+  2:  { designLevel: 3,  level: 3,  hp: 100,  minHit: 5,  maxHit: 8,  defense: 4,  evasion: 6,  experience: 40,   gold: 30,  respawnTime: 20000 }, // Araña Gigante
   4:  { designLevel: 6,  level: 6,  hp: 140, minHit: 5,  maxHit: 9,  defense: 6,  evasion: 8,  experience: 75,   gold: 40,  respawnTime: 25000 }, // Goblin Bandido
   5:  { designLevel: 9,  level: 9,  hp: 170, minHit: 7,  maxHit: 11, defense: 8,  evasion: 12, experience: 120,  gold: 50,  respawnTime: 25000 }, // Lobo Sombrío
   6:  { designLevel: 12, level: 12, hp: 240, minHit: 7,  maxHit: 12, defense: 9,  evasion: 14, experience: 180,  gold: 65,  respawnTime: 25000 }, // Araña de Cueva
@@ -28,8 +28,8 @@ export const MONSTER_BALANCE = {
   10: { designLevel: 28, level: 28, hp: 870, minHit: 14, maxHit: 24, defense: 26, evasion: 14, experience: 2500, gold: 300, respawnTime: 60000, boss: true }, // Señor de la Guerra Orco
   13: { designLevel: 13, level: 13, hp: 230, minHit: 8,  maxHit: 13, defense: 8,  evasion: 22, experience: 210,  gold: 60,  respawnTime: 25000 }, // Monoloco (ágil: esquiva mucho)
   // Criaturas salvajes de los mapas (antes solo existían en local en el cliente web)
-  14: { designLevel: 1,  level: 2,  hp: 50,  minHit: 4,  maxHit: 7,  defense: 1,  evasion: 3,  experience: 15,  gold: 12,  respawnTime: 15000, wild: true }, // Slime
-  15: { designLevel: 7,  level: 7,  hp: 110, minHit: 5,  maxHit: 8,  defense: 4,  evasion: 18, experience: 70,  gold: 30,  respawnTime: 20000, wild: true }, // Murciélago (rápido, esquiva)
+  14: { designLevel: 1,  level: 2,  hp: 60,  minHit: 4,  maxHit: 7,  defense: 1,  evasion: 3,  experience: 15,  gold: 12,  respawnTime: 15000, wild: true }, // Slime
+  15: { designLevel: 7,  level: 7,  hp: 130, minHit: 5,  maxHit: 8,  defense: 4,  evasion: 18, experience: 70,  gold: 30,  respawnTime: 20000, wild: true }, // Murciélago (rápido, esquiva)
   16: { designLevel: 11, level: 11, hp: 210, minHit: 8,  maxHit: 13, defense: 10, evasion: 6,  experience: 190, gold: 60,  respawnTime: 25000, wild: true }, // Oso Pardo
   17: { designLevel: 14, level: 14, hp: 280, minHit: 9,  maxHit: 14, defense: 12, evasion: 6,  experience: 250, gold: 70,  respawnTime: 30000, wild: true }, // Troll de las Cavernas
   18: { designLevel: 16, level: 16, hp: 260, minHit: 8,  maxHit: 14, defense: 10, evasion: 16, experience: 250, gold: 60,  respawnTime: 30000, wild: true }, // Cabra Montesa
@@ -60,8 +60,12 @@ export function applyMonsterBalance(def) {
 
 import { baseItemId, equipmentAffixes } from '../data/itemRarity.js';
 
-/** Daño cuerpo a cuerpo del jugador: 10-20 + 2/nivel + bonus del arma equipada. */
-export const PLAYER_MELEE = { min: 10, max: 20, perLevel: 2 };
+/**
+ * Daño cuerpo a cuerpo del jugador: 7-13 + 2,4/nivel (redondeado) + bonus del arma equipada.
+ * Antes 10-20 + 2/nivel: a nivel 1 se mataba a los monstruos de inicio en 3 golpes
+ * (informe de admin «Balanceo»); el +2,4/nivel recupera el daño a partir del nivel ~12.
+ */
+export const PLAYER_MELEE = { min: 7, max: 13, perLevel: 2.4 };
 
 /** Bonus de daño por arma (ids de js/systems/ItemTypes.js del web). Arma desconocida: DEFAULT_WEAPON_BONUS. */
 export const WEAPON_BONUS = {
@@ -90,7 +94,7 @@ export function weaponBonus(weaponId) {
 /** @param {number} level @param {string|null} weaponId @param {() => number} rand */
 export function playerMeleeDamage(level, weaponId, rand = Math.random) {
   const { min, max, perLevel } = PLAYER_MELEE;
-  return min + Math.floor(rand() * (max - min + 1)) + perLevel * (level || 1) + weaponBonus(weaponId);
+  return min + Math.floor(rand() * (max - min + 1)) + Math.round(perLevel * (level || 1)) + weaponBonus(weaponId);
 }
 
 /** % de reducción de daño por el equipo (objeto { slot: itemId }; se ignoran los slots desconocidos). */

@@ -34,6 +34,8 @@
     "test:party": "node src/tests/testPartyTrade.js",
     "test:spawn": "node src/tests/testSpawnPlacement.js",
     "sim:balance": "node src/scripts/simulateBalance.js",
+    "sim:report": "node src/scripts/balanceReport.js",
+    "test:balancereport": "node src/tests/testBalanceReport.js",
     "build:world": "node src/scripts/buildWorld.js",
     "seed:npcs": "node src/scripts/seedNPCs.js",
     "seed:npcs:local": "node src/scripts/seedNPCs.js --env=.env.local",
