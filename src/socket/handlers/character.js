@@ -72,7 +72,17 @@ export default function registerCharacterHandlers(socket, ctx) {
         // Justicia si le ha matado un guardia (reduce la criminalidad)
         const reduction = guardSystem.onPlayerDied(socket.id);
         if (reduction > 0) character.criminalStatus = player.criminalStatus;
-        
+
+        // Los demás del mapa lo ven morir (como en PvP); el propio cliente ya ha entrado en modo fantasma
+        socket.to(player.map).emit('player_state_changed', {
+          socketId: socket.id,
+          username: player.username,
+          isGhost: true,
+          isAlive: false,
+          hp: 0,
+          reason: 'death'
+        });
+
         console.log(`✅ Limpieza de NPCs completada para ${player.username}`);
       }
     }
