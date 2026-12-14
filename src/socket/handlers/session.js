@@ -1,4 +1,5 @@
 // ===== SESIÓN: entrar al juego, moverse, puertas, trabajo visible, misión de bienvenida y desconexión =====
+import { withStarterSpells } from '../../systems/SpellRules.js';
 import { GAME_CONFIG } from '../../config/gameConfig.js';
 import { TUTORIAL_QUEST, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from '../../systems/Tutorial.js';
 import { ensureSkillPoints, SAIL_SKILL_EXP } from '../../systems/SkillTraining.js';
@@ -11,7 +12,7 @@ export default function registerSessionHandlers(socket, ctx) {
   const {
     io, Character, connectedPlayers, characterSockets, adminLockedSockets,
     mapManager, npcManager, guardSystem, petSystem, partySystem, tradeSystem, statusEffects, pvpEvent,
-    getPlayersInMap, sendDoorsState, accrueSkill, flushSkillAccrual, tutorialEvent, serial
+    getPlayersInMap, sendDoorsState, sendGroundState, accrueSkill, flushSkillAccrual, tutorialEvent, serial
   } = ctx;
 
   // Unirse al juego con un personaje
@@ -100,6 +101,8 @@ export default function registerSessionHandlers(socket, ctx) {
       }
       // Cola del socket (serial): lo que guarda el personaje va en orden con update_stats
       playerData.enqueue = fn => serial(fn)();
+      // Ya entra muerto: su muerte (y la caída de objetos) ya se procesó
+      playerData.deathHandled = playerData.isGhost;
       connectedPlayers.set(socket.id, playerData);
       // Si se desconectó estando en un grupo y su hueco sigue guardado, vuelve a él
       partySystem.reconnect(socket.id, playerData.username);
@@ -122,6 +125,10 @@ export default function registerSessionHandlers(socket, ctx) {
       // Obtener lista de NPCs en el mapa
       const npcsInMap = await npcManager.getNPCsInMap(playerData.map);
       console.log(`📋 [${socket.id}] NPCs en el mapa ${playerData.map}: ${npcsInMap.length}`);
+
+      // Personajes creados antes de guardar los hechizos iniciales: se los mostramos igual (el servidor ya los conoce)
+      const spellList = withStarterSpells(character.spells);
+      if (spellList.length !== (character.spells || []).length) character.spells = spellList;
 
       // Preparar datos para game_joined
       const gameJoinedData = {
@@ -146,6 +153,7 @@ export default function registerSessionHandlers(socket, ctx) {
       socket.emit('skills_sync', { skills: character.toObject().skills || {}, skillExp: character.skillExp || {}, skillPoints: character.skillPoints ?? 0 });
       guardSystem.sendState(socket.id, playerData.map);
       sendDoorsState(socket, playerData.map);
+      sendGroundState(socket, playerData.map);
       // Mascota del Domador guardada: vuelve con su dueño
       petSystem.restore(socket.id, playerData, character.toObject().pet || null)
         .catch(err => console.error('Error restaurando mascota:', err.message));
@@ -270,6 +278,7 @@ export default function registerSessionHandlers(socket, ctx) {
         });
         guardSystem.sendState(socket.id, map);
         sendDoorsState(socket, map);
+        sendGroundState(socket, map);
         
         console.log(`🗺️ ${player.username} cambió de ${oldMap} a ${map}, enviando lista de ${playersInMap.length} jugadores y ${npcsInNewMap.length} NPCs`);
       }

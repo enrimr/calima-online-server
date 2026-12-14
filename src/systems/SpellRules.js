@@ -23,6 +23,13 @@ export const SPELL_RULES = {
 // Hechizos con los que empieza todo personaje (initMagicSystem del web)
 export const STARTER_SPELLS = ['MAGIC_ARROW', 'HEAL_WOUNDS', 'ANTIDOTE'];
 export const MAX_SPELLS = 10;
+
+/** Lista guardada con los hechizos iniciales delante si faltan ([{spellId, slot}]) */
+export function withStarterSpells(spells) {
+  const list = (Array.isArray(spells) ? spells : []).filter(s => SPELL_RULES[idOf(s)]).map(s => idOf(s));
+  const ids = [...STARTER_SPELLS.filter(id => !list.includes(id)), ...list].slice(0, MAX_SPELLS);
+  return ids.map((spellId, i) => ({ spellId, slot: i + 1 }));
+}
 // Se acepta el lanzamiento si ha pasado este porcentaje del enfriamiento (latencia)
 export const COOLDOWN_SLACK = 0.8;
 

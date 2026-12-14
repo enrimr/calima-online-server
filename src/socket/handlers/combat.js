@@ -517,6 +517,7 @@ export default function registerCombatHandlers(socket, ctx) {
       player.hp = character.stats.hp;
       player.isAlive = true;
       player.isGhost = false;
+      player.deathHandled = false;
       console.log(`⛪ ${player.username} resucitado: HP=${player.hp}/${player.maxHp}`);
 
       socket.emit('resurrect_result', { success: true, hp: player.hp, maxHp: player.maxHp });
