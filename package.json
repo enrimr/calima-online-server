@@ -37,6 +37,7 @@
     "sim:balance": "node src/scripts/simulateBalance.js",
     "sim:report": "node src/scripts/balanceReport.js",
     "test:balancereport": "node src/tests/testBalanceReport.js",
+    "test:worldcatalog": "node src/tests/testWorldCatalog.js",
     "build:world": "node src/scripts/buildWorld.js",
     "seed:npcs": "node src/scripts/seedNPCs.js",
     "seed:npcs:local": "node src/scripts/seedNPCs.js --env=.env.local",
