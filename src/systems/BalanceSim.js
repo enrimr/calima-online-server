@@ -9,7 +9,7 @@
  *  - subida de nivel por clase (config/classes.js = Character.levelUp) y tabla de EXP por nivel;
  *  - cada clase juega según su estilo (CLASS_PLAYSTYLE): cuerpo a cuerpo, arco o hechizos.
  */
-import { MONSTER_BALANCE, playerMeleeDamage, applyArmor, applyNpcDefense, SHOP_REFERENCE, SPELL_BALANCE, spellDamage } from '../config/balance.js';
+import { MONSTER_BALANCE, playerMeleeDamage, applyArmor, applyNpcDefense, SHOP_REFERENCE, SPELL_BALANCE, spellDamage, DRAGON_BREATH, breathDamage } from '../config/balance.js';
 import { classMaxStats, resolveClass } from '../config/classes.js';
 import { getExpForNextLevel } from '../config/experienceTable.js';
 import { startingKit } from '../config/startingKits.js';
@@ -82,6 +82,7 @@ export function fight({ level, hp, weapon = null, equipment = {}, typeId, rand, 
   let npcHp = m.hp, t = 0, taken = 0, manaLeft = mana, arrows = 0, hits = 0;
   let nextPlayer = 0, nextNpc = NPC_FIRST_ATTACK + (atRange ? APPROACH_SECONDS : 0);
   const ready = {};
+  let nextBreath = 0; // los dragones abren con su llamarada
   while (npcHp > 0 && hp - taken > 0) {
     if (nextPlayer <= nextNpc) {
       t = nextPlayer;
@@ -100,8 +101,15 @@ export function fight({ level, hp, weapon = null, equipment = {}, typeId, rand, 
       npcHp -= applyNpcDefense(dmg, mStats, { level, magic, rand }).damage; hits++; nextPlayer += PLAYER_ATTACK_EVERY;
     } else {
       t = nextNpc;
-      const raw = m.minHit + Math.floor(rand() * (m.maxHit - m.minHit + 1));
-      taken += applyArmor(raw, equipment); nextNpc += NPC_ATTACK_EVERY;
+      const breath = DRAGON_BREATH[typeId];
+      if (breath && t >= nextBreath) {
+        taken += applyArmor(breathDamage(typeId, m.minHit, m.maxHit, rand), equipment);
+        nextBreath = t + breath.cooldownMs / 1000;
+      } else {
+        const raw = m.minHit + Math.floor(rand() * (m.maxHit - m.minHit + 1));
+        taken += applyArmor(raw, equipment);
+      }
+      nextNpc += NPC_ATTACK_EVERY;
     }
   }
   return { won: npcHp <= 0, damageTaken: taken, seconds: t, manaUsed: mana - manaLeft, arrows, hits };

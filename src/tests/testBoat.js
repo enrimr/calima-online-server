@@ -38,7 +38,7 @@ let row = 0;
 while (base[row][29] === 1) row++;
 assert.ok(row > 3 && mm.isWalkable('dragon_isle', 29, row), 'playa de desembarco al final de la ruta');
 
-assert.deepStrictEqual(SPAWN_TABLE.dragon_isle, [[11, 6], [12, 1]]);
+assert.deepStrictEqual(SPAWN_TABLE.dragon_isle, [[11, 6], [12, 1], [36, 4]]);
 const lion = EXTRA_MONSTER_TYPES.find(t => t.npcTypeId === 11);
 const dragon = EXTRA_MONSTER_TYPES.find(t => t.npcTypeId === 12);
 assert.strictEqual(getMonsterLook(lion), 'lion');

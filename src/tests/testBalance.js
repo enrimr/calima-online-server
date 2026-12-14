@@ -12,6 +12,7 @@ import { spellDamage, applyNpcDefense, npcMissChance, NPC_DEFENSE } from '../con
 import { CLASS_STARTING_KITS, startingInventory, startingEquipment } from '../config/startingKits.js';
 import { CLASS_PLAYSTYLE } from '../systems/BalanceSim.js';
 import { GAME_CONFIG } from '../config/gameConfig.js';
+import { DRAGON_BREATH, canBreathe, breathDamage } from '../config/balance.js';
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log(`✅ ${name}`); };
@@ -157,6 +158,26 @@ test('el kit de inicio ayuda sin acelerar la partida ni dar muertes', () => {
     const h = r => r.levels[r.levels.length - 1].totalMinutes / 60;
     assert.strictEqual(kit.stats.deaths, 0, `${c}: muertes`);
     assert(h(kit) <= h(bare) + 0.05 && h(kit) >= h(bare) * 0.85, `${c}: ${h(bare).toFixed(2)} h -> ${h(kit).toFixed(2)} h`);
+  }
+});
+
+test('los dragones escupen fuego a distancia con recarga', () => {
+  for (const id of [12, 24, 36, 37]) assert(DRAGON_BREATH[id] && MONSTER_BALANCE[id], `dragón ${id} sin aliento`);
+  assert(canBreathe(24, 4, 0, 10000));
+  assert(!canBreathe(24, 6, 0, 10000), 'fuera de alcance');
+  assert(!canBreathe(24, 2, 5000, 10000), 'en recarga');
+  assert(canBreathe(24, 2, 1000, 10000));
+  assert(!canBreathe(7, 1, 0, 10000), 'un orco no escupe fuego');
+  assert.strictEqual(breathDamage(24, 18, 30, () => 0), Math.round(18 * DRAGON_BREATH[24].mult));
+  assert.strictEqual(breathDamage(7, 9, 15, () => 0), 9);
+});
+
+test('los dragones jefe son más duros que antes pero vencibles con buen equipo', () => {
+  const gold = { shield: 'SHIELD_IRON', helmet: 'HELMET_FULL', armor: 'ARMOR_PLATE' };
+  for (const [id, level] of [[24, 32], [37, 36]]) {
+    const r = fightStats({ level, typeId: id, weapon: 'SWORD_IRON', equipment: gold, n: 200 });
+    assert(r.winRate >= 0.9, `dragón ${id}: gana ${r.winRate}`);
+    assert(r.hpLossPct >= 30, `dragón ${id} demasiado fácil: ${r.hpLossPct.toFixed(1)}%`);
   }
 });
 

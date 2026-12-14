@@ -49,10 +49,18 @@ export const EXTRA_MONSTER_TYPES = [
   enemy(21, 'Gigante de Montaña', 'Un gigante que lanza golpes devastadores en las alturas', 301, 23, 370, 12, 20, 18, 8, 540, 100, 40000),
   enemy(22, 'Gólem de Piedra', 'Un gólem de roca viva, lento pero durísimo', 301, 24, 410, 11, 18, 24, 4, 600, 100, 35000),
   enemy(23, 'Guardián Ancestral', 'Un antiguo guardián que protege lo más profundo de la montaña', 301, 28, 440, 12, 20, 24, 10, 800, 140, 45000),
-  enemy(24, 'Dragón', 'Un dragón que anida en la cima de la montaña', 301, 30, 1150, 16, 26, 28, 12, 3500, 450, 120000),
+  enemy(24, 'Dragón', 'Un dragón que anida en la cima de la montaña y escupe fuego a distancia', 301, 30, 1500, 18, 30, 30, 12, 4500, 600, 120000),
+  // Nuevos enemigos (ver MONSTER_LOOKS para el dibujo)
+  enemy(31, 'Esqueleto', 'Huesos animados que custodian criptas y mazmorras con una espada oxidada', 301, 15, 270, 9, 15, 12, 8, 260, 65, 30000),
+  enemy(32, 'Escorpión Gigante', 'Un escorpión del tamaño de un perro que acecha bajo la arena; su aguijón envenena', 302, 6, 140, 5, 9, 7, 6, 75, 40, 25000, { canPoison: true, poisonDamage: 3 }),
+  enemy(33, 'Cangrejo Gigante', 'Un cangrejo de caparazón duro que pellizca a quien pisa su playa', 302, 3, 95, 5, 8, 5, 4, 38, 26, 18000),
+  enemy(34, 'Elemental de Hielo', 'Un espíritu de escarcha que flota por las cumbres heladas', 302, 26, 470, 12, 20, 22, 14, 700, 120, 40000),
+  enemy(35, 'Demonio de Lava', 'Un demonio alado que surge de los ríos de lava del volcán', 301, 21, 360, 11, 18, 17, 12, 470, 90, 35000),
+  enemy(36, 'Dragoncillo', 'Una cría de dragón, rápida y rabiosa, que ya escupe pequeñas llamaradas', 301, 25, 420, 11, 19, 20, 16, 640, 110, 40000),
+  enemy(37, 'Dragón de Magma', 'Un dragón de escamas negras y venas de lava que domina el cráter del volcán', 301, 34, 2000, 20, 32, 30, 10, 7000, 1200, 180000),
   // Isla del Dragón (solo se llega navegando en barca)
   enemy(11, 'León Fiero', 'Un león enorme y feroz que caza en la Isla del Dragón', 303, 32, 950, 18, 30, 24, 22, 1800, 260, 45000),
-  enemy(12, 'Gran Dragón Ancestral', 'Un dragón gigantesco que duerme en la guarida de ceniza de la isla', 301, 40, 4000, 30, 50, 34, 10, 12000, 2500, 300000)
+  enemy(12, 'Gran Dragón Ancestral', 'Un dragón gigantesco que duerme en la guarida de ceniza de la isla; su aliento abrasa a distancia', 301, 40, 5500, 34, 56, 36, 10, 16000, 3500, 300000)
 ];
 EXTRA_MONSTER_TYPES.forEach(applyMonsterBalance);
 
@@ -107,6 +115,7 @@ export const MONSTER_LOOKS = {
   11: 'lion', 12: 'great_dragon', 13: 'monoloco',
   14: 'slime', 15: 'bat', 16: 'bear', 17: 'cave_troll', 18: 'mountain_goat', 19: 'troll',
   20: 'mountain_troll', 21: 'mountain_giant', 22: 'cave_golem', 23: 'ancient_guardian', 24: 'dragon',
+  31: 'skeleton', 32: 'scorpion', 33: 'crab', 34: 'elemental', 35: 'demon', 36: 'wyrmling', 37: 'magma_dragon',
   25: 'horse', 26: 'chicken', 27: 'bird', 28: 'worm', 29: 'cow', 30: 'sheep',
   100: 'priest'
 };
@@ -132,23 +141,23 @@ export const SPAWN_TABLE = {
   dark_forest_east:     [[5, 4], [6, 4], [13, 4]],
   forest_cave:          [[6, 7], [5, 2], [15, 8], [17, 2]],
   dark_forest_north:    [[5, 4], [6, 3], [7, 1], [16, 5]],
-  forest_crypt:         [[7, 4], [6, 3], [17, 3], [15, 6]],
+  forest_crypt:         [[7, 4], [6, 3], [17, 3], [15, 6], [31, 5]],
   mountain_pass_lower:  [[7, 5], [8, 2], [18, 8], [19, 2]],
   mountain_pass_middle: [[7, 4], [8, 3], [18, 6], [19, 3]],
-  mountain_pass_upper:  [[8, 4], [7, 3], [19, 4], [21, 1]],
-  mountain_dungeon:     [[8, 4], [9, 3], [20, 6], [22, 4]],
+  mountain_pass_upper:  [[8, 4], [7, 3], [19, 4], [21, 1], [34, 2]],
+  mountain_dungeon:     [[8, 4], [9, 3], [20, 6], [22, 4], [31, 3]],
   mountain_dungeon_deep:[[9, 5], [8, 2], [22, 5], [20, 4], [23, 1]],
-  mountain_peak:        [[9, 3], [8, 2], [10, 1], [21, 3], [23, 2], [24, 1]],
-  sunny_coast:          [[1, 4], [3, 3], [14, 6]],
-  desert_ruins:         [[4, 4], [2, 3], [3, 2]],
-  volcano_crater:       [[7, 4], [8, 3], [19, 4], [21, 1]],
-  dragon_isle:          [[11, 6], [12, 1]],
+  mountain_peak:        [[9, 3], [8, 2], [10, 1], [21, 3], [23, 2], [24, 1], [34, 3], [36, 2]],
+  sunny_coast:          [[1, 4], [3, 3], [14, 6], [33, 6]],
+  desert_ruins:         [[4, 4], [2, 3], [3, 2], [32, 5]],
+  volcano_crater:       [[7, 4], [8, 3], [19, 4], [21, 1], [35, 4], [36, 3], [37, 1]],
+  dragon_isle:          [[11, 6], [12, 1], [36, 4]],
   // Mapas intermedios inspirados en Canarias
   tamadaba_pines:       [[3, 4], [2, 3], [4, 2], [14, 4]],
-  maspalomas_dunes:     [[4, 4], [2, 3], [14, 4]],
+  maspalomas_dunes:     [[4, 4], [2, 3], [14, 4], [32, 3]],
   garajonay_forest:     [[6, 3], [5, 3], [13, 3], [16, 3]],
   roque_nublo:          [[5, 3], [16, 4], [18, 5], [7, 2]],
-  masca_ravine:         [[7, 4], [18, 6], [19, 2]]
+  masca_ravine:         [[7, 4], [18, 6], [19, 2], [35, 2]]
 };
 
 /**

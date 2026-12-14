@@ -2,7 +2,7 @@ import NPC from '../models/NPC.js';
 import NPCInstance from '../models/NPCInstance.js';
 import Character from '../models/Character.js';
 import { applyClassModifier } from '../config/experienceTable.js';
-import { MONSTER_BALANCE, applyMonsterBalance, applyArmor } from '../config/balance.js';
+import { MONSTER_BALANCE, applyMonsterBalance, applyArmor, DRAGON_BREATH, canBreathe, breathDamage } from '../config/balance.js';
 import { v4 as uuidv4 } from 'uuid';
 import { equipmentAffixes } from '../data/itemRarity.js';
 import { getDetectionRange, rollMonsterLoot, CHASE_LEASH_EXTRA } from '../data/monsterLoot.js';
@@ -584,6 +584,12 @@ class NPCManager {
       return;
     }
 
+    // Dragones: llamarada de fuego a distancia (ver DRAGON_BREATH)
+    if (canBreathe(npcType.npcTypeId, distance, npcData.lastBreath, now)) {
+      this.breathFire(instanceId, target, now);
+      return;
+    }
+
     if (distance > attackRange) {
       // Fuera de rango, perseguir
       await this.chaseTarget(instanceId, target);
@@ -629,6 +635,48 @@ class NPCManager {
     if (this.statusEffects) {
       this.statusEffects.maybePoisonFromNPC(instance.target.id, npcType);
     }
+  }
+
+  /**
+   * Llamarada de un dragón: avisa (npc_breath_charge), espera `windupMs` y quema al objetivo
+   * si sigue vivo, en el mapa y a su alcance. Cuenta como su ataque de ese turno.
+   */
+  breathFire(instanceId, target, now = Date.now()) {
+    const npcData = this.activeNPCs.get(instanceId);
+    if (!npcData) return;
+    const { instance, npcType } = npcData;
+    const breath = DRAGON_BREATH[npcType.npcTypeId];
+    if (!breath) return;
+    npcData.lastBreath = now;
+    npcData.lastAttack = now + breath.windupMs;
+    const socketId = instance.target.id;
+    const map = instance.position.map;
+    this.io.to(map).emit('npc_breath_charge', {
+      instanceId, npcName: npcType.name, targetSocketId: socketId,
+      from: { x: instance.position.x, y: instance.position.y },
+      to: { x: target.position.x, y: target.position.y }, windupMs: breath.windupMs
+    });
+    const fire = () => {
+      const data = this.activeNPCs.get(instanceId);
+      if (!data || !data.instance.state.isAlive) return;
+      const t = this.getPlayer(socketId);
+      if (!t || t.map !== map || t.isGhost || !t.isAlive || t.hp <= 0) return;
+      const d = Math.hypot(t.position.x - data.instance.position.x, t.position.y - data.instance.position.y);
+      const hit = d <= breath.range + 1.5; // se esquiva alejándose durante la toma de aire
+      const damage = hit ? applyArmor(breathDamage(npcType.npcTypeId, npcType.stats.minHit || 1, npcType.stats.maxHit || 5), t.equipment) : 0;
+      if (hit && typeof t.hp === 'number') t.hp = Math.max(0, t.hp - damage);
+      this.io.to(map).emit('npc_combat_action', {
+        instanceId, npcName: npcType.name, targetSocketId: socketId, targetName: t.username,
+        damage, ability: 'fire_breath', missed: !hit,
+        from: { x: data.instance.position.x, y: data.instance.position.y }, to: { x: t.position.x, y: t.position.y }
+      });
+      if (hit) {
+        this.io.to(socketId).emit('npc_attacked_player', {
+          instanceId, npcName: npcType.name, damage, ability: 'fire_breath', timestamp: Date.now()
+        });
+      }
+    };
+    if (breath.windupMs > 0) setTimeout(fire, breath.windupMs); else fire();
   }
 
   /** Ataque de un NPC a otro NPC (hoy solo a mascotas de Domador, que le atacaron antes) */
