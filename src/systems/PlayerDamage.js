@@ -29,3 +29,19 @@ export async function applyPlayerDamage(Character, characterId, damage) {
   );
   return { ok: true, hp: 0, died: true };
 }
+
+// Campos del defensor que usa el combate PvP (solo lectura: no hace falta el documento entero)
+export const DEFENDER_FIELDS = 'stats.level stats.hp stats.maxHp equipment.shield criminalStatus';
+
+/**
+ * Carga atacante y defensor de un golpe PvP en paralelo (antes eran dos lecturas en serie).
+ * El atacante es documento completo (se cobra maná/flechas y se guarda la criminalidad);
+ * el defensor, solo los campos necesarios y sin hidratar.
+ * @returns {Promise<[object|null, object|null]>}
+ */
+export function loadCombatants(Character, attackerId, defenderId) {
+  return Promise.all([
+    Character.findById(attackerId),
+    Character.findById(defenderId).select(DEFENDER_FIELDS).lean()
+  ]);
+}
