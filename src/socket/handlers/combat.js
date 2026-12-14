@@ -11,6 +11,7 @@ import { outOfAttackRange, xy, resolveAttackType, attackRange, ATTACK_RANGE } fr
 import { chargeSpell, refundSpell } from '../../systems/SpellRules.js';
 import { applyPlayerDamage, defenderFromMemory } from '../../systems/PlayerDamage.js';
 import { useArrow } from '../../systems/Ammo.js';
+import { isHidden } from '../../systems/Hiding.js';
 
 // Cadencia mínima entre golpes PvP: el cliente espera 1,5 s; el servidor rechaza ráfagas (margen para la latencia)
 const PVP_ATTACK_MIN_INTERVAL_MS = 700;
@@ -26,7 +27,7 @@ function tooManyAttacks(attacker, now) {
 export default function registerCombatHandlers(socket, ctx) {
   const {
     io, Character, connectedPlayers, npcManager, mapManager, guardSystem, statusEffects,
-    botManager, pvpEvent, characterAction
+    botManager, pvpEvent, characterAction, revealPlayer
   } = ctx;
 
   // ===== COMBAT PVP SYSTEM =====
@@ -41,6 +42,8 @@ export default function registerCombatHandlers(socket, ctx) {
       }
 
       const { targetSocketId, weaponType, position } = data;
+      // 🥷 Atacar te descubre
+      revealPlayer(socket.id, 'attack');
       
       console.log(`\n⚔️ ===== INTENTO DE ATAQUE PVP =====`);
       console.log(`Atacante: ${attacker.username} (${socket.id})`);
@@ -92,6 +95,12 @@ export default function registerCombatHandlers(socket, ctx) {
           success: false,
           reason: 'No puedes atacar a un fantasma'
         });
+        return;
+      }
+
+      // 🥷 A un jugador oculto no se le ve
+      if (isHidden(defender)) {
+        socket.emit('player_attack_result', { success: false, reason: 'No ves a ese jugador' });
         return;
       }
 
@@ -309,6 +318,7 @@ export default function registerCombatHandlers(socket, ctx) {
       }
 
       const { instanceId, weaponType, position } = data;
+      revealPlayer(socket.id, 'attack');
       if (npcManager.activeNPCs.get(instanceId)?.isPet) {
         socket.emit('attack_npc_result', { success: false, instanceId, isPet: true, reason: 'No puedes atacar a la mascota de un jugador' });
         return;
@@ -458,6 +468,7 @@ export default function registerCombatHandlers(socket, ctx) {
       const id = String(data && data.instanceId);
       const spellId = data && data.spellId;
       const caster = connectedPlayers.get(socket.id);
+      if (caster) revealPlayer(socket.id, 'attack');
       if (!caster || !STATUS_SPELLS[spellId]) {
         socket.emit('attack_npc_result', { success: false, instanceId: id, message: 'Hechizo desconocido' });
         return;

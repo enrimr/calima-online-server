@@ -6,11 +6,12 @@ import { spendSkillPoint, tameAttemptExp } from '../../systems/SkillTraining.js'
 import { isTameable, tameChance, TAME_RANGE } from '../../systems/Professions.js';
 import { checkFactionChange } from '../../systems/FactionRules.js';
 import { GAME_CONFIG } from '../../config/gameConfig.js';
+import { canTryHide, attemptHide, isHidden } from '../../systems/Hiding.js';
 
 export default function registerCharacterHandlers(socket, ctx) {
   const {
     Character, connectedPlayers, adminLockedSockets, npcManager, guardSystem, petSystem,
-    trainSkill, acceptReportedInventory, characterAction
+    trainSkill, acceptReportedInventory, characterAction, io, revealPlayer
   } = ctx;
 
   // Guardado periódico del cliente: vida/maná/oro (con límites), estado, inventario, equipo y hechizos
@@ -227,6 +228,29 @@ export default function registerCharacterHandlers(socket, ctx) {
       if (dist > TAME_RANGE) return fail({ reason: 'too_far', name });
       if (npcData.isPet) return fail({ reason: 'is_pet', name, owner: npcData.ownerName });
       return { npcData, npcType, name };
+    }
+  }));
+
+  // 🥷 Ocultarse: {} → 'hide_result' {success, hidden, reason?, durationMs?, until?, chance?}.
+  // Si ya estás oculto, vuelves a ser visible. Ocultarse (stealth) sube con puntos de habilidad.
+  socket.on('hide', characterAction('hide', ({ player, character }) => {
+    const skill = Math.max(0, Number(character.skills?.stealth) || 0);
+    const r = attemptHide(player, skill);
+    if (r.success) io.to(player.map).emit('player_hidden', { socketId: socket.id, hidden: true });
+    socket.emit('hide_result', {
+      success: r.success, hidden: r.success, chance: r.chance,
+      ...(r.success ? { durationMs: r.durationMs, until: r.until } : { reason: 'failed' })
+    });
+  }, {
+    before: (player) => {
+      if (isHidden(player)) {
+        revealPlayer(socket.id, 'manual');
+        socket.emit('hide_result', { success: true, hidden: false, reason: 'manual' });
+        return false;
+      }
+      const check = canTryHide(player);
+      if (!check.ok) { socket.emit('hide_result', { success: false, hidden: false, reason: check.reason }); return false; }
+      return true;
     }
   }));
 
