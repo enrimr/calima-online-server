@@ -38,11 +38,45 @@ export const MONSTER_BALANCE = {
   21: { designLevel: 22, level: 23, hp: 370, minHit: 12, maxHit: 20, defense: 18, evasion: 8,  experience: 540, gold: 100, respawnTime: 40000, wild: true }, // Gigante de Montaña
   22: { designLevel: 24, level: 24, hp: 410, minHit: 11, maxHit: 18, defense: 24, evasion: 4,  experience: 600, gold: 100, respawnTime: 35000, wild: true }, // Gólem de Piedra
   23: { designLevel: 27, level: 28, hp: 440, minHit: 12, maxHit: 20, defense: 24, evasion: 10, experience: 800, gold: 140, respawnTime: 45000, wild: true }, // Guardián Ancestral
-  24: { designLevel: 30, level: 30, hp: 1150, minHit: 16, maxHit: 26, defense: 28, evasion: 12, experience: 3500, gold: 450, respawnTime: 120000, boss: true, wild: true }, // Dragón (cima de la montaña)
+  24: { designLevel: 30, level: 30, hp: 1500, minHit: 18, maxHit: 30, defense: 30, evasion: 12, experience: 4500, gold: 600, respawnTime: 120000, boss: true, wild: true }, // Dragón (cima de la montaña, aliento de fuego)
+  // Nuevos enemigos
+  31: { designLevel: 15, level: 15, hp: 270, minHit: 9,  maxHit: 15, defense: 12, evasion: 8,  experience: 260, gold: 65,  respawnTime: 30000 }, // Esqueleto
+  32: { designLevel: 6,  level: 6,  hp: 140, minHit: 5,  maxHit: 9,  defense: 7,  evasion: 6,  experience: 75,  gold: 40,  respawnTime: 25000 }, // Escorpión Gigante (veneno)
+  33: { designLevel: 3,  level: 3,  hp: 95,  minHit: 5,  maxHit: 8,  defense: 5,  evasion: 4,  experience: 38,  gold: 26,  respawnTime: 18000 }, // Cangrejo Gigante
+  34: { designLevel: 26, level: 26, hp: 470, minHit: 12, maxHit: 20, defense: 22, evasion: 14, experience: 700, gold: 120, respawnTime: 40000 }, // Elemental de Hielo
+  35: { designLevel: 21, level: 21, hp: 360, minHit: 11, maxHit: 18, defense: 17, evasion: 12, experience: 470, gold: 90,  respawnTime: 35000 }, // Demonio de Lava
+  36: { designLevel: 25, level: 25, hp: 420, minHit: 11, maxHit: 19, defense: 20, evasion: 16, experience: 640, gold: 110, respawnTime: 40000 }, // Dragoncillo (llamarada)
+  37: { designLevel: 34, level: 34, hp: 2000, minHit: 20, maxHit: 32, defense: 30, evasion: 10, experience: 7000, gold: 1200, respawnTime: 180000, boss: true }, // Dragón de Magma (volcán, aliento de fuego)
   // Isla del Dragón (solo en barca): zona post-final, muy difícil
   11: { designLevel: 32, level: 32, hp: 950,  minHit: 18, maxHit: 30, defense: 24, evasion: 22, experience: 1800,  gold: 260,  respawnTime: 45000, hardZone: true }, // León Fiero
-  12: { designLevel: 40, level: 40, hp: 4000, minHit: 30, maxHit: 50, defense: 34, evasion: 10, experience: 12000, gold: 2500, respawnTime: 300000, boss: true } // Gran Dragón Ancestral
+  12: { designLevel: 40, level: 40, hp: 5500, minHit: 34, maxHit: 56, defense: 36, evasion: 10, experience: 16000, gold: 3500, respawnTime: 300000, boss: true } // Gran Dragón Ancestral
 };
+
+/**
+ * Aliento de fuego de los dragones: además del mordisco, cada `cooldownMs` lanzan una llamarada
+ * que alcanza hasta `range` casillas (también cuerpo a cuerpo) y hace `mult` veces su golpe normal.
+ * Antes de soltarla el dragón «toma aire» (`windupMs`): el cliente lo avisa para poder apartarse.
+ */
+export const DRAGON_BREATH = {
+  24: { range: 4, cooldownMs: 9000,  mult: 1.6, windupMs: 900 },  // Dragón
+  12: { range: 5, cooldownMs: 8000,  mult: 1.8, windupMs: 900 },  // Gran Dragón Ancestral
+  36: { range: 3, cooldownMs: 12000, mult: 1.3, windupMs: 700 },  // Dragoncillo
+  37: { range: 5, cooldownMs: 9000,  mult: 1.7, windupMs: 900 }   // Dragón de Magma
+};
+
+/** ¿Puede escupir fuego ya? (tipo con aliento, objetivo a su alcance y recarga lista) */
+export function canBreathe(npcTypeId, distance, lastBreathAt, now = Date.now()) {
+  const b = DRAGON_BREATH[npcTypeId];
+  if (!b || !(distance <= b.range + 0.5)) return false;
+  return !lastBreathAt || now - lastBreathAt >= b.cooldownMs;
+}
+
+/** Daño bruto (antes de armadura) de la llamarada */
+export function breathDamage(npcTypeId, minHit, maxHit, rand = Math.random) {
+  const b = DRAGON_BREATH[npcTypeId];
+  const raw = minHit + Math.floor(rand() * (maxHit - minHit + 1));
+  return b ? Math.round(raw * b.mult) : raw;
+}
 
 /** Copia stats/recompensas/reaparición de MONSTER_BALANCE sobre una definición de tipo de NPC (muta y devuelve def). */
 export function applyMonsterBalance(def) {
