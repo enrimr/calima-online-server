@@ -381,6 +381,7 @@ setTimeout(async () => {
     
     // Hacer NPCManager disponible globalmente para controllers
     app.locals.npcManager = npcManager;
+    app.locals.guardSystem = guardSystem;
   } catch (error) {
     console.error('❌ Error al inicializar sistemas:', error);
   }
