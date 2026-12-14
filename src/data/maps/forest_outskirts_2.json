@@ -4,7 +4,7 @@
   "type": "forest",
   "safeZone": false,
   "worldPosition": {
-    "x": 3,
+    "x": 5,
     "y": 10
   },
   "layers": {
@@ -183,7 +183,7 @@
   "adjacentMaps": {
     "west": "training_fields",
     "east": "forest_outskirts_3",
-    "south": "sunny_coast"
+    "south": "fields_east_pasture"
   },
   "enemies": {
     "enabled": true,

@@ -35,6 +35,10 @@
  *                                                         ≈ (by sea: needs a boat)
  *                                                    dragon_isle
  *
+ * Ullathorpe (newbie_city) is ringed by two levels of farmland (fields_*, see ULLA_FIELDS) to
+ * the west, north and south; the southern fields lead down to the desert row and the coast,
+ * which sits two rows further south than the drawing above suggests.
+ *
  * Intermediate maps between towns are inspired by the Canary Islands: Pinar de Tamadaba,
  * Roque Nublo, Barranco de Masca, Laurisilva de Garajonay and Dunas de Maspalomas.
  *
@@ -469,6 +473,46 @@ function underground(id, def) {
   return g;
 }
 
+/**
+ * Farmland around Ullathorpe: open meadow with a few trees, ponds and farm plots
+ * (ploughed furrows ringed by hedges with gaps) so it reads as cultivated countryside.
+ */
+function farmland(id, def) {
+  const rand = rng(id);
+  const g = grid(T.GRASS);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (x === 0 || y === 0 || x === W - 1 || y === H - 1) { g[y][x] = T.TREE; continue; }
+    const r = rand();
+    g[y][x] = r < 0.025 ? T.TREE : r < 0.035 ? T.STONE : T.GRASS;
+  }
+  const hub = def.hub || { x: 29, y: 19 };
+  const keep = poi(def);
+  const clash = (x0, y0, w, h) => Math.abs(x0 + w / 2 - hub.x) < w / 2 + 4 && Math.abs(y0 + h / 2 - hub.y) < h / 2 + 4 ||
+    keep.some(p => p.x >= x0 - 2 && p.x <= x0 + w + 1 && p.y >= y0 - 2 && p.y <= y0 + h + 1);
+  // Up to one plot per quadrant, away from the crossroads and the points of interest
+  for (const [qx, qy] of [[3, 3], [33, 3], [3, 23], [33, 23]]) {
+    if (rand() < 0.2) continue;
+    const w = 12 + Math.floor(rand() * 10), h = 7 + Math.floor(rand() * 5);
+    const x0 = qx + Math.floor(rand() * (24 - w)), y0 = qy + Math.floor(rand() * (14 - h));
+    if (clash(x0, y0, w, h)) continue;
+    const vertical = rand() < 0.5;
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+      const edge = x === x0 || y === y0 || x === x0 + w - 1 || y === y0 + h - 1;
+      if (edge) g[y][x] = rand() < 0.8 ? T.TREE : T.GRASS; // hedge with gaps
+      else g[y][x] = ((vertical ? x - x0 : y - y0) % 2) ? T.PATH : T.GRASS; // furrows
+    }
+    // Field gate in the middle of the side facing the crossroads
+    const gx = x0 + (w >> 1), gy = y0 + (h >> 1);
+    if (y0 > hub.y) { g[y0][gx] = T.GRASS; g[y0][gx + 1] = T.GRASS; } else { g[y0 + h - 1][gx] = T.GRASS; g[y0 + h - 1][gx + 1] = T.GRASS; }
+    if (x0 > hub.x) g[gy][x0] = T.GRASS; else g[gy][x0 + w - 1] = T.GRASS;
+  }
+  for (let i = 0; i < (def.ponds ?? 1); i++) {
+    const px = 8 + Math.floor(rand() * (W - 16)), py = 6 + Math.floor(rand() * (H - 12));
+    if (Math.abs(px - hub.x) > 6 || Math.abs(py - hub.y) > 5) blob(g, px, py, 2 + Math.floor(rand() * 2), T.WATER, rand);
+  }
+  return finishOutdoor(g, def, rand, T.GRASS);
+}
+
 // ---------------------------------------------------------------- world data
 const enemies = (spawnAreas, types) => ({ enabled: true, types: types.map(([type, count, minLevel, maxLevel]) => ({ type, count, minLevel, maxLevel })), spawnAreas, respawnTime: 180000 });
 const portal = (x, y, targetMap, targetX, targetY, name) => ({ x, y, targetMap, targetX, targetY, name });
@@ -479,25 +523,25 @@ const WAY = '🌀 Piedra de viaje';
 const WORLD = {
   training_fields: {
     name: '🏞️ Campos de Entrenamiento', description: 'Praderas al este de Ullathorpe. Niveles 1-4.', type: 'field', biome: 'field',
-    pos: [2, 10], adjacent: { west: 'newbie_city', north: 'forest_outskirts_1', east: 'forest_outskirts_2' },
+    pos: [4, 10], adjacent: { west: 'newbie_city', north: 'forest_outskirts_1', east: 'forest_outskirts_2', south: 'fields_brook' },
     spawn: { x: 3, y: 19 },
     npcs: [{ type: 'training_master', x: 24, y: 14, name: 'Maestro de Armas' }],
     enemies: enemies('field', [['slime', 8, 1, 3], ['goblin', 5, 2, 4]])
   },
   forest_outskirts_2: {
     name: '🌲 Linde del Bosque', description: 'Bosque claro con limos y lobos jóvenes. Niveles 2-5.', type: 'forest', biome: 'forest',
-    pos: [3, 10], adjacent: { west: 'training_fields', east: 'forest_outskirts_3', south: 'sunny_coast' },
+    pos: [5, 10], adjacent: { west: 'training_fields', east: 'forest_outskirts_3', south: 'fields_east_pasture' },
     enemies: enemies('forest', [['slime', 6, 2, 4], ['wolf', 4, 3, 5]])
   },
   forest_outskirts_3: {
     name: '🌲 Bosque de los Bandidos', description: 'El bosque se cierra; los bandidos se esconden en una cueva. Niveles 4-7.', type: 'forest', biome: 'forest',
-    pos: [4, 10], adjacent: { west: 'forest_outskirts_2' },
+    pos: [6, 10], adjacent: { west: 'forest_outskirts_2' },
     portals: [portal(48, 10, 'bandit_cave', 8, 33, '🕳️ Cueva de los Bandidos')],
     enemies: enemies('forest', [['wolf', 6, 4, 7], ['goblin', 5, 4, 7]])
   },
   bandit_cave: {
     name: '🕳️ Cueva de los Bandidos', description: 'Primera cueva: goblins, murciélagos y el botín de los bandidos. Niveles 6-9.', type: 'dungeon', kind: 'cave',
-    pos: [4, 11], adjacent: {}, spawn: { x: 8, y: 33 },
+    pos: [6, 11], adjacent: {}, spawn: { x: 8, y: 33 },
     rooms: [{ x: 8, y: 32, w: 6, h: 6 }, { x: 20, y: 26, w: 8, h: 6 }, { x: 18, y: 12, w: 8, h: 7 }, { x: 36, y: 16, w: 9, h: 7 }, { x: 50, y: 28, w: 9, h: 8 }],
     links: [[1, 3]],
     portals: [portal(8, 35, 'forest_outskirts_3', 48, 11, '🌲 Salida al bosque')],
@@ -506,17 +550,17 @@ const WORLD = {
   },
   forest_outskirts_1: {
     name: '🌲 Sendero del Norte', description: 'Camino forestal hacia el Bosque Oscuro. Niveles 3-6.', type: 'forest', biome: 'forest',
-    pos: [2, 9], adjacent: { south: 'training_fields', north: 'tamadaba_pines' },
+    pos: [4, 9], adjacent: { south: 'training_fields', north: 'tamadaba_pines', west: 'fields_north' },
     enemies: enemies('forest', [['slime', 6, 3, 5], ['wolf', 6, 4, 6], ['spider', 4, 4, 6]])
   },
   dark_forest_south: {
     name: '🌲🌑 Bosque Oscuro (Sur)', description: 'La luz apenas atraviesa las copas. Niveles 7-10.', type: 'forest', biome: 'dark_forest',
-    pos: [2, 7], adjacent: { south: 'tamadaba_pines', north: 'dark_forest_center' },
+    pos: [4, 7], adjacent: { south: 'tamadaba_pines', north: 'dark_forest_center' },
     enemies: enemies('forest', [['wolf', 8, 7, 10], ['spider', 6, 7, 10]])
   },
   dark_forest_center: {
     name: '🌲🌑 Claro del Ermitaño', description: 'Campamento seguro en el corazón del Bosque Oscuro, con piedra de viaje. Niveles 9-12.', type: 'forest', biome: 'dark_forest',
-    pos: [2, 6], adjacent: { south: 'dark_forest_south', north: 'dark_forest_north', east: 'dark_forest_east' },
+    pos: [4, 6], adjacent: { south: 'dark_forest_south', north: 'dark_forest_north', east: 'dark_forest_east' },
     spawn: { x: 30, y: 22 },
     npcs: [
       { type: 'guide', x: 26, y: 16, name: 'Guía del Bosque' },
@@ -532,7 +576,7 @@ const WORLD = {
   },
   forest_crypt: {
     name: '⚰️ Cripta Olvidada', description: 'Mazmorra bajo el bosque: pasillos de piedra y no muertos. Niveles 12-16.', type: 'dungeon', kind: 'dungeon',
-    pos: [1, 6], adjacent: {}, spawn: { x: 8, y: 33 },
+    pos: [3, 6], adjacent: {}, spawn: { x: 8, y: 33 },
     rooms: [{ x: 8, y: 32, w: 7, h: 7 }, { x: 8, y: 14, w: 7, h: 9 }, { x: 24, y: 8, w: 11, h: 7 }, { x: 28, y: 24, w: 11, h: 9 }, { x: 46, y: 12, w: 9, h: 9 }, { x: 48, y: 31, w: 13, h: 9 }],
     links: [[0, 3]],
     portals: [portal(8, 35, 'dark_forest_center', 8, 9, '🌲 Subir al bosque')],
@@ -541,13 +585,13 @@ const WORLD = {
   },
   dark_forest_east: {
     name: '🌲🌑 Bosque Oscuro (Este)', description: 'Telarañas por todas partes; al fondo, la entrada a una cueva. Niveles 10-13.', type: 'forest', biome: 'dark_forest',
-    pos: [3, 6], adjacent: { west: 'dark_forest_center', north: 'garajonay_forest' },
+    pos: [5, 6], adjacent: { west: 'dark_forest_center', north: 'garajonay_forest' },
     portals: [portal(50, 30, 'forest_cave', 30, 34, '🕳️ Cueva de las Arañas')],
     enemies: enemies('forest', [['wolf', 6, 10, 13], ['spider', 8, 10, 13], ['monoloco', 4, 11, 13]])
   },
   forest_cave: {
     name: '🕳️ Cueva de las Arañas', description: 'Cueva húmeda llena de arañas gigantes. Niveles 11-14.', type: 'dungeon', kind: 'cave',
-    pos: [4, 6], adjacent: {}, spawn: { x: 30, y: 34 },
+    pos: [6, 6], adjacent: {}, spawn: { x: 30, y: 34 },
     rooms: [{ x: 30, y: 33, w: 7, h: 6 }, { x: 14, y: 26, w: 9, h: 8 }, { x: 12, y: 9, w: 8, h: 7 }, { x: 30, y: 14, w: 10, h: 8 }, { x: 48, y: 9, w: 8, h: 7 }, { x: 47, y: 27, w: 10, h: 8 }],
     links: [[0, 3]],
     portals: [portal(30, 36, 'dark_forest_east', 50, 31, '🌲 Salida al bosque')],
@@ -556,18 +600,18 @@ const WORLD = {
   },
   dark_forest_north: {
     name: '🌲🌑 Bosque Oscuro (Norte)', description: 'El bosque se abre hacia las montañas. Niveles 12-15.', type: 'forest', biome: 'dark_forest',
-    pos: [2, 5], adjacent: { south: 'dark_forest_center', north: 'roque_nublo' },
+    pos: [4, 5], adjacent: { south: 'dark_forest_center', north: 'roque_nublo' },
     enemies: enemies('forest', [['wolf', 6, 12, 15], ['bear', 5, 12, 15], ['spider', 5, 12, 14]])
   },
   mountain_pass_lower: {
     name: '⛰️ Paso de Montaña Inferior', description: 'Inicio del ascenso; al oeste, el Barranco de Masca baja hacia Piedra Alta. Niveles 15-18.', type: 'mountain', biome: 'mountain',
-    pos: [2, 3], adjacent: { south: 'roque_nublo', north: 'mountain_pass_middle', west: 'masca_ravine' },
+    pos: [4, 3], adjacent: { south: 'roque_nublo', north: 'mountain_pass_middle', west: 'masca_ravine' },
     npcs: [{ type: 'merchant', x: 22, y: 24, name: 'Mercader de Montaña' }],
     enemies: enemies('mountain', [['mountain_goat', 8, 15, 18], ['orc', 6, 15, 18], ['troll', 2, 17, 18]])
   },
   mountain_city: {
     name: '⛰️🏘️ Ciudad de Piedra Alta', description: 'Ciudad fortificada y refugio antes de la cumbre, con piedra de viaje.', type: 'city', safeZone: true, town: true,
-    pos: [0, 3], adjacent: { east: 'masca_ravine' },
+    pos: [2, 3], adjacent: { east: 'masca_ravine' },
     spawn: { x: 30, y: 25 }, hub: { x: 30, y: 19 },
     npcs: [
       { type: 'merchant', x: 15, y: 20, name: 'Mercader de Piedra', dialogue: { greeting: 'Provisiones para la subida, ¡a buen precio!' } },
@@ -585,7 +629,7 @@ const WORLD = {
   },
   desert_city: {
     name: '🏜️🏘️ Ciudad de Arenaria', description: 'Ciudad amurallada junto a un oasis, al oeste de las ruinas. Cimitarras, bronce y el bazar de los mineros.', type: 'city', safeZone: true, town: true, style: 'desert',
-    pos: [0, 11], adjacent: { east: 'maspalomas_dunes' },
+    pos: [2, 13], adjacent: { east: 'maspalomas_dunes', north: 'fields_arenaria' },
     spawn: { x: 30, y: 25 }, hub: { x: 30, y: 19 },
     npcs: [
       { type: 'armorer_arenaria', x: 10, y: 12, name: 'Armero Zahir', dialogue: { greeting: 'El acero curvo de Arenaria corta hasta el viento.' } },
@@ -600,7 +644,7 @@ const WORLD = {
   },
   elf_village: {
     name: '🌳🏘️ Aldea Élfica de Sylvaran', description: 'Aldea élfica oculta al norte del Bosque Oscuro. Arcos largos, capas élficas y madera noble.', type: 'city', safeZone: true, town: true, style: 'elven',
-    pos: [3, 4], adjacent: { south: 'garajonay_forest' },
+    pos: [5, 4], adjacent: { south: 'garajonay_forest' },
     spawn: { x: 30, y: 25 }, hub: { x: 30, y: 19 },
     houses: [[5, 4, 8, 5], [20, 4, 8, 4], [40, 4, 10, 5], [6, 29, 8, 5], [40, 29, 9, 5]],
     npcs: [
@@ -616,18 +660,18 @@ const WORLD = {
   },
   mountain_pass_middle: {
     name: '⛰️ Paso de Montaña Medio', description: 'Desfiladeros entre crestas de roca. Niveles 17-20.', type: 'mountain', biome: 'mountain',
-    pos: [2, 2], adjacent: { south: 'mountain_pass_lower', north: 'mountain_pass_upper', west: 'volcano_crater' },
+    pos: [4, 2], adjacent: { south: 'mountain_pass_lower', north: 'mountain_pass_upper', west: 'volcano_crater' },
     enemies: enemies('mountain', [['mountain_goat', 6, 17, 20], ['orc', 6, 17, 20], ['troll', 3, 18, 20]])
   },
   mountain_pass_upper: {
     name: '⛰️ Paso de Montaña Alto', description: 'Nieve, gigantes y la entrada a la mazmorra. Niveles 19-22.', type: 'mountain', biome: 'mountain',
-    pos: [2, 1], adjacent: { south: 'mountain_pass_middle', north: 'mountain_peak' },
+    pos: [4, 1], adjacent: { south: 'mountain_pass_middle', north: 'mountain_peak' },
     portals: [portal(48, 12, 'mountain_dungeon', 8, 33, '🏰 Mazmorra de la Montaña')],
     enemies: enemies('mountain', [['orc', 6, 19, 22], ['troll', 4, 19, 22], ['mountain_giant', 1, 21, 22]])
   },
   mountain_dungeon: {
     name: '🏰 Mazmorra de la Montaña', description: 'Fortaleza excavada en la roca. Niveles 21-25.', type: 'dungeon', kind: 'dungeon',
-    pos: [3, 1], adjacent: {}, spawn: { x: 8, y: 33 },
+    pos: [5, 1], adjacent: {}, spawn: { x: 8, y: 33 },
     rooms: [{ x: 8, y: 32, w: 7, h: 7 }, { x: 22, y: 30, w: 11, h: 9 }, { x: 20, y: 12, w: 13, h: 9 }, { x: 38, y: 8, w: 9, h: 7 }, { x: 40, y: 24, w: 9, h: 9 }, { x: 52, y: 32, w: 9, h: 7 }],
     links: [[1, 4]],
     portals: [
@@ -638,7 +682,7 @@ const WORLD = {
   },
   mountain_dungeon_deep: {
     name: '🔥 Profundidades de la Montaña', description: 'El nivel más profundo, guardado por el Guardián Ancestral. Niveles 24-28.', type: 'dungeon', kind: 'dungeon',
-    pos: [3, 2], adjacent: {}, spawn: { x: 52, y: 8 },
+    pos: [5, 2], adjacent: {}, spawn: { x: 52, y: 8 },
     rooms: [{ x: 52, y: 7, w: 9, h: 7 }, { x: 34, y: 10, w: 9, h: 7 }, { x: 14, y: 10, w: 11, h: 9 }, { x: 14, y: 30, w: 9, h: 7 }, { x: 36, y: 29, w: 15, h: 11 }],
     links: [[1, 4]],
     portals: [
@@ -650,26 +694,26 @@ const WORLD = {
   },
   sunny_coast: {
     name: '🏖️ Playa de las Caracolas', description: 'Arena, palmeras y arrecifes de coral al sur del bosque. Niveles 3-6.', type: 'beach', generator: 'coast',
-    pos: [3, 11], adjacent: { north: 'forest_outskirts_2', west: 'desert_ruins' }, sea: { south: 'dragon_isle' },
+    pos: [5, 13], adjacent: { north: 'fields_coast_road', west: 'desert_ruins' }, sea: { south: 'dragon_isle' },
     treasures: [chest(52, 24, [{ type: 'gold', quantity: 90 }, { type: 'consumable', id: 'health_potion', quantity: 2 }])],
     enemies: enemies('beach', [['slime', 6, 3, 5], ['goblin', 4, 4, 6]])
   },
   desert_ruins: {
     name: '🏜️ Ruinas del Desierto', description: 'Dunas, cactus y los muros caídos de una ciudad antigua. Niveles 5-8.', type: 'desert', biome: 'desert', generator: 'desert',
-    pos: [2, 11], adjacent: { east: 'sunny_coast', west: 'maspalomas_dunes' },
+    pos: [4, 13], adjacent: { east: 'sunny_coast', west: 'maspalomas_dunes', north: 'fields_ruins_road' },
     ruins: [[20, 4, 14, 9], [38, 22, 12, 9], [6, 6, 9, 7]],
     treasures: [chest(44, 26, [{ type: 'gold', quantity: 200 }, { type: 'consumable', id: 'health_potion', quantity: 3 }])],
     enemies: enemies('desert', [['goblin', 6, 5, 8], ['spider', 5, 5, 8]])
   },
   volcano_crater: {
     name: '🌋 Cráter Ardiente', description: 'Ríos de lava, géiseres y obsidiana junto al paso de montaña. Niveles 19-22.', type: 'volcanic', biome: 'volcanic', generator: 'volcanic',
-    pos: [1, 2], adjacent: { east: 'mountain_pass_middle' }, cone: [16, 8],
+    pos: [3, 2], adjacent: { east: 'mountain_pass_middle' }, cone: [16, 8],
     treasures: [chest(50, 30, [{ type: 'gold', quantity: 500 }, { type: 'consumable', id: 'health_potion', quantity: 4 }])],
     enemies: enemies('volcanic', [['orc', 6, 19, 22], ['troll', 4, 19, 22], ['mountain_giant', 1, 21, 22]])
   },
   dragon_isle: {
     name: '🐉 Isla del Dragón', description: 'Isla salvaje al sur del mar: solo se llega en barca. Leones fieros y un dragón enorme. Niveles 30-40.', type: 'island', generator: 'island',
-    pos: [3, 12], adjacent: {}, sea: { north: 'sunny_coast' },
+    pos: [5, 14], adjacent: {}, sea: { north: 'sunny_coast' },
     spawn: { x: 29, y: 12 },
     treasures: [chest(30, 31, [{ type: 'gold', quantity: 3000 }, { type: 'consumable', id: 'health_potion', quantity: 6 }])],
     enemies: enemies('island', [['lion', 6, 30, 34], ['great_dragon', 1, 40, 40]])
@@ -677,26 +721,26 @@ const WORLD = {
   // ---- Intermediate maps inspired by the Canary Islands ----
   tamadaba_pines: {
     name: '🌲 Pinar de Tamadaba', description: 'Pinar canario sobre los acantilados del oeste, camino del Bosque Oscuro. Niveles 5-8.', type: 'forest', biome: 'pine', generator: 'pines',
-    pos: [2, 8], adjacent: { south: 'forest_outskirts_1', north: 'dark_forest_south' },
+    pos: [4, 8], adjacent: { south: 'forest_outskirts_1', north: 'dark_forest_south' },
     npcs: [{ type: 'guide', x: 34, y: 16, name: 'Guarda Forestal', dialogue: { greeting: 'Cuidado con los acantilados del oeste. Al norte empieza el Bosque Oscuro.' } }],
     treasures: [chest(46, 30, [{ type: 'gold', quantity: 110 }, { type: 'consumable', id: 'health_potion', quantity: 2 }])],
     enemies: enemies('forest', [['wolf', 6, 5, 8], ['spider', 5, 5, 8], ['goblin', 4, 6, 8]])
   },
   garajonay_forest: {
     name: '🌿 Laurisilva de Garajonay', description: 'Bosque de laureles envuelto en niebla, entre el Bosque Oscuro y Sylvaran. Niveles 11-14.', type: 'forest', biome: 'laurel', generator: 'laurel',
-    pos: [3, 5], adjacent: { south: 'dark_forest_east', north: 'elf_village' },
+    pos: [5, 5], adjacent: { south: 'dark_forest_east', north: 'elf_village' },
     treasures: [chest(47, 30, [{ type: 'gold', quantity: 220 }, { type: 'consumable', id: 'mana_potion', quantity: 2 }])],
     enemies: enemies('forest', [['spider', 6, 11, 14], ['monoloco', 4, 12, 14], ['bear', 3, 12, 14]])
   },
   roque_nublo: {
     name: '🗿 Cumbres del Roque Nublo', description: 'Meseta de pinos y roca bajo el gran monolito, antes de los pasos de montaña. Niveles 13-16.', type: 'mountain', biome: 'summit', generator: 'summit',
-    pos: [2, 4], adjacent: { south: 'dark_forest_north', north: 'mountain_pass_lower' },
+    pos: [4, 4], adjacent: { south: 'dark_forest_north', north: 'mountain_pass_lower' },
     treasures: [chest(42, 15, [{ type: 'gold', quantity: 280 }, { type: 'consumable', id: 'health_potion', quantity: 3 }])],
     enemies: enemies('mountain', [['bear', 5, 13, 16], ['mountain_goat', 6, 14, 16], ['orc', 4, 14, 16]])
   },
   masca_ravine: {
     name: '🏞️ Barranco de Masca', description: 'Barranco profundo con un caserío, un arroyo y palmeras; une Piedra Alta con el paso. Niveles 15-18.', type: 'mountain', generator: 'ravine',
-    pos: [1, 3], adjacent: { west: 'mountain_city', east: 'mountain_pass_lower' },
+    pos: [3, 3], adjacent: { west: 'mountain_city', east: 'mountain_pass_lower' },
     houses: [[20, 14, 6, 4], [34, 14, 7, 4]],
     npcs: [{ type: 'merchant', x: 30, y: 16, name: 'Cabrero de Masca', dialogue: { greeting: 'Queso de cabra y provisiones para el barranco.' } }],
     treasures: [chest(52, 22, [{ type: 'gold', quantity: 300 }, { type: 'consumable', id: 'health_potion', quantity: 3 }])],
@@ -704,13 +748,13 @@ const WORLD = {
   },
   maspalomas_dunes: {
     name: '🏝️ Dunas de Maspalomas', description: 'Mar de dunas junto al océano, con la charca de las palmeras y el faro. Niveles 6-9.', type: 'desert', generator: 'dunes',
-    pos: [1, 11], adjacent: { west: 'desert_city', east: 'desert_ruins' },
+    pos: [3, 13], adjacent: { west: 'desert_city', east: 'desert_ruins', north: 'fields_tuneras' },
     treasures: [chest(50, 27, [{ type: 'gold', quantity: 160 }, { type: 'consumable', id: 'health_potion', quantity: 2 }])],
     enemies: enemies('desert', [['goblin', 6, 6, 9], ['spider', 5, 6, 9], ['slime', 3, 5, 7]])
   },
   mountain_peak: {
     name: '🏔️ Cima de la Montaña', description: 'El final del viaje: la guarida del dragón. Niveles 26-30.', type: 'mountain', biome: 'peak',
-    pos: [2, 0], adjacent: { south: 'mountain_pass_upper' },
+    pos: [4, 0], adjacent: { south: 'mountain_pass_upper' },
     spawn: { x: 30, y: 30 },
     portals: [portal(34, 33, 'newbie_city', 26, 26, `${WAY}: Ullathorpe`)],
     treasures: [chest(29, 6, [{ type: 'gold', quantity: 1000 }, { type: 'armor', id: 'steel_armor', quantity: 1 }])],
@@ -718,16 +762,78 @@ const WORLD = {
   }
 };
 
+/**
+ * Fields around Ullathorpe (newbie_city, world cell [3, 10]): two rings of farmland to the
+ * west, north and south; the southern rows lead down to the desert and the coast.
+ * [id, x, y, name, flavour]. Every pair of neighbouring cells is joined by an edge exit.
+ */
+const ULLA = { x: 3, y: 10 };
+const ULLA_FIELDS = [
+  ['fields_west', 2, 10, '🌾 Prados de Poniente', 'Prados abiertos a las puertas oeste de Ullathorpe'],
+  ['fields_far_west', 1, 10, '🌾 Vega del Oeste', 'Vega fértil con acequias y huertos'],
+  ['fields_northwest', 2, 9, '🌾 Huertas del Noroeste', 'Huertas y setos entre Ullathorpe y las colinas'],
+  ['fields_wheat', 1, 9, '🌾 Campos de Trigo', 'Trigales dorados que se pierden en el horizonte'],
+  ['fields_heath', 2, 8, '🌾 Colinas de Brezo', 'Lomas suaves cubiertas de brezo y piedras'],
+  ['fields_mill', 1, 8, '🌾 Lomas del Molino', 'Lomas con parcelas de cebada junto al viejo molino'],
+  ['fields_north', 3, 9, '🌾 Prados del Norte', 'Prados al norte de Ullathorpe, junto al Sendero del Norte'],
+  ['fields_high_pasture', 3, 8, '🌾 Pastos Altos', 'Pastos de altura bajo el Pinar de Tamadaba'],
+  ['fields_vineyard', 1, 11, '🍇 Viñedos del Suroeste', 'Viñas y bancales al suroeste de la ciudad'],
+  ['fields_farms', 2, 11, '🌾 Granjas del Sur', 'Granjas con corrales y campos de labranza'],
+  ['fields_south', 3, 11, '🌾 Campos del Sur', 'Campos de cultivo a las puertas sur de Ullathorpe'],
+  ['fields_brook', 4, 11, '🌾 Praderas del Arroyo', 'Praderas regadas por un arroyo, al sur de los Campos de Entrenamiento'],
+  ['fields_east_pasture', 5, 11, '🌾 Pastizales del Este', 'Pastizales entre la Linde del Bosque y la costa'],
+  ['fields_dryland', 1, 12, '🌾 Tierras de Secano', 'Secanos de cereal donde la tierra empieza a volverse arena'],
+  ['fields_arenaria', 2, 12, '🌾 Llanos de Arenaria', 'Llanos de labor que bajan hacia la Ciudad de Arenaria'],
+  ['fields_tuneras', 3, 12, '🌵 Campos de Tuneras', 'Campos de tuneras y millo antes de las Dunas de Maspalomas'],
+  ['fields_ruins_road', 4, 12, '🌾 Eras del Camino Viejo', 'Eras de trilla junto al camino a las Ruinas del Desierto'],
+  ['fields_coast_road', 5, 12, '🌾 Prados de la Costa', 'Prados salados que bajan hasta la Playa de las Caracolas']
+];
+// Existing maps bordering the fields ([x, y] -> id); links to them are added both ways above
+const ULLA_NEIGHBOURS = {
+  '3,10': 'newbie_city', '4,9': 'forest_outskirts_1', '4,10': 'training_fields', '5,10': 'forest_outskirts_2',
+  '2,13': 'desert_city', '3,13': 'maspalomas_dunes', '4,13': 'desert_ruins', '5,13': 'sunny_coast'
+};
+const ULLA_FIELDS_LINKS = { west: 'fields_west', north: 'fields_north', south: 'fields_south' };
+
+function addUllaFields() {
+  const at = new Map(ULLA_FIELDS.map(([id, x, y]) => [`${x},${y}`, id]));
+  const STEP = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] };
+  for (const [id, x, y, name, flavour] of ULLA_FIELDS) {
+    const ring = Math.max(Math.abs(x - ULLA.x), Math.abs(y - ULLA.y));
+    const nearDesert = y === 12;
+    const [lo, hi] = ring === 1 ? [1, 3] : nearDesert ? [3, 6] : [2, 5];
+    const adjacent = {};
+    for (const [dir, [dx, dy]] of Object.entries(STEP)) {
+      const k = `${x + dx},${y + dy}`;
+      const to = at.get(k) || ULLA_NEIGHBOURS[k];
+      if (to) adjacent[dir] = to;
+    }
+    const types = ring === 1 ? [['slime', 6, 1, 3], ['goblin', 2, 2, 3]]
+      : nearDesert ? [['goblin', 4, 3, 6], ['spider', 3, 4, 6], ['slime', 3, 3, 5]]
+        : [['slime', 5, 2, 4], ['goblin', 3, 2, 5], ['wolf', 2, 3, 5]];
+    WORLD[id] = {
+      name, description: `${flavour}. Niveles ${lo}-${hi}.`, type: 'field', biome: 'field', generator: 'farmland',
+      pos: [x, y], adjacent, ponds: (x + y) % 3 === 0 ? 0 : 1,
+      enemies: enemies('field', types)
+    };
+  }
+}
+addUllaFields();
+
 /** Hand-made starting city: keep its layout, fix its links. */
 function patchNewbieCity() {
   const file = path.join(MAPS_DIR, 'newbie_city.json');
   const d = JSON.parse(fs.readFileSync(file, 'utf8'));
   const base = d.layers.base;
   for (const y of EXIT.east.ys) { base[y][W - 1] = T.PATH; }
+  // Gates to the fields around the city: join the existing avenues (x=25, y=20) to the edge exits
+  for (const x of EXIT.north.xs) { base[0][x] = T.PATH; base[H - 1][x] = T.PATH; }
+  for (let x = 25; x <= 31; x++) { base[1][x] = T.PATH; base[H - 2][x] = T.PATH; }
+  for (const y of EXIT.west.ys) { base[y][0] = T.PATH; base[y][1] = T.PATH; }
   d.name = '🏘️ Ciudad de Ullathorpe';
   d.description = 'Ciudad inicial. Al este, los Campos de Entrenamiento; en la plaza, las piedras de viaje.';
-  d.worldPosition = { x: 1, y: 10 };
-  d.adjacentMaps = { east: 'training_fields' };
+  d.worldPosition = { x: 3, y: 10 };
+  d.adjacentMaps = { east: 'training_fields', ...ULLA_FIELDS_LINKS };
   d.playerSpawn = { x: 18, y: 15 };
   d.portals = [
     portal(26, 25, 'dark_forest_center', 28, 24, `${WAY}: Claro del Ermitaño`),
@@ -779,7 +885,7 @@ function duneRidges(g, ridges) {
 }
 
 function buildMap(id, def) {
-  const CUSTOM = { coast, desert, volcanic, island, pines, laurel, summit, ravine, dunes };
+  const CUSTOM = { coast, desert, volcanic, island, pines, laurel, summit, ravine, dunes, farmland };
   let base = def.town ? town(id, def) : def.kind ? underground(id, def) : def.generator ? CUSTOM[def.generator](id, def) : outdoor(id, def);
   if (DUNE_RIDGES[id]) base = duneRidges(base, DUNE_RIDGES[id]);
   const empty = () => grid(0);
