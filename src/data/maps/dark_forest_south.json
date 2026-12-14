@@ -4,8 +4,8 @@
   "type": "forest",
   "safeZone": false,
   "worldPosition": {
-    "x": 1,
-    "y": 6
+    "x": 2,
+    "y": 7
   },
   "layers": {
     "base": [
@@ -181,7 +181,7 @@
   "portals": [],
   "npcs": [],
   "adjacentMaps": {
-    "south": "forest_outskirts_1",
+    "south": "tamadaba_pines",
     "north": "dark_forest_center"
   },
   "enemies": {

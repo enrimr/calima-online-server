@@ -1,10 +1,10 @@
 {
   "name": "⛰️ Paso de Montaña Inferior",
-  "description": "Inicio del ascenso; al oeste, la ciudad de Piedra Alta. Niveles 15-18.",
+  "description": "Inicio del ascenso; al oeste, el Barranco de Masca baja hacia Piedra Alta. Niveles 15-18.",
   "type": "mountain",
   "safeZone": false,
   "worldPosition": {
-    "x": 1,
+    "x": 2,
     "y": 3
   },
   "layers": {
@@ -188,9 +188,9 @@
     }
   ],
   "adjacentMaps": {
-    "south": "dark_forest_north",
+    "south": "roque_nublo",
     "north": "mountain_pass_middle",
-    "west": "mountain_city"
+    "west": "masca_ravine"
   },
   "enemies": {
     "enabled": true,

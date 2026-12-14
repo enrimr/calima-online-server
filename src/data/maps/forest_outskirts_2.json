@@ -4,8 +4,8 @@
   "type": "forest",
   "safeZone": false,
   "worldPosition": {
-    "x": 2,
-    "y": 8
+    "x": 3,
+    "y": 10
   },
   "layers": {
     "base": [

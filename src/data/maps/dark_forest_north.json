@@ -4,8 +4,8 @@
   "type": "forest",
   "safeZone": false,
   "worldPosition": {
-    "x": 1,
-    "y": 4
+    "x": 2,
+    "y": 5
   },
   "layers": {
     "base": [
@@ -182,7 +182,7 @@
   "npcs": [],
   "adjacentMaps": {
     "south": "dark_forest_center",
-    "north": "mountain_pass_lower"
+    "north": "roque_nublo"
   },
   "enemies": {
     "enabled": true,

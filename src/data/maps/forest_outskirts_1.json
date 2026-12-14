@@ -4,8 +4,8 @@
   "type": "forest",
   "safeZone": false,
   "worldPosition": {
-    "x": 1,
-    "y": 7
+    "x": 2,
+    "y": 9
   },
   "layers": {
     "base": [
@@ -182,7 +182,7 @@
   "npcs": [],
   "adjacentMaps": {
     "south": "training_fields",
-    "north": "dark_forest_south"
+    "north": "tamadaba_pines"
   },
   "enemies": {
     "enabled": true,

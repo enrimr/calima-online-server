@@ -4,8 +4,8 @@
   "type": "desert",
   "safeZone": false,
   "worldPosition": {
-    "x": 1,
-    "y": 9
+    "x": 2,
+    "y": 11
   },
   "layers": {
     "base": [
@@ -182,7 +182,7 @@
   "npcs": [],
   "adjacentMaps": {
     "east": "sunny_coast",
-    "west": "desert_city"
+    "west": "maspalomas_dunes"
   },
   "enemies": {
     "enabled": true,

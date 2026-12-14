@@ -4,8 +4,8 @@
   "type": "forest",
   "safeZone": false,
   "worldPosition": {
-    "x": 2,
-    "y": 5
+    "x": 3,
+    "y": 6
   },
   "layers": {
     "base": [
@@ -191,7 +191,7 @@
   "npcs": [],
   "adjacentMaps": {
     "west": "dark_forest_center",
-    "north": "elf_village"
+    "north": "garajonay_forest"
   },
   "enemies": {
     "enabled": true,
