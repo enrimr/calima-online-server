@@ -851,7 +851,8 @@ class NPCManager {
       hp: instance.state.hp,
       maxHp: instance.state.maxHp,
       damage,
-      attackerName
+      attackerName,
+      ...(opts.missed ? { missed: true } : {})
     });
     
     console.log(`⚔️ ${attackerName} atacó a ${npcType.name} por ${damage} de daño (HP: ${oldHp} → ${instance.state.hp})`);

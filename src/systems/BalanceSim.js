@@ -3,12 +3,13 @@
  *
  * Reproduce las reglas del servidor:
  *  - el jugador pega cada 1,5 s (CONFIG.COMBAT.ATTACK_COOLDOWN del web) con playerMeleeDamage;
+ *  - el golpe del jugador pasa por la esquiva y la defensa del monstruo (applyNpcDefense);
  *  - el NPC pega cada 1 s (NPCManager.COMBAT_CHECK_INTERVAL), reducido por la armadura (applyArmor);
  *  - la vida no se regenera sola: se cura con pociones rojas (o al subir de nivel);
  *  - subida de nivel por clase (config/classes.js = Character.levelUp) y tabla de EXP por nivel;
  *  - cada clase juega según su estilo (CLASS_PLAYSTYLE): cuerpo a cuerpo, arco o hechizos.
  */
-import { MONSTER_BALANCE, playerMeleeDamage, applyArmor, SHOP_REFERENCE, SPELL_BALANCE, spellDamage } from '../config/balance.js';
+import { MONSTER_BALANCE, playerMeleeDamage, applyArmor, applyNpcDefense, SHOP_REFERENCE, SPELL_BALANCE, spellDamage } from '../config/balance.js';
 import { classMaxStats, resolveClass } from '../config/classes.js';
 import { getExpForNextLevel } from '../config/experienceTable.js';
 import { startingKit } from '../config/startingKits.js';
@@ -84,7 +85,7 @@ export function fight({ level, hp, weapon = null, equipment = {}, typeId, rand, 
   while (npcHp > 0 && hp - taken > 0) {
     if (nextPlayer <= nextNpc) {
       t = nextPlayer;
-      let dmg = null;
+      let dmg = null, magic = false;
       if (style === 'caster') {
         let best = null;
         for (const id of spells) {
@@ -92,10 +93,11 @@ export function fight({ level, hp, weapon = null, equipment = {}, typeId, rand, 
           if (s.min === undefined || s.mana > manaLeft || (ready[id] || 0) > t) continue;
           if (!best || s.min + s.max > SPELL_BALANCE[best].min + SPELL_BALANCE[best].max) best = id;
         }
-        if (best) { dmg = spellDamage(best, level, rand); manaLeft -= SPELL_BALANCE[best].mana; ready[best] = t + SPELL_BALANCE[best].cooldown; }
+        if (best) { dmg = spellDamage(best, level, rand); magic = true; manaLeft -= SPELL_BALANCE[best].mana; ready[best] = t + SPELL_BALANCE[best].cooldown; }
       }
       if (dmg === null) { dmg = playerMeleeDamage(level, weapon, rand); if (style === 'ranged') arrows++; }
-      npcHp -= dmg; hits++; nextPlayer += PLAYER_ATTACK_EVERY;
+      const mStats = { defense: m.defense, magicDefense: Math.floor(m.defense / 2), evasion: m.evasion };
+      npcHp -= applyNpcDefense(dmg, mStats, { level, magic, rand }).damage; hits++; nextPlayer += PLAYER_ATTACK_EVERY;
     } else {
       t = nextNpc;
       const raw = m.minHit + Math.floor(rand() * (m.maxHit - m.minHit + 1));

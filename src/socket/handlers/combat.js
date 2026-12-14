@@ -5,7 +5,7 @@ import { isBotSocketId } from '../../systems/BotManager.js';
 import { isDead } from '../../systems/HealthValidator.js';
 import { STATUS_SPELLS } from '../../systems/StatusEffects.js';
 import { pvpAllowed } from '../../systems/PvpEvent.js';
-import { playerMeleeDamage, spellDamage } from '../../config/balance.js';
+import { playerMeleeDamage, spellDamage, applyNpcDefense } from '../../config/balance.js';
 import { equipmentAffixes } from '../../data/itemRarity.js';
 import { outOfAttackRange, xy, resolveAttackType, attackRange, ATTACK_RANGE } from '../../systems/AttackRange.js';
 import { chargeSpell, refundSpell } from '../../systems/SpellRules.js';
@@ -375,8 +375,14 @@ export default function registerCombatHandlers(socket, ctx) {
       const spellHit = data.spellId ? spellDamage(data.spellId, attackerCharacter.stats.level) : null;
       if (spellHit !== null) baseDamage = spellHit;
 
-      const finalDamage = baseDamage;
-      console.log(`💥 Daño calculado: ${finalDamage}`);
+      // Defensa y esquiva del monstruo (los guardias tienen sus propias reglas en GuardSystem)
+      const targetStats = isGuard ? null : npcManager.activeNPCs.get(instanceId)?.npcType?.stats;
+      const defended = targetStats
+        ? applyNpcDefense(baseDamage, targetStats, { level: attackerCharacter.stats.level, magic: spellHit !== null })
+        : { damage: baseDamage, missed: false };
+      const finalDamage = defended.damage;
+      const missed = defended.missed;
+      console.log(`💥 Daño calculado: ${finalDamage} (bruto ${baseDamage}${missed ? ', esquivado' : ''})`);
 
       // Guardias de ciudad (los gestiona GuardSystem, no NPCManager)
       if (isGuard) {
@@ -394,7 +400,8 @@ export default function registerCombatHandlers(socket, ctx) {
         instanceId,
         socket.id,
         attacker.username,
-        finalDamage
+        finalDamage,
+        missed ? { missed: true } : {}
       );
 
       if (!result.success) {
@@ -425,6 +432,7 @@ export default function registerCombatHandlers(socket, ctx) {
         success: true,
         instanceId,
         damage: finalDamage,
+        missed,
         npcHp: result.newHp,
         npcMaxHp: result.maxHp,
         npcDied: result.died,

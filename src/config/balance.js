@@ -31,9 +31,9 @@ export const MONSTER_BALANCE = {
   14: { designLevel: 1,  level: 2,  hp: 60,  minHit: 4,  maxHit: 7,  defense: 1,  evasion: 3,  experience: 15,  gold: 12,  respawnTime: 15000, wild: true }, // Slime
   15: { designLevel: 7,  level: 7,  hp: 130, minHit: 5,  maxHit: 8,  defense: 4,  evasion: 18, experience: 70,  gold: 30,  respawnTime: 20000, wild: true }, // Murciélago (rápido, esquiva)
   16: { designLevel: 11, level: 11, hp: 210, minHit: 8,  maxHit: 13, defense: 10, evasion: 6,  experience: 190, gold: 60,  respawnTime: 25000, wild: true }, // Oso Pardo
-  17: { designLevel: 14, level: 14, hp: 280, minHit: 9,  maxHit: 14, defense: 12, evasion: 6,  experience: 250, gold: 70,  respawnTime: 30000, wild: true }, // Troll de las Cavernas
+  17: { designLevel: 14, level: 14, hp: 260, minHit: 9,  maxHit: 14, defense: 12, evasion: 6,  experience: 250, gold: 70,  respawnTime: 30000, wild: true }, // Troll de las Cavernas
   18: { designLevel: 16, level: 16, hp: 260, minHit: 8,  maxHit: 14, defense: 10, evasion: 16, experience: 250, gold: 60,  respawnTime: 30000, wild: true }, // Cabra Montesa
-  19: { designLevel: 18, level: 18, hp: 330, minHit: 10, maxHit: 16, defense: 15, evasion: 8,  experience: 360, gold: 80,  respawnTime: 30000, wild: true }, // Troll
+  19: { designLevel: 18, level: 18, hp: 310, minHit: 10, maxHit: 16, defense: 15, evasion: 8,  experience: 360, gold: 80,  respawnTime: 30000, wild: true }, // Troll
   20: { designLevel: 22, level: 22, hp: 380, minHit: 11, maxHit: 18, defense: 18, evasion: 10, experience: 480, gold: 90,  respawnTime: 35000, wild: true }, // Troll de Montaña
   21: { designLevel: 22, level: 23, hp: 370, minHit: 12, maxHit: 20, defense: 18, evasion: 8,  experience: 540, gold: 100, respawnTime: 40000, wild: true }, // Gigante de Montaña
   22: { designLevel: 24, level: 24, hp: 410, minHit: 11, maxHit: 18, defense: 24, evasion: 4,  experience: 600, gold: 100, respawnTime: 35000, wild: true }, // Gólem de Piedra
@@ -113,6 +113,37 @@ export function armorReduction(equipment) {
 export function applyArmor(damage, equipment) {
   const pct = armorReduction(equipment);
   return Math.max(1, Math.round(damage * (100 - pct) / 100));
+}
+
+/**
+ * Defensa y esquiva de los monstruos (MONSTER_BALANCE.defense / evasion).
+ *  - Esquiva: % de fallar = evasion - nivel del atacante (entre 0 y MAX_MISS_PCT): un monstruo
+ *    ágil esquiva mucho a jugadores de su nivel y casi nada a los que le superan.
+ *    Los hechizos no se esquivan.
+ *  - Defensa: resta defense * DEFENSE_FACTOR al golpe físico (cuerpo a cuerpo y flechas);
+ *    los hechizos restan magicDefense (= defense / 2) con el mismo factor. Mínimo 1 de daño.
+ * Al activarlas (antes el servidor las ignoraba) se bajó la vida de los trolls 17 y 19 (muy acorazados).
+ */
+export const NPC_DEFENSE = { DEFENSE_FACTOR: 0.25, MAX_MISS_PCT: 35 };
+
+/** Probabilidad (0..1) de que el monstruo esquive un ataque físico. */
+export function npcMissChance(evasion, attackerLevel) {
+  const pct = (evasion || 0) - (attackerLevel || 1);
+  return Math.max(0, Math.min(NPC_DEFENSE.MAX_MISS_PCT, pct)) / 100;
+}
+
+/**
+ * Aplica esquiva y defensa del monstruo a un golpe del jugador.
+ * @param {number} damage daño bruto
+ * @param {{defense?:number, magicDefense?:number, evasion?:number}} stats stats del monstruo
+ * @param {{level?:number, magic?:boolean, rand?:() => number}} opts
+ * @returns {{ damage: number, missed: boolean }}
+ */
+export function applyNpcDefense(damage, stats, { level = 1, magic = false, rand = Math.random } = {}) {
+  const s = stats || {};
+  if (!magic && rand() < npcMissChance(s.evasion, level)) return { damage: 0, missed: true };
+  const def = magic ? (s.magicDefense ?? Math.floor((s.defense || 0) / 2)) : (s.defense || 0);
+  return { damage: Math.max(1, Math.round(damage - def * NPC_DEFENSE.DEFENSE_FACTOR)), missed: false };
 }
 
 /** Precios de tienda que usa el simulador (deben coincidir con js/entities/NPCTypes.js del web). */
