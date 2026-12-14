@@ -129,6 +129,7 @@ import registerBankHandlers from './socket/handlers/bank.js';
 import { ResourceNodeIndex } from './systems/ResourceNodes.js';
 import { PetSystem } from './systems/PetSystem.js';
 import NPCModel from './models/NPC.js';
+import { isHidden, reveal } from './systems/Hiding.js';
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
 app.use('/api/admin', adminRoutes);
@@ -448,6 +449,23 @@ setInterval(() => {
   }
 }, DEATH_CHECK_MS).unref?.();
 
+// 🥷 Ocultarse: deja de estar oculto (moverse, atacar, trabajar, tiempo agotado...) y avisa al mapa
+function revealPlayer(socketId, reason = 'action') {
+  const player = connectedPlayers.get(socketId);
+  if (!player || !player.hiddenUntil) return false;
+  const was = reveal(player);
+  if (!was && reason !== 'expired') return false;
+  if (player.map) io.to(player.map).emit('player_hidden', { socketId, hidden: false, reason });
+  return true;
+}
+// Ocultamientos que caducan
+setInterval(() => {
+  const now = Date.now();
+  for (const [sid, p] of connectedPlayers) {
+    if (p.hiddenUntil && p.hiddenUntil <= now) revealPlayer(sid, 'expired');
+  }
+}, 1000).unref?.();
+
 // ==================== MENSAJES DEL JUEGO ====================
 // Cada tema tiene su archivo en socket/handlers/; todos reciben el mismo contexto compartido.
 const sharedContext = {
@@ -455,7 +473,7 @@ const sharedContext = {
   mapManager, npcManager, guardSystem, petSystem, statusEffects, partySystem, tradeSystem,
   botManager, pvpEvent, merchantStock, resourceNodes,
   stockOf, trainSkill, accrueSkill, flushSkillAccrual, acceptReportedInventory, syncInventory, lockInventory,
-  tutorialEvent, getPlayersInMap, sendDoorsState, groundItems, sendGroundState
+  tutorialEvent, getPlayersInMap, sendDoorsState, groundItems, sendGroundState, revealPlayer
 };
 const handlerGroups = [
   registerSessionHandlers,    // entrar, moverse, puertas, desconexión
@@ -501,6 +519,7 @@ function getPlayersInMap(mapName, excludeSocketId = null, includeBots = true) {
         isAlive: player.isAlive,
         isGhost: player.isGhost,
         faction: player.faction,
+        isHidden: isHidden(player),
         work: player.work ? { active: true, ...player.work } : null
       });
     }

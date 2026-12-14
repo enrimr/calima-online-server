@@ -12,7 +12,7 @@ export default function registerSessionHandlers(socket, ctx) {
   const {
     io, Character, connectedPlayers, characterSockets, adminLockedSockets,
     mapManager, npcManager, guardSystem, petSystem, partySystem, tradeSystem, statusEffects, pvpEvent,
-    getPlayersInMap, sendDoorsState, sendGroundState, accrueSkill, flushSkillAccrual, tutorialEvent, serial
+    getPlayersInMap, sendDoorsState, sendGroundState, accrueSkill, flushSkillAccrual, tutorialEvent, serial, revealPlayer
   } = ctx;
 
   // Unirse al juego con un personaje
@@ -287,6 +287,8 @@ export default function registerSessionHandlers(socket, ctx) {
       const sameMap = !map || map === player.map;
       player.position = { x, y, map: map || player.map };
       player.work = null;
+      // 🥷 Al moverse deja de estar oculto
+      revealPlayer(socket.id, 'move');
       // ⛵ Cada casilla de agua recorrida en barca entrena Navegación (sin barca no se puede pisar el agua)
       if (sameMap && player.hasBoat && mapManager.isWater(player.map, x, y)) accrueSkill(socket.id, 'NAVIGATION', SAIL_SKILL_EXP);
 
@@ -341,6 +343,7 @@ export default function registerSessionHandlers(socket, ctx) {
     if (!player || !player.map) return;
     const work = player.isGhost || player.isAlive === false ? null : sanitizeWorkState(data);
     if (!work && !player.work) return;
+    if (work) revealPlayer(socket.id, 'work');
     // 'caught' es un aviso puntual (captura): no se guarda en el estado persistente
     if (work) { const { caught, ...persistent } = work; player.work = persistent; } else player.work = null;
     socket.to(player.map).emit('player_working', { socketId: socket.id, active: !!work, ...(work || {}) });
