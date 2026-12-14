@@ -4,6 +4,7 @@ import { listBots, createBot, updateBot, deleteBot, resurrectBot, teleportBot } 
 import { getPvpEvent, startPvpEvent, stopPvpEvent } from '../controllers/pvpEventController.js';
 import { getBalance } from '../controllers/balanceController.js';
 import { getWorld } from '../controllers/worldController.js';
+import { listWatchTargetsHandler, getWatchView } from '../controllers/watchController.js';
 import { protect, authorize } from '../middleware/auth.js';
 
 const router = express.Router();
@@ -47,6 +48,9 @@ router.post('/bots/:botId/teleport', teleportBot);
 router.get('/balance', getBalance);
 // GET /api/admin/world - Catálogo de mapas y criaturas
 router.get('/world', getWorld);
+// Modo «Ver»: lo que ve un jugador online, una criatura o un NPC fijo
+router.get('/watch', listWatchTargetsHandler);
+router.get('/watch/:kind/:id', getWatchView);
 
 router.get('/pvp-event', getPvpEvent);
 router.post('/pvp-event', startPvpEvent);
