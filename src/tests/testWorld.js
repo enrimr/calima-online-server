@@ -79,6 +79,7 @@ for (const [id, m] of Object.entries(maps)) {
       const tx = dir === 'east' ? 1 : dir === 'west' ? b[0].length - 2 : t.x;
       const ty = dir === 'south' ? 1 : dir === 'north' ? b.length - 2 : t.y;
       assert.ok(walk(maps[target], tx, ty, boat), `${id} ${dir}: llegada (${tx},${ty}) a ${target} caminable`);
+      if (!boat) assert.ok(reachable(maps[target], maps[target].playerSpawn).has(`${tx},${ty}`), `${id} ${dir}: llegada (${tx},${ty}) a ${target} no queda encerrada`);
     }
     must.push(tiles[0]);
     graph[id].add(target);
@@ -90,6 +91,12 @@ for (const [id, m] of Object.entries(maps)) {
   }
 }
 assert.strictEqual(problems, 0, 'todos los puntos de interés son alcanzables');
+
+// Open borders between fields: the whole shared edge leads across, not only the 4-tile gate
+const openTiles = (id, dir) => edgeTiles(maps[id], dir).length;
+assert.ok(openTiles('fields_west', 'north') > 20 && openTiles('fields_northwest', 'south') > 20, 'borde abierto entre campos');
+assert.ok(openTiles('training_fields', 'south') > 20, 'borde abierto entre los Campos de Entrenamiento y el arroyo');
+assert.strictEqual(openTiles('newbie_city', 'west'), 4, 'las ciudades mantienen sus puertas');
 
 // Whole world reachable from the start, and the start reachable back from the end
 const reach = (from) => { const s = new Set([from]); const q = [from]; while (q.length) for (const n of graph[q.pop()] || []) if (!s.has(n)) { s.add(n); q.push(n); } return s; };

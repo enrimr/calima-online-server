@@ -957,6 +957,60 @@ function buildMap(id, def) {
   };
 }
 
+/**
+ * Open borders: between two neighbouring maps of this set the whole shared edge is a way
+ * across, not only the 4-tile gate. An edge tile opens where the tile just inside is walkable
+ * and reachable from the spawn on BOTH maps (no water, no woods, no closed pockets), so the
+ * border opens along meadows and roads and stays shut behind trees, ponds and cliffs.
+ */
+const OPEN_EDGES = new Set([
+  ...ULLA_FIELDS.map(([id]) => id),
+  'training_fields', 'forest_outskirts_1', 'forest_outskirts_2', 'maspalomas_dunes', 'desert_ruins'
+]);
+
+function reachableFrom(base, start) {
+  const seen = new Set([`${start.x},${start.y}`]);
+  const q = [start];
+  while (q.length) {
+    const { x, y } = q.pop();
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
+      if (inside(nx, ny) && !seen.has(k) && WALKABLE.has(base[ny][nx])) { seen.add(k); q.push({ x: nx, y: ny }); }
+    }
+  }
+  return seen;
+}
+
+function openSharedEdges(out) {
+  const area = {};
+  const reach = (id) => (area[id] ||= reachableFrom(out[id].layers.base, out[id].playerSpawn));
+  // [edge tile, inner tile] at position i along the border
+  const cells = {
+    north: (i) => [[i, 0], [i, 1]], south: (i) => [[i, H - 1], [i, H - 2]],
+    west: (i) => [[0, i], [1, i]], east: (i) => [[W - 1, i], [W - 2, i]]
+  };
+  const open = [];
+  for (const id of OPEN_EDGES) {
+    for (const dir of ['east', 'south']) {
+      const other = out[id]?.adjacentMaps[dir];
+      if (!other || !OPEN_EDGES.has(other) || out[other].adjacentMaps[OPPOSITE[dir]] !== id) continue;
+      const len = dir === 'south' ? W : H;
+      for (let i = 1; i < len - 1; i++) {
+        const sides = [[id, cells[dir](i)], [other, cells[OPPOSITE[dir]](i)]];
+        const ok = sides.every(([m, [, [ix, iy]]]) => {
+          const t = out[m].layers.base[iy][ix];
+          return t !== T.BRIDGE && WALKABLE.has(t) && reach(m).has(`${ix},${iy}`);
+        });
+        if (ok) open.push(...sides);
+      }
+    }
+  }
+  for (const [m, [[ex, ey], [ix, iy]]] of open) {
+    const b = out[m].layers.base;
+    if (!WALKABLE.has(b[ey][ex])) b[ey][ex] = b[iy][ix];
+  }
+}
+
 function serialize(map) {
   // Compact rows so each grid line stays readable in diffs
   const json = JSON.stringify(map, (k, v) => (Array.isArray(v) && v.length === W && typeof v[0] === 'number' ? `@@${v.join(',')}@@` : v), 2);
@@ -966,6 +1020,7 @@ function serialize(map) {
 function main() {
   const out = { newbie_city: patchNewbieCity() };
   for (const [id, def] of Object.entries(WORLD)) out[id] = buildMap(id, def);
+  openSharedEdges(out);
   const dirs = [MAPS_DIR, ...process.argv.slice(2).map(p => path.resolve(p))];
   for (const dir of dirs) {
     for (const [id, map] of Object.entries(out)) fs.writeFileSync(path.join(dir, `${id}.json`), serialize(map));
