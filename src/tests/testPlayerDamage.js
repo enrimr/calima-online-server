@@ -3,7 +3,7 @@
  * Ejecutar: node src/tests/testPlayerDamage.js
  */
 import assert from 'assert';
-import { applyPlayerDamage, loadCombatants, DEFENDER_FIELDS } from '../systems/PlayerDamage.js';
+import { applyPlayerDamage, defenderFromMemory } from '../systems/PlayerDamage.js';
 
 // Modelo falso con la semántica de Mongo que usamos: filtro por stats.hp y $inc/$set atómicos,
 // y una espera asíncrona antes de cada operación para que los golpes se entrelacen.
@@ -66,26 +66,20 @@ function fakeCharacter(hp) {
   assert.strictEqual(r.hp, 50);
 }
 
-// Combate PvP: atacante y defensor se leen a la vez, el defensor solo con los campos necesarios
+// Combate PvP: el defensor sale de memoria (connectedPlayers), sin leer la BD
 {
-  const log = [];
-  let inFlight = 0, maxInFlight = 0;
-  const read = (id, extra) => new Promise(r => { inFlight++; maxInFlight = Math.max(maxInFlight, inFlight); setTimeout(() => { inFlight--; r({ _id: id, ...extra }); }, 10); });
-  const C = {
-    findById(id) {
-      log.push(id);
-      const p = read(id, { full: true });
-      p.select = (f) => ({ lean: () => read(id, { fields: f }) });
-      return p;
-    }
-  };
-  const [a, d] = await loadCombatants(C, 'att', 'def');
-  assert.deepStrictEqual(log, ['att', 'def']);
-  assert.strictEqual(a._id, 'att');
-  assert.strictEqual(a.full, true);
-  assert.strictEqual(d._id, 'def');
-  assert.strictEqual(d.fields, DEFENDER_FIELDS);
-  assert.ok(maxInFlight >= 2, 'las dos lecturas deben ir en paralelo');
+  const d = defenderFromMemory({
+    level: 7, hp: 40, maxHp: 120, criminalStatus: 60,
+    equipment: { shield: 'WOODEN_SHIELD', weapon: 'SWORD' }
+  });
+  assert.deepStrictEqual(d, {
+    stats: { level: 7, hp: 40, maxHp: 120 },
+    equipment: { shield: 'WOODEN_SHIELD' },
+    criminalStatus: 60
+  });
+  // Jugador con datos incompletos: valores por defecto, sin romper
+  const e = defenderFromMemory({});
+  assert.deepStrictEqual(e, { stats: { level: 1, hp: 0, maxHp: 100 }, equipment: { shield: null }, criminalStatus: 0 });
 }
 
 console.log('✅ testPlayerDamage: OK');

@@ -30,18 +30,21 @@ export async function applyPlayerDamage(Character, characterId, damage) {
   return { ok: true, hp: 0, died: true };
 }
 
-// Campos del defensor que usa el combate PvP (solo lectura: no hace falta el documento entero)
-export const DEFENDER_FIELDS = 'stats.level stats.hp stats.maxHp equipment.shield criminalStatus';
-
 /**
- * Carga atacante y defensor de un golpe PvP en paralelo (antes eran dos lecturas en serie).
- * El atacante es documento completo (se cobra maná/flechas y se guarda la criminalidad);
- * el defensor, solo los campos necesarios y sin hidratar.
- * @returns {Promise<[object|null, object|null]>}
+ * Datos del defensor para un golpe PvP, sacados de memoria (connectedPlayers), sin ir a la BD.
+ * Nivel, vida, escudo y criminalidad se mantienen al día en memoria: se cargan al entrar
+ * (session.js), el equipo y la criminalidad se actualizan en character_update, la subida de
+ * nivel en NPCManager y la vida con cada golpe. Antes cada ataque releía al defensor de la BD.
+ * @param {object} player entrada de connectedPlayers
  */
-export function loadCombatants(Character, attackerId, defenderId) {
-  return Promise.all([
-    Character.findById(attackerId),
-    Character.findById(defenderId).select(DEFENDER_FIELDS).lean()
-  ]);
+export function defenderFromMemory(player) {
+  return {
+    stats: {
+      level: Number(player?.level) || 1,
+      hp: Number(player?.hp) || 0,
+      maxHp: Number(player?.maxHp) || 100
+    },
+    equipment: { shield: player?.equipment?.shield ?? null },
+    criminalStatus: Number(player?.criminalStatus) || 0
+  };
 }

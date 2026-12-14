@@ -9,7 +9,7 @@ import { playerMeleeDamage, spellDamage } from '../../config/balance.js';
 import { equipmentAffixes } from '../../data/itemRarity.js';
 import { outOfAttackRange, xy, resolveAttackType, attackRange, ATTACK_RANGE } from '../../systems/AttackRange.js';
 import { chargeSpell, refundSpell } from '../../systems/SpellRules.js';
-import { applyPlayerDamage, loadCombatants } from '../../systems/PlayerDamage.js';
+import { applyPlayerDamage, defenderFromMemory } from '../../systems/PlayerDamage.js';
 import { useArrow } from '../../systems/Ammo.js';
 
 // Cadencia mínima entre golpes PvP: el cliente espera 1,5 s; el servidor rechaza ráfagas (margen para la latencia)
@@ -142,11 +142,12 @@ export default function registerCombatHandlers(socket, ctx) {
       attacker.recentAttacks.push(now);
 
       // Calcular daño (servidor autoritario)
-      console.log(`🎲 Cargando datos de personajes desde BD...`);
-      const [attackerCharacter, defenderCharacter] =
-        await loadCombatants(Character, attacker.characterId, defender.characterId);
+      // Solo el atacante va a la BD (se le cobra maná/flechas y se guarda su criminalidad);
+      // el defensor se toma de memoria: sus datos ya están en connectedPlayers
+      const defenderCharacter = defenderFromMemory(defender);
+      const attackerCharacter = await Character.findById(attacker.characterId);
 
-      if (!attackerCharacter || !defenderCharacter) {
+      if (!attackerCharacter) {
         console.error('❌ Error al cargar personajes para combate');
         return;
       }
