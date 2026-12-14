@@ -739,9 +739,49 @@ function patchNewbieCity() {
   return d;
 }
 
+/**
+ * Dune ridges: wavy transverse crests, thick in the middle and tapering at the ends, instead
+ * of scattered dune tiles. Only sand (and shells) become dune; roads, water, plazas, walls
+ * and rocks keep a one-tile margin. Each ridge: [x0, x1, yCenter, amplitude, period, phase, thickness].
+ */
+const DUNE_RIDGES = {
+  maspalomas_dunes: [[2, 14, 3, 1.0, 22, 0, 3], [18, 32, 4, 1.2, 24, 1, 4], [38, 54, 3, 1.0, 20, 2, 3],
+    [3, 13, 9, 1.0, 18, 0.5, 4], [23, 37, 10, 1.4, 24, 1.5, 4], [41, 57, 8, 1.2, 22, 3, 4],
+    [1, 10, 14, 0.8, 16, 2, 3], [21, 34, 15, 0.8, 20, 0.3, 3], [42, 56, 14, 1.0, 18, 1, 3],
+    [3, 17, 26, 1.2, 22, 0.7, 4], [18, 31, 28, 1.0, 20, 2.2, 3], [4, 13, 30, 0.6, 16, 1, 2], [47, 57, 24, 0.8, 16, 0, 3],
+    [37, 45, 30, 0.6, 16, 1, 2]],
+  desert_ruins: [[3, 16, 2, 0.8, 20, 0, 2], [38, 56, 2, 0.8, 22, 1, 3], [2, 17, 15, 1.0, 20, 0.5, 3], [24, 40, 14, 1.0, 22, 2, 3],
+    [44, 57, 15, 0.8, 18, 1, 3], [18, 34, 33, 1.2, 22, 0.3, 4], [40, 56, 34, 1.0, 20, 2, 3], [2, 10, 36, 0.6, 16, 1, 2],
+    [22, 33, 24, 1.0, 20, 1, 3]]
+};
+
+function duneRidges(g, ridges) {
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (g[y][x] === T.DUNE) g[y][x] = T.SAND;
+  const keepClear = new Set([T.PATH, T.WATER, T.FLOOR, T.COLUMN, T.RUINS_WALL, T.ROCK]);
+  const near = (x, y) => {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const row = g[y + dy];
+      if (row && row[x + dx] !== undefined && keepClear.has(row[x + dx])) return true;
+    }
+    return false;
+  };
+  for (const [x0, x1, yc, amp, period, phase, th] of ridges) {
+    for (let x = x0; x <= x1; x++) {
+      const taper = Math.sin(Math.PI * (x - x0) / (x1 - x0));
+      const thick = Math.max(1, Math.round(th * (0.35 + 0.65 * taper ** 0.6)));
+      const top = Math.round(yc + amp * Math.sin(2 * Math.PI * x / period + phase) - thick / 2 + 0.3);
+      for (let y = top; y < top + thick; y++) {
+        if (y > 0 && y < H - 1 && (g[y][x] === T.SAND || g[y][x] === T.SEASHELL) && !near(x, y)) g[y][x] = T.DUNE;
+      }
+    }
+  }
+  return g;
+}
+
 function buildMap(id, def) {
   const CUSTOM = { coast, desert, volcanic, island, pines, laurel, summit, ravine, dunes };
-  const base = def.town ? town(id, def) : def.kind ? underground(id, def) : def.generator ? CUSTOM[def.generator](id, def) : outdoor(id, def);
+  let base = def.town ? town(id, def) : def.kind ? underground(id, def) : def.generator ? CUSTOM[def.generator](id, def) : outdoor(id, def);
+  if (DUNE_RIDGES[id]) base = duneRidges(base, DUNE_RIDGES[id]);
   const empty = () => grid(0);
   return {
     name: def.name,
