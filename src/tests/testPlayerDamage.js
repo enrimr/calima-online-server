@@ -3,7 +3,7 @@
  * Ejecutar: node src/tests/testPlayerDamage.js
  */
 import assert from 'assert';
-import { applyPlayerDamage } from '../systems/PlayerDamage.js';
+import { applyPlayerDamage, loadCombatants, DEFENDER_FIELDS } from '../systems/PlayerDamage.js';
 
 // Modelo falso con la semántica de Mongo que usamos: filtro por stats.hp y $inc/$set atómicos,
 // y una espera asíncrona antes de cada operación para que los golpes se entrelacen.
@@ -64,6 +64,28 @@ function fakeCharacter(hp) {
   const C = fakeCharacter(50);
   const r = await applyPlayerDamage(C, 'c1', 'abc');
   assert.strictEqual(r.hp, 50);
+}
+
+// Combate PvP: atacante y defensor se leen a la vez, el defensor solo con los campos necesarios
+{
+  const log = [];
+  let inFlight = 0, maxInFlight = 0;
+  const read = (id, extra) => new Promise(r => { inFlight++; maxInFlight = Math.max(maxInFlight, inFlight); setTimeout(() => { inFlight--; r({ _id: id, ...extra }); }, 10); });
+  const C = {
+    findById(id) {
+      log.push(id);
+      const p = read(id, { full: true });
+      p.select = (f) => ({ lean: () => read(id, { fields: f }) });
+      return p;
+    }
+  };
+  const [a, d] = await loadCombatants(C, 'att', 'def');
+  assert.deepStrictEqual(log, ['att', 'def']);
+  assert.strictEqual(a._id, 'att');
+  assert.strictEqual(a.full, true);
+  assert.strictEqual(d._id, 'def');
+  assert.strictEqual(d.fields, DEFENDER_FIELDS);
+  assert.ok(maxInFlight >= 2, 'las dos lecturas deben ir en paralelo');
 }
 
 console.log('✅ testPlayerDamage: OK');
