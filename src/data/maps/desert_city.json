@@ -5,7 +5,7 @@
   "safeZone": true,
   "worldPosition": {
     "x": 0,
-    "y": 9
+    "y": 11
   },
   "layers": {
     "base": [
@@ -245,7 +245,7 @@
     }
   ],
   "adjacentMaps": {
-    "east": "desert_ruins"
+    "east": "maspalomas_dunes"
   },
   "enemies": {
     "enabled": false

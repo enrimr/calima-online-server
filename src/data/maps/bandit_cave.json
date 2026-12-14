@@ -4,8 +4,8 @@
   "type": "dungeon",
   "safeZone": false,
   "worldPosition": {
-    "x": 3,
-    "y": 9
+    "x": 4,
+    "y": 11
   },
   "layers": {
     "base": [

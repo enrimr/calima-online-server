@@ -142,7 +142,13 @@ export const SPAWN_TABLE = {
   sunny_coast:          [[1, 4], [3, 3], [14, 6]],
   desert_ruins:         [[4, 4], [2, 3], [3, 2]],
   volcano_crater:       [[7, 4], [8, 3], [19, 4], [21, 1]],
-  dragon_isle:          [[11, 6], [12, 1]]
+  dragon_isle:          [[11, 6], [12, 1]],
+  // Mapas intermedios inspirados en Canarias
+  tamadaba_pines:       [[3, 4], [2, 3], [4, 2], [14, 4]],
+  maspalomas_dunes:     [[4, 4], [2, 3], [14, 4]],
+  garajonay_forest:     [[6, 3], [5, 3], [13, 3], [16, 3]],
+  roque_nublo:          [[5, 3], [16, 4], [18, 5], [7, 2]],
+  masca_ravine:         [[7, 4], [18, 6], [19, 2]]
 };
 
 /**
@@ -163,7 +169,11 @@ export const ANIMAL_SPAWN_TABLE = {
   sunny_coast:          [[27, 4], [26, 2], [25, 2]],
   mountain_pass_lower:  [[30, 4], [27, 2]],
   mountain_pass_middle: [[30, 3]],
-  desert_ruins:         [[25, 2], [28, 2]]
+  desert_ruins:         [[25, 2], [28, 2]],
+  tamadaba_pines:       [[27, 4], [28, 2]],
+  garajonay_forest:     [[27, 5], [28, 3]],
+  roque_nublo:          [[30, 3], [27, 2]],
+  masca_ravine:         [[30, 4], [26, 2]]
 };
 
 const MIN_DIST_POI = 5;   // casillas libres alrededor de portales/NPCs/aparición del jugador

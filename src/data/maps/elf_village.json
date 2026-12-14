@@ -4,7 +4,7 @@
   "type": "city",
   "safeZone": true,
   "worldPosition": {
-    "x": 2,
+    "x": 3,
     "y": 4
   },
   "layers": {
@@ -245,7 +245,7 @@
     }
   ],
   "adjacentMaps": {
-    "south": "dark_forest_east"
+    "south": "garajonay_forest"
   },
   "enemies": {
     "enabled": false

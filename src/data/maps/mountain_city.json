@@ -253,7 +253,7 @@
     }
   ],
   "adjacentMaps": {
-    "east": "mountain_pass_lower"
+    "east": "masca_ravine"
   },
   "enemies": {
     "enabled": false

@@ -4,8 +4,8 @@
   "type": "field",
   "safeZone": false,
   "worldPosition": {
-    "x": 1,
-    "y": 8
+    "x": 2,
+    "y": 10
   },
   "layers": {
     "base": [
