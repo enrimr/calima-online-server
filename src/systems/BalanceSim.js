@@ -72,13 +72,13 @@ function shoppingList(cls) {
 
 /**
  * Un combate.
- * @returns {{ won: boolean, damageTaken: number, seconds: number, manaUsed: number, arrows: number }}
+ * @returns {{ won: boolean, damageTaken: number, seconds: number, manaUsed: number, arrows: number, hits: number }}
  */
 export function fight({ level, hp, weapon = null, equipment = {}, typeId, rand, cls = 'guerrero', mana = 0, spells = ['MAGIC_ARROW'] }) {
   const m = MONSTER_BALANCE[typeId];
   const style = CLASS_PLAYSTYLE[resolveClass(cls)]?.style || 'melee';
   const atRange = style !== 'melee';
-  let npcHp = m.hp, t = 0, taken = 0, manaLeft = mana, arrows = 0;
+  let npcHp = m.hp, t = 0, taken = 0, manaLeft = mana, arrows = 0, hits = 0;
   let nextPlayer = 0, nextNpc = NPC_FIRST_ATTACK + (atRange ? APPROACH_SECONDS : 0);
   const ready = {};
   while (npcHp > 0 && hp - taken > 0) {
@@ -95,27 +95,27 @@ export function fight({ level, hp, weapon = null, equipment = {}, typeId, rand, 
         if (best) { dmg = spellDamage(best, level, rand); manaLeft -= SPELL_BALANCE[best].mana; ready[best] = t + SPELL_BALANCE[best].cooldown; }
       }
       if (dmg === null) { dmg = playerMeleeDamage(level, weapon, rand); if (style === 'ranged') arrows++; }
-      npcHp -= dmg; nextPlayer += PLAYER_ATTACK_EVERY;
+      npcHp -= dmg; hits++; nextPlayer += PLAYER_ATTACK_EVERY;
     } else {
       t = nextNpc;
       const raw = m.minHit + Math.floor(rand() * (m.maxHit - m.minHit + 1));
       taken += applyArmor(raw, equipment); nextNpc += NPC_ATTACK_EVERY;
     }
   }
-  return { won: npcHp <= 0, damageTaken: taken, seconds: t, manaUsed: mana - manaLeft, arrows };
+  return { won: npcHp <= 0, damageTaken: taken, seconds: t, manaUsed: mana - manaLeft, arrows, hits };
 }
 
 /** Media de n combates a vida y maná llenos. */
 export function fightStats({ level, typeId, weapon = null, equipment = {}, n = 500, seed = 7, cls = 'guerrero', spells }) {
   const rand = rng(seed);
   const { maxHp, maxMana } = classMaxStats(cls, level);
-  let wins = 0, lost = 0, secs = 0;
+  let wins = 0, lost = 0, secs = 0, hits = 0;
   for (let i = 0; i < n; i++) {
     const r = fight({ level, hp: maxHp, weapon, equipment, typeId, rand, cls, mana: maxMana, spells });
     if (r.won) wins++;
-    lost += Math.min(r.damageTaken, maxHp); secs += r.seconds;
+    lost += Math.min(r.damageTaken, maxHp); secs += r.seconds; hits += r.hits;
   }
-  return { winRate: wins / n, hpLossPct: (lost / n) / maxHp * 100, seconds: secs / n, maxHp };
+  return { winRate: wins / n, hpLossPct: (lost / n) / maxHp * 100, seconds: secs / n, hits: hits / n, maxHp };
 }
 
 /** Monstruo (no jefe ni criatura salvaje) más fuerte cuya zona corresponde al nivel. */
