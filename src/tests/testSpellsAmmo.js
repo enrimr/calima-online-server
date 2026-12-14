@@ -88,3 +88,13 @@ assert.ok(!outOfAttackRange(a, at11, 'ranged', 0, 'BOW_LONG_ELVEN'));
 assert.ok(STARTER_SPELLS.includes('ANTIDOTE'));
 
 console.log('✅ testSpellsAmmo OK');
+
+// Hechizos iniciales guardados (el mago ya no empieza con la lista vacía)
+{
+  const { withStarterSpells } = await import('../systems/SpellRules.js');
+  const assert = (await import('assert')).default;
+  assert.deepStrictEqual(withStarterSpells([]).map(s => s.spellId), ['MAGIC_ARROW', 'HEAL_WOUNDS', 'ANTIDOTE']);
+  assert.deepStrictEqual(withStarterSpells([{ spellId: 'FIREBALL', slot: 1 }]).map(s => [s.spellId, s.slot]),
+    [['MAGIC_ARROW', 1], ['HEAL_WOUNDS', 2], ['ANTIDOTE', 3], ['FIREBALL', 4]]);
+  console.log('✅ Hechizos iniciales guardados OK');
+}

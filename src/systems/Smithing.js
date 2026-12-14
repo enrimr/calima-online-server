@@ -160,8 +160,7 @@ export function gainSmithingExp({ level, exp, recipe, made }) {
 }
 
 // ==================== OBJETOS EN EL SUELO (empezó con los lingotes) ====================
-// El suelo solo existe en el navegador, así que el servidor apunta los lingotes que tira cada jugador
-// (dónde y cuántos) para devolvérselos cuando los recoge. Duran lo que la sesión.
+// Quitar/devolver al inventario lo que se tira; los montones los guarda y comparte GroundItems.js.
 
 export const PICKUP_RANGE = 1;
 export const MAX_GROUND_DROPS = 50;

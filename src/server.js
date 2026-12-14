@@ -122,6 +122,8 @@ import registerChatHandlers from './socket/handlers/chat.js';
 import registerCharacterHandlers from './socket/handlers/character.js';
 import registerCombatHandlers from './socket/handlers/combat.js';
 import registerEconomyHandlers from './socket/handlers/economy.js';
+import { GroundItems, publicDrop } from './systems/GroundItems.js';
+import { collectNewDeaths, processDeath, DEATH_CHECK_MS } from './systems/PlayerDeath.js';
 import registerPartyTradeHandlers from './socket/handlers/partyTrade.js';
 import registerBankHandlers from './socket/handlers/bank.js';
 import { ResourceNodeIndex } from './systems/ResourceNodes.js';
@@ -426,6 +428,26 @@ function sendDoorsState(socket, map) {
   socket.emit('doors_state', { map, doors: mapManager.getDoorStates(map) });
 }
 
+// Objetos tirados al suelo, compartidos por todo el mapa
+const groundItems = new GroundItems();
+function sendGroundState(socket, map) {
+  socket.emit('ground_items', { map, items: groundItems.list(map) });
+}
+// Los caducados desaparecen para todos los del mapa
+setInterval(() => {
+  for (const d of groundItems.sweep()) io.to(d.map).emit('ground_item_removed', { dropId: d.dropId, map: d.map });
+}, 60 * 1000).unref?.();
+
+// Muerte decidida por el servidor: vida 0 según el servidor = muerto, aunque el juego no lo avise
+setInterval(() => {
+  const deps = { io, Character, npcManager, guardSystem, groundItems, mapManager, publicDrop };
+  for (const [sid, p, wasAlive] of collectNewDeaths(connectedPlayers)) {
+    console.log(`💀 ${p.username} muere (vida 0 en el servidor); sus objetos caen al suelo`);
+    const run = () => processDeath(sid, p, wasAlive, deps);
+    (p.enqueue ? p.enqueue(run) : run()).catch(err => console.error('Error procesando muerte:', err));
+  }
+}, DEATH_CHECK_MS).unref?.();
+
 // ==================== MENSAJES DEL JUEGO ====================
 // Cada tema tiene su archivo en socket/handlers/; todos reciben el mismo contexto compartido.
 const sharedContext = {
@@ -433,7 +455,7 @@ const sharedContext = {
   mapManager, npcManager, guardSystem, petSystem, statusEffects, partySystem, tradeSystem,
   botManager, pvpEvent, merchantStock, resourceNodes,
   stockOf, trainSkill, accrueSkill, flushSkillAccrual, acceptReportedInventory, syncInventory, lockInventory,
-  tutorialEvent, getPlayersInMap, sendDoorsState
+  tutorialEvent, getPlayersInMap, sendDoorsState, groundItems, sendGroundState
 };
 const handlerGroups = [
   registerSessionHandlers,    // entrar, moverse, puertas, desconexión

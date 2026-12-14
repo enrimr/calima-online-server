@@ -2,13 +2,14 @@
 // Todo lo hace el servidor con SU inventario, oro, posición y equipo; el cliente solo pide la acción
 // y copia el inventario que le devuelve.
 import { shopBuy, shopSell, shopsNear, craftItem, gatherAttempt, GatherNodes, tradingExp } from '../../systems/Economy.js';
-import { smithCraft, gainSmithingExp, dropSmelted, pickupSmelted, MAX_GROUND_DROPS } from '../../systems/Smithing.js';
+import { smithCraft, gainSmithingExp, dropSmelted, pickupSmelted } from '../../systems/Smithing.js';
+import { publicDrop } from '../../systems/GroundItems.js';
 import { consumeWood, checkVesselRequirements, addBoatItem, hasAnyVessel, isVessel, VESSELS, BOAT_ITEM } from '../../systems/Boat.js';
 
 export default function registerEconomyHandlers(socket, ctx) {
   const {
     connectedPlayers, mapManager, merchantStock, resourceNodes, stockOf,
-    trainSkill, acceptReportedInventory, lockInventory, characterAction
+    trainSkill, acceptReportedInventory, lockInventory, characterAction, groundItems, io
   } = ctx;
 
   // Construir una embarcación con madera (VESSELS): permite navegar por el agua.
@@ -177,14 +178,14 @@ export default function registerEconomyHandlers(socket, ctx) {
     return r.ok ? { ok: true, r, event, done: 'gathered' } : { ok: false, r, event };
   }));
 
-  // Lingotes tirados al suelo: el suelo vive en el navegador, así que el servidor apunta cada montón
-  // (mapa, casilla y cantidad) en la sesión del jugador y se lo devuelve solo si lo recoge estando al lado.
+  // Objetos tirados al suelo: el servidor guarda cada montón (GroundItems) y lo comparte con todo el
+  // mapa. Lo recoge el primero que esté al lado, sea quien sea.
   socket.on('ground_drop', characterAction('ground_drop', ({ player, character, data }) => {
     const itemId = String(data.itemId || '');
-    // Inventario más reciente del cliente (sin lingotes inventados), como en smith_craft
+    // Inventario más reciente del cliente (sin objetos inventados), como en smith_craft
     acceptReportedInventory(socket, player, character, data.inventory);
-    if (!player.groundDrops) player.groundDrops = new Map();
-    if (player.groundDrops.size >= MAX_GROUND_DROPS) {
+    const owner = String(player.characterId);
+    if (!groundItems.canDrop(owner)) {
       return socket.emit('ground_drop_failed', { itemId, reason: 'too_many', inventory: character.inventory });
     }
     const r = dropSmelted({ inventory: character.inventory, itemId, qty: data.qty, pos: player.position, map: player.map });
@@ -192,26 +193,35 @@ export default function registerEconomyHandlers(socket, ctx) {
     character.inventory = r.inventory;
     character.markModified('inventory');
     return () => {
-      const dropId = `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-      player.groundDrops.set(dropId, r.drop);
+      const { drop, evicted } = groundItems.add(r.drop, owner);
       lockInventory(player);
-      socket.emit('ground_dropped', { dropId, ...r.drop, inventory: r.inventory });
+      const pub = publicDrop(drop);
+      socket.emit('ground_dropped', { ...pub, inventory: r.inventory });
+      socket.to(drop.map).emit('ground_item_added', pub);
+      for (const old of evicted) io.to(old.map).emit('ground_item_removed', { dropId: old.dropId, map: old.map });
     };
   }));
 
+  let claimed = null; // montón quitado del suelo mientras se guarda (si falla, vuelve)
   socket.on('ground_pickup', characterAction('ground_pickup', ({ player, character, data }) => {
     const dropId = String(data.dropId || '');
-    const drop = player.groundDrops?.get(dropId);
-    // Inventario más reciente del cliente (sin lingotes inventados), como en smith_craft
+    if (player.isGhost) return socket.emit('ground_pickup_failed', { dropId, reason: 'ghost', inventory: character.inventory });
+    const drop = groundItems.get(dropId);
+    // Inventario más reciente del cliente (sin objetos inventados), como en smith_craft
     acceptReportedInventory(socket, player, character, data.inventory);
     const r = pickupSmelted({ inventory: character.inventory, drop, pos: player.position, map: player.map });
     if (!r.ok) return socket.emit('ground_pickup_failed', { dropId, reason: r.reason, inventory: r.inventory });
-    player.groundDrops.delete(dropId);
+    // Se quita ya: otro jugador que lo pida mientras se guarda recibe 'unknown'
+    claimed = groundItems.take(dropId);
     character.inventory = r.inventory;
     character.markModified('inventory');
     return () => {
+      claimed = null;
       lockInventory(player);
       socket.emit('ground_picked', { dropId, itemId: drop.itemId, qty: drop.qty, inventory: r.inventory });
+      socket.to(drop.map).emit('ground_item_removed', { dropId, map: drop.map, by: socket.id });
     };
+  }, {
+    onError: () => { if (claimed) groundItems.restore(claimed); claimed = null; }
   }));
 }

@@ -3,6 +3,7 @@ import User from '../models/User.js';
 import { GAME_CONFIG } from '../config/gameConfig.js';
 import { CLASS_START_STATS, resolveClass } from '../config/classes.js';
 import { startingInventory, startingEquipment } from '../config/startingKits.js';
+import { withStarterSpells } from '../systems/SpellRules.js';
 import { getInstance as getMapManager } from '../systems/MapManager.js';
 import { pickSpawnTile } from '../systems/SpawnPlacement.js';
 
@@ -145,7 +146,9 @@ export const createCharacter = async (req, res) => {
       },
       // Objetos de inicio de la clase (config/startingKits.js) + extra de configuración
       inventory: startingInventory(resolveClass(charClass), GAME_CONFIG.inventory.initialItems),
-      equipment: startingEquipment(resolveClass(charClass))
+      equipment: startingEquipment(resolveClass(charClass)),
+      // Todos empiezan sabiendo los hechizos iniciales (SpellRules.js), también el mago
+      spells: withStarterSpells([])
     });
 
     console.log(`✅ Personaje creado: ${character.name} (${charClass}) en ${character.position.map} (${character.position.x}, ${character.position.y})`);
