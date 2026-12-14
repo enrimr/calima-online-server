@@ -4,8 +4,8 @@
   "type": "beach",
   "safeZone": false,
   "worldPosition": {
-    "x": 3,
-    "y": 11
+    "x": 5,
+    "y": 13
   },
   "layers": {
     "base": [
@@ -181,7 +181,7 @@
   "portals": [],
   "npcs": [],
   "adjacentMaps": {
-    "north": "forest_outskirts_2",
+    "north": "fields_coast_road",
     "west": "desert_ruins",
     "south": "dragon_isle"
   },
