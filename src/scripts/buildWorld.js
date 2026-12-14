@@ -476,20 +476,44 @@ function underground(id, def) {
 /**
  * Farmland around Ullathorpe: open meadow with a few trees, ponds and farm plots
  * (ploughed furrows ringed by hedges with gaps) so it reads as cultivated countryside.
+ * Optional variety: `woods` ('full' | 'north' | 'east') grows clumps of woodland,
+ * `coast` ('west' | 'east') opens a bay to the sea (`cliffs` turns the shore into rocks with
+ * a sandy cove) and `stream` runs a brook across the map (roads cross it on bridges).
  */
 function farmland(id, def) {
   const rand = rng(id);
   const g = grid(T.GRASS);
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  // Woodland: smooth sine noise gives clumps and clearings instead of scattered trees
+  const vrand = rng(`${id}:variety`); // separate stream so plain farmland keeps its layout
+  const ph = Array.from({ length: 6 }, () => vrand() * Math.PI * 2);
+  const noise = (x, y) => (Math.sin(x / 4.1 + ph[0]) * Math.cos(y / 3.7 + ph[1]) + Math.sin((x + y) / 6.3 + ph[2]) * 0.6 +
+    Math.cos((x - y) / 5.1 + ph[3]) * 0.4 + Math.sin(x / 1.9 + ph[4]) * Math.sin(y / 2.3 + ph[5]) * 0.3) / 2.3 * 0.5 + 0.5;
+  const woodsMask = (x, y) => def.woods === 'full' ? 1 : def.woods === 'north' ? clamp01((H * 0.5 - y) / 7)
+    : def.woods === 'east' ? clamp01((x - W * 0.5) / 8) : 0;
+  // Coast: a bay that is deepest mid-map and closes towards the top and bottom edges
+  const shore = (y) => 1 + 11 * Math.sin(Math.PI * y / (H - 1)) ** 0.7 + Math.sin(y / 2.7 + ph[0]) * 1.2 + Math.sin(y / 6 + ph[1]);
+  const fromSea = (x, y) => def.coast ? (def.coast === 'west' ? x : W - 1 - x) - shore(y) : 99; // <0: sea
+  // Brook: wavy band south of the crossroads (kept clear of farm plots)
+  const hubY = (def.hub || { y: 19 }).y;
+  const brookY = hubY + 6 + Math.floor(vrand() * 4);
+  const brook = (x) => Math.round(brookY + Math.sin(x / 6 + ph[2]) * 2.5 + Math.sin(x / 2.5) * 0.6);
+  const reserved = (x, y) => woodsMask(x, y) > 0.25 || fromSea(x, y) < 6 || (def.stream && y >= brook(x) - 2 && y <= brook(x) + 3);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (x === 0 || y === 0 || x === W - 1 || y === H - 1) { g[y][x] = T.TREE; continue; }
     const r = rand();
-    g[y][x] = r < 0.025 ? T.TREE : r < 0.035 ? T.STONE : T.GRASS;
+    const m = woodsMask(x, y);
+    const n = noise(x, y);
+    if (m > 0 && n * m > 0.5) g[y][x] = r < 0.78 ? T.TREE : r < 0.82 ? T.STONE : T.GRASS; // thicket
+    else if (m > 0 && r < m * 0.22 * n + 0.02) g[y][x] = T.TREE; // scattered trees around the clumps
+    else g[y][x] = r < 0.025 ? T.TREE : r < 0.035 ? T.STONE : T.GRASS;
   }
   const hub = def.hub || { x: 29, y: 19 };
   const keep = poi(def);
   const clash = (x0, y0, w, h) => Math.abs(x0 + w / 2 - hub.x) < w / 2 + 4 && Math.abs(y0 + h / 2 - hub.y) < h / 2 + 4 ||
-    keep.some(p => p.x >= x0 - 2 && p.x <= x0 + w + 1 && p.y >= y0 - 2 && p.y <= y0 + h + 1);
-  // Up to one plot per quadrant, away from the crossroads and the points of interest
+    keep.some(p => p.x >= x0 - 2 && p.x <= x0 + w + 1 && p.y >= y0 - 2 && p.y <= y0 + h + 1) ||
+    Array.from({ length: w * h }, (_, i) => [x0 + (i % w), y0 + Math.floor(i / w)]).some(([x, y]) => reserved(x, y));
+  // Up to one plot per quadrant, away from the crossroads, the points of interest, the woods and the shore
   for (const [qx, qy] of [[3, 3], [33, 3], [3, 23], [33, 23]]) {
     if (rand() < 0.2) continue;
     const w = 12 + Math.floor(rand() * 10), h = 7 + Math.floor(rand() * 5);
@@ -506,9 +530,35 @@ function farmland(id, def) {
     if (y0 > hub.y) { g[y0][gx] = T.GRASS; g[y0][gx + 1] = T.GRASS; } else { g[y0 + h - 1][gx] = T.GRASS; g[y0 + h - 1][gx + 1] = T.GRASS; }
     if (x0 > hub.x) g[gy][x0] = T.GRASS; else g[gy][x0 + w - 1] = T.GRASS;
   }
+  if (def.coast) {
+    // Sea with reefs, then a beach (or cliffs with a small sandy cove), then dune grass into the meadow
+    const coveY = 12 + Math.floor(rand() * 16);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const d = fromSea(x, y);
+      if (d > 4.5) continue;
+      const r = rand();
+      const cove = Math.abs(y - coveY) < 4;
+      if (d < 0) g[y][x] = d > -2.5 && r < 0.1 ? (def.cliffs ? T.ROCK : T.CORAL) : T.WATER;
+      else if (def.cliffs && !cove) g[y][x] = d < 2 ? (r < 0.85 ? T.ROCK : T.STONE) : d < 3 ? (r < 0.35 ? T.ROCK : T.GRASS) : g[y][x];
+      else if (d < 3) g[y][x] = r < 0.05 ? T.PALM_TREE : r < 0.1 ? T.SEASHELL : T.SAND;
+      else g[y][x] = r < 0.5 ? T.SAND : (g[y][x] === T.TREE ? T.PALM_TREE : T.GRASS);
+    }
+    // Keep the frame solid (palms on the beach) so the shore never opens a stray edge exit
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if ((x === 0 || y === 0 || x === W - 1 || y === H - 1) && WALKABLE.has(g[y][x])) g[y][x] = g[y][x] === T.GRASS ? T.TREE : T.PALM_TREE;
+    }
+  }
+  if (def.stream) {
+    // Brook from the west edge to the east edge, south of the crossroads, with trees on its banks
+    for (let x = 1; x < W - 1; x++) {
+      const yc = brook(x);
+      for (let y = yc; y < yc + 2; y++) if (inside(x, y) && y < H - 1) g[y][x] = T.WATER;
+      for (const by of [yc - 1, yc + 2]) if (by > 0 && by < H - 1 && rand() < 0.12) g[by][x] = T.TREE;
+    }
+  }
   for (let i = 0; i < (def.ponds ?? 1); i++) {
     const px = 8 + Math.floor(rand() * (W - 16)), py = 6 + Math.floor(rand() * (H - 12));
-    if (Math.abs(px - hub.x) > 6 || Math.abs(py - hub.y) > 5) blob(g, px, py, 2 + Math.floor(rand() * 2), T.WATER, rand);
+    if ((Math.abs(px - hub.x) > 6 || Math.abs(py - hub.y) > 5) && fromSea(px, py) > 8) blob(g, px, py, 2 + Math.floor(rand() * 2), T.WATER, rand);
   }
   return finishOutdoor(g, def, rand, T.GRASS);
 }
@@ -765,28 +815,28 @@ const WORLD = {
 /**
  * Fields around Ullathorpe (newbie_city, world cell [3, 10]): two rings of farmland to the
  * west, north and south; the southern rows lead down to the desert and the coast.
- * [id, x, y, name, flavour]. Every pair of neighbouring cells is joined by an edge exit.
+ * [id, x, y, name, flavour, variety?] (variety: woods / coast / stream, see farmland()). Every pair of neighbouring cells is joined by an edge exit.
  */
 const ULLA = { x: 3, y: 10 };
 const ULLA_FIELDS = [
   ['fields_west', 2, 10, '🌾 Prados de Poniente', 'Prados abiertos a las puertas oeste de Ullathorpe'],
-  ['fields_far_west', 1, 10, '🌾 Vega del Oeste', 'Vega fértil con acequias y huertos'],
+  ['fields_far_west', 1, 10, '🏖️ Calas de Poniente', 'Prados que bajan a una cala de arena en la costa oeste', { coast: 'west' }],
   ['fields_northwest', 2, 9, '🌾 Huertas del Noroeste', 'Huertas y setos entre Ullathorpe y las colinas'],
   ['fields_wheat', 1, 9, '🌾 Campos de Trigo', 'Trigales dorados que se pierden en el horizonte'],
-  ['fields_heath', 2, 8, '🌾 Colinas de Brezo', 'Lomas suaves cubiertas de brezo y piedras'],
-  ['fields_mill', 1, 8, '🌾 Lomas del Molino', 'Lomas con parcelas de cebada junto al viejo molino'],
-  ['fields_north', 3, 9, '🌾 Prados del Norte', 'Prados al norte de Ullathorpe, junto al Sendero del Norte'],
-  ['fields_high_pasture', 3, 8, '🌾 Pastos Altos', 'Pastos de altura bajo el Pinar de Tamadaba'],
+  ['fields_heath', 2, 8, '🌳 Sotos del Brezo', 'Lomas de brezo con sotos de árboles al norte', { woods: 'north' }],
+  ['fields_mill', 1, 8, '🌊 Acantilados del Molino', 'Lomas del viejo molino que terminan en acantilados sobre el mar', { coast: 'west', cliffs: true }],
+  ['fields_north', 3, 9, '🌾 Prados del Norte', 'Prados al norte de Ullathorpe que se adentran en el bosque del Sendero del Norte', { woods: 'east' }],
+  ['fields_high_pasture', 3, 8, '🌲 Linde del Pinar', 'Claros de pasto entre los pinos, bajo el Pinar de Tamadaba', { woods: 'full' }],
   ['fields_vineyard', 1, 11, '🍇 Viñedos del Suroeste', 'Viñas y bancales al suroeste de la ciudad'],
   ['fields_farms', 2, 11, '🌾 Granjas del Sur', 'Granjas con corrales y campos de labranza'],
   ['fields_south', 3, 11, '🌾 Campos del Sur', 'Campos de cultivo a las puertas sur de Ullathorpe'],
-  ['fields_brook', 4, 11, '🌾 Praderas del Arroyo', 'Praderas regadas por un arroyo, al sur de los Campos de Entrenamiento'],
-  ['fields_east_pasture', 5, 11, '🌾 Pastizales del Este', 'Pastizales entre la Linde del Bosque y la costa'],
+  ['fields_brook', 4, 11, '🌾 Praderas del Arroyo', 'Praderas cruzadas por un arroyo, al sur de los Campos de Entrenamiento', { stream: true }],
+  ['fields_east_pasture', 5, 11, '🌳 Robledal del Este', 'Bosquete de robles entre la Linde del Bosque y la costa', { woods: 'full' }],
   ['fields_dryland', 1, 12, '🌾 Tierras de Secano', 'Secanos de cereal donde la tierra empieza a volverse arena'],
   ['fields_arenaria', 2, 12, '🌾 Llanos de Arenaria', 'Llanos de labor que bajan hacia la Ciudad de Arenaria'],
   ['fields_tuneras', 3, 12, '🌵 Campos de Tuneras', 'Campos de tuneras y millo antes de las Dunas de Maspalomas'],
   ['fields_ruins_road', 4, 12, '🌾 Eras del Camino Viejo', 'Eras de trilla junto al camino a las Ruinas del Desierto'],
-  ['fields_coast_road', 5, 12, '🌾 Prados de la Costa', 'Prados salados que bajan hasta la Playa de las Caracolas']
+  ['fields_coast_road', 5, 12, '🏖️ Prados de la Costa', 'Prados salados que asoman a una bahía, sobre la Playa de las Caracolas', { coast: 'east' }]
 ];
 // Existing maps bordering the fields ([x, y] -> id); links to them are added both ways above
 const ULLA_NEIGHBOURS = {
@@ -798,7 +848,7 @@ const ULLA_FIELDS_LINKS = { west: 'fields_west', north: 'fields_north', south: '
 function addUllaFields() {
   const at = new Map(ULLA_FIELDS.map(([id, x, y]) => [`${x},${y}`, id]));
   const STEP = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] };
-  for (const [id, x, y, name, flavour] of ULLA_FIELDS) {
+  for (const [id, x, y, name, flavour, variety = {}] of ULLA_FIELDS) {
     const ring = Math.max(Math.abs(x - ULLA.x), Math.abs(y - ULLA.y));
     const nearDesert = y === 12;
     const [lo, hi] = ring === 1 ? [1, 3] : nearDesert ? [3, 6] : [2, 5];
@@ -809,11 +859,12 @@ function addUllaFields() {
       if (to) adjacent[dir] = to;
     }
     const types = ring === 1 ? [['slime', 6, 1, 3], ['goblin', 2, 2, 3]]
-      : nearDesert ? [['goblin', 4, 3, 6], ['spider', 3, 4, 6], ['slime', 3, 3, 5]]
+      : variety.woods ? [['wolf', 4, 2, 5], ['spider', 3, 3, 5], ['slime', 3, 2, 4]]
+        : nearDesert ? [['goblin', 4, 3, 6], ['spider', 3, 4, 6], ['slime', 3, 3, 5]]
         : [['slime', 5, 2, 4], ['goblin', 3, 2, 5], ['wolf', 2, 3, 5]];
     WORLD[id] = {
       name, description: `${flavour}. Niveles ${lo}-${hi}.`, type: 'field', biome: 'field', generator: 'farmland',
-      pos: [x, y], adjacent, ponds: (x + y) % 3 === 0 ? 0 : 1,
+      pos: [x, y], adjacent, ponds: (x + y) % 3 === 0 || variety.woods === 'full' ? 0 : 1, ...variety,
       enemies: enemies('field', types)
     };
   }

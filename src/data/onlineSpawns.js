@@ -158,25 +158,26 @@ export const SPAWN_TABLE = {
   garajonay_forest:     [[6, 3], [5, 3], [13, 3], [16, 3]],
   roque_nublo:          [[5, 3], [16, 4], [18, 5], [7, 2]],
   masca_ravine:         [[7, 4], [18, 6], [19, 2], [35, 2]],
-  // Campos alrededor de Ullathorpe (anillo 1: novatos; anillo 2 y llanos del sur: algo más duros)
+  // Campos alrededor de Ullathorpe (anillo 1: novatos; anillo 2 y llanos del sur: algo más duros;
+  // los bosquetes tienen lobos y arañas y las calas de la costa, cangrejos)
   fields_west:          [[14, 6], [1, 2]],
   fields_northwest:     [[14, 6], [1, 2]],
   fields_north:         [[14, 6], [1, 2]],
   fields_farms:         [[14, 6], [1, 2]],
   fields_south:         [[14, 6], [1, 2]],
   fields_brook:         [[14, 6], [1, 2]],
-  fields_far_west:      [[14, 4], [1, 3], [3, 2]],
+  fields_far_west:      [[33, 4], [14, 4], [1, 2]],
   fields_wheat:         [[14, 4], [1, 3], [3, 2]],
-  fields_heath:         [[14, 4], [1, 3], [3, 2]],
-  fields_mill:          [[14, 4], [1, 3], [3, 2]],
-  fields_high_pasture:  [[14, 4], [1, 3], [3, 2]],
+  fields_heath:         [[3, 3], [2, 2], [14, 4]],
+  fields_mill:          [[33, 3], [14, 4], [1, 3]],
+  fields_high_pasture:  [[3, 4], [2, 3], [14, 3]],
   fields_vineyard:      [[14, 4], [1, 3], [3, 2]],
-  fields_east_pasture:  [[14, 4], [1, 3], [3, 2]],
+  fields_east_pasture:  [[3, 4], [2, 3], [14, 3]],
   fields_dryland:       [[3, 3], [1, 3], [32, 1], [14, 3]],
   fields_arenaria:      [[3, 3], [1, 3], [32, 1], [14, 3]],
   fields_tuneras:       [[3, 3], [1, 3], [32, 1], [14, 3]],
   fields_ruins_road:    [[3, 3], [1, 3], [32, 1], [14, 3]],
-  fields_coast_road:    [[3, 3], [1, 3], [32, 1], [14, 3]]
+  fields_coast_road:    [[33, 4], [1, 3], [14, 3]]
 };
 
 /**
@@ -209,18 +210,18 @@ export const ANIMAL_SPAWN_TABLE = {
   fields_farms:         [[25, 3], [30, 2], [28, 2]],
   fields_south:         [[29, 3], [30, 3], [27, 2]],
   fields_brook:         [[30, 4], [25, 2], [28, 2]],
-  fields_far_west:      [[26, 4], [29, 2], [27, 2]],
+  fields_far_west:      [[27, 4], [30, 2], [26, 2]],
   fields_wheat:         [[25, 3], [30, 2], [28, 2]],
-  fields_heath:         [[29, 3], [30, 3], [27, 2]],
-  fields_mill:          [[30, 4], [25, 2], [28, 2]],
-  fields_high_pasture:  [[26, 4], [29, 2], [27, 2]],
+  fields_heath:         [[27, 3], [30, 3], [28, 2]],
+  fields_mill:          [[27, 4], [30, 3], [25, 1]],
+  fields_high_pasture:  [[27, 4], [28, 2], [25, 1]],
   fields_vineyard:      [[25, 3], [30, 2], [28, 2]],
-  fields_east_pasture:  [[29, 3], [30, 3], [27, 2]],
+  fields_east_pasture:  [[27, 4], [28, 2], [25, 1]],
   fields_dryland:       [[30, 4], [25, 2], [28, 2]],
   fields_arenaria:      [[26, 4], [29, 2], [27, 2]],
   fields_tuneras:       [[25, 3], [30, 2], [28, 2]],
   fields_ruins_road:    [[29, 3], [30, 3], [27, 2]],
-  fields_coast_road:    [[30, 4], [25, 2], [28, 2]]
+  fields_coast_road:    [[27, 4], [29, 2], [26, 2]]
 };
 
 const MIN_DIST_POI = 5;   // casillas libres alrededor de portales/NPCs/aparición del jugador
