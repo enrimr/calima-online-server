@@ -52,7 +52,8 @@
     "test:spells": "node src/tests/testSpellsAmmo.js",
     "test:pvpevent": "node src/tests/testPvpEvent.js",
     "test:npcticker": "node src/tests/testNPCTicker.js",
-    "test:characteraction": "node src/tests/testCharacterAction.js"
+    "test:characteraction": "node src/tests/testCharacterAction.js",
+    "test:rested": "node src/tests/testRestedExp.js"
   },
   "keywords": [
     "mmorpg",

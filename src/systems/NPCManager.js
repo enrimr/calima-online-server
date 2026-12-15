@@ -8,6 +8,7 @@ import { equipmentAffixes } from '../data/itemRarity.js';
 import { getDetectionRange, rollMonsterLoot, CHASE_LEASH_EXTRA } from '../data/monsterLoot.js';
 import { EXTRA_MONSTER_TYPES, ANIMAL_TYPES, buildSpawnMaps, getMonsterLook, isSpawnedType } from '../data/onlineSpawns.js';
 import { isHidden } from './Hiding.js';
+import { applyRest } from './RestedExp.js';
 
 class NPCManager {
   constructor(io) {
@@ -1301,16 +1302,20 @@ class NPCManager {
       const modifiedExp = Math.round(applyClassModifier(experience, character.class) * (100 + xpBonus) / 100);
       console.log(`  💫 EXP modificada por clase ${character.class}: ${experience} → ${modifiedExp}`);
 
+      // Experiencia de descanso: duplica la ganancia mientras quede bolsa (systems/RestedExp.js)
+      const rest = applyRest(modifiedExp, character.restExp);
+      character.restExp = rest.restExp;
+
       // Añadir oro primero
       character.stats.gold = (character.stats.gold || 0) + gold;
 
       // Añadir experiencia y verificar level ups
-      const result = character.addExperience(modifiedExp);
+      const result = character.addExperience(rest.total);
 
       // Guardar cambios en BD
       await character.save();
 
-      console.log(`📈 ${player.username}: +${modifiedExp} EXP (${result.currentExp}/${result.expForNext}), +${gold} oro (${character.stats.gold})`);
+      console.log(`📈 ${player.username}: +${rest.total} EXP (descanso +${rest.bonus}) (${result.currentExp}/${result.expForNext}), +${gold} oro (${character.stats.gold})`);
 
       // Si hubo level ups, notificar al jugador
       if (result.levelUps && result.levelUps.length > 0) {
@@ -1360,7 +1365,10 @@ class NPCManager {
         hp: character.stats.hp,
         maxHp: character.stats.maxHp,
         mana: character.stats.mana,
-        maxMana: character.stats.maxMana
+        maxMana: character.stats.maxMana,
+        expGained: rest.total,
+        restBonus: rest.bonus,
+        restExp: rest.restExp
       });
 
     } catch (error) {
