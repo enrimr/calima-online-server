@@ -4,7 +4,7 @@ Authoritative game server for **Calima Online**, a 2D online RPG. Node.js + Expr
 It handles accounts, characters, combat, economy, NPCs and the world, serves the game **content as data**
 (`GET /api/content`) and loads **mods**.
 
-Clients: [web](https://github.com/enrimr/calima-online) and [Godot](https://github.com/enrimr/calima-online-godot).
+Clients: [web](https://github.com/enrimr/game-web-argentum-web-clone) and [Godot](https://github.com/enrimr/calima-online-godot).
 Spanish docs from earlier development: [`docs/README.es.md`](docs/README.es.md).
 
 ## Run it
