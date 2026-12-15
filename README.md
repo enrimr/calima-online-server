@@ -89,6 +89,15 @@ npm start
 
 El servidor estará disponible en `http://localhost:3000`
 
+6. **Create the first admin** (self-hosted servers): register an account in the game, then
+
+```bash
+npm run make-admin -- <username>            # role admin (default)
+npm run make-admin -- <username> moderator  # or moderator / player
+```
+
+It uses `MONGODB_URI` (or `MONGO_URL`) from the environment or `.env`.
+
 ## 📚 Estructura del Proyecto
 
 ```
