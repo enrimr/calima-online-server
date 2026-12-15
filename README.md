@@ -556,3 +556,12 @@ Para preguntas o soporte, contacta a través de [GitHub Issues].
 ---
 
 **¡Disfruta desarrollando Calima Online!** 🎮✨
+## Self-hosting
+
+```bash
+cp .env.example .env          # set JWT_SECRET; CORS_ORIGIN / CORS_TRUSTED_DOMAINS for your domain
+docker compose up -d          # server + MongoDB on http://localhost:3000
+npm run set-role -- <username|email> admin   # after registering, grant yourself the admin panel
+```
+
+See [docs/OPEN_SOURCE_ROADMAP.md](docs/OPEN_SOURCE_ROADMAP.md) for the plan to make content moddable.

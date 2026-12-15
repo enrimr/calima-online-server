@@ -33,8 +33,8 @@ validateConfig();
 connectDB();
 
 // Orígenes CORS: CORS_ORIGIN / FRONTEND_URLS (ver src/config/cors.js)
-const { origins: corsOriginList, isAllowedOrigin } = loadCorsConfig();
-console.log(`🌐 CORS orígenes permitidos: ${corsOriginList.join(', ')} (+ *.enri.me)`);
+const { origins: corsOriginList, trustedDomains, isAllowedOrigin } = loadCorsConfig();
+console.log(`🌐 CORS orígenes permitidos: ${corsOriginList.join(', ')}${trustedDomains.length ? ` (+ *.${trustedDomains.join(', *.')})` : ''}`);
 
 const corsOptions = {
   origin: (origin, callback) => {

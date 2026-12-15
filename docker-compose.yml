@@ -1,0 +1,26 @@
+# Self-hosting: game server + MongoDB.
+#   cp .env.example .env   # set JWT_SECRET at least
+#   docker compose up -d
+# The web client (enrimr/game-web-argentum-web-clone) is a static site: serve it with its own
+# Dockerfile and point its env.js (API_URL / WS_URL) at this server.
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+
+  server:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      - mongo
+    env_file: .env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/calima
+      PORT: 3000
+    ports:
+      - "3000:3000"
+
+volumes:
+  mongo-data:

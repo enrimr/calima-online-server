@@ -54,7 +54,8 @@
     "test:pvpevent": "node src/tests/testPvpEvent.js",
     "test:npcticker": "node src/tests/testNPCTicker.js",
     "test:characteraction": "node src/tests/testCharacterAction.js",
-    "test:rested": "node src/tests/testRestedExp.js"
+    "test:rested": "node src/tests/testRestedExp.js",
+    "set-role": "node src/scripts/setRole.js"
   },
   "keywords": [
     "mmorpg",
