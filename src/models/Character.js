@@ -38,6 +38,8 @@ const characterSchema = new mongoose.Schema({
   skillExp: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
   // Puntos de habilidad sin gastar: 10 por nivel, los gasta spend_skill_point (null = personaje antiguo, ver SkillTraining.js)
   skillPoints: { type: Number, default: null, min: 0 },
+  // Experiencia de descanso acumulada estando desconectado (systems/RestedExp.js)
+  restExp: { type: Number, default: 0, min: 0 },
   // Mascota del Domador: animal domado que sigue al jugador y lucha a su lado (null si no tiene)
   pet: {
     type: new mongoose.Schema({

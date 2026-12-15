@@ -7,6 +7,7 @@ import { addBoatItem, hasAnyVessel } from '../../systems/Boat.js';
 import { sanitizeWorkState } from '../../systems/WorkState.js';
 import { resolveOverlap } from '../../systems/SpawnPlacement.js';
 import { takePendingArrows, removeArrows } from '../../systems/Ammo.js';
+import { accrueRest } from '../../systems/RestedExp.js';
 
 export default function registerSessionHandlers(socket, ctx) {
   const {
@@ -44,6 +45,12 @@ export default function registerSessionHandlers(socket, ctx) {
 
       // Puntos de habilidad (personajes antiguos: se calculan con su nivel)
       ensureSkillPoints(character);
+      // Experiencia de descanso: lo acumulado desde la última vez que jugó
+      const rest = accrueRest({
+        restExp: character.restExp, lastPlayed: character.lastPlayed,
+        expForNext: character.getExpForNextLevel(), level: character.stats.level
+      });
+      character.restExp = rest.restExp;
       // Marcar personaje como online
       character.state.isOnline = true;
       await character.save();
@@ -148,6 +155,7 @@ export default function registerSessionHandlers(socket, ctx) {
       // Notificar al jugador que se unió exitosamente
       socket.emit('game_joined', gameJoinedData);
       socket.emit('quest_update', tutorialSnapshot(playerData.tutorial));
+      socket.emit('rest_update', { restExp: rest.restExp, restCap: rest.cap, gained: rest.gained });
       if (pvpEvent.isActive()) socket.emit('pvp_event', pvpEvent.status());
       // Skills guardadas: las sube solo el servidor, la web copia estas
       socket.emit('skills_sync', { skills: character.toObject().skills || {}, skillExp: character.skillExp || {}, skillPoints: character.skillPoints ?? 0 });
