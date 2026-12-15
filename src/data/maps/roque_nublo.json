@@ -179,7 +179,15 @@
     ]
   },
   "portals": [],
-  "npcs": [],
+  "npcs": [
+    {
+      "type": "bonfire",
+      "id": "bonfire_roque_nublo",
+      "x": 31,
+      "y": 19,
+      "name": "Hoguera del Roque"
+    }
+  ],
   "adjacentMaps": {
     "south": "dark_forest_north",
     "north": "mountain_pass_lower"

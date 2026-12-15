@@ -179,7 +179,15 @@
     ]
   },
   "portals": [],
-  "npcs": [],
+  "npcs": [
+    {
+      "type": "bonfire",
+      "id": "bonfire_garajonay",
+      "x": 31,
+      "y": 19,
+      "name": "Hoguera de la Laurisilva"
+    }
+  ],
   "adjacentMaps": {
     "south": "dark_forest_east",
     "north": "elf_village"

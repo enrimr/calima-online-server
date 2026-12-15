@@ -179,7 +179,15 @@
     ]
   },
   "portals": [],
-  "npcs": [],
+  "npcs": [
+    {
+      "type": "bonfire",
+      "id": "bonfire_volcano",
+      "x": 31,
+      "y": 19,
+      "name": "Hoguera del Cráter"
+    }
+  ],
   "adjacentMaps": {
     "east": "mountain_pass_middle"
   },

@@ -188,7 +188,15 @@
       "name": "🏰 Mazmorra de la Montaña"
     }
   ],
-  "npcs": [],
+  "npcs": [
+    {
+      "type": "bonfire",
+      "id": "bonfire_pass_upper",
+      "x": 31,
+      "y": 19,
+      "name": "Hoguera de las Nieves"
+    }
+  ],
   "adjacentMaps": {
     "south": "mountain_pass_middle",
     "north": "mountain_peak"

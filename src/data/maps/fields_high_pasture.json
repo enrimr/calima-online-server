@@ -179,7 +179,15 @@
     ]
   },
   "portals": [],
-  "npcs": [],
+  "npcs": [
+    {
+      "type": "bonfire",
+      "id": "bonfire_high_pasture",
+      "x": 30,
+      "y": 22,
+      "name": "Hoguera del Pinar"
+    }
+  ],
   "adjacentMaps": {
     "south": "fields_north",
     "west": "fields_heath"

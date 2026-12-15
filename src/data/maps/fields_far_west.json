@@ -179,7 +179,15 @@
     ]
   },
   "portals": [],
-  "npcs": [],
+  "npcs": [
+    {
+      "type": "bonfire",
+      "id": "bonfire_far_west",
+      "x": 31,
+      "y": 19,
+      "name": "Hoguera de las Calas"
+    }
+  ],
   "adjacentMaps": {
     "north": "fields_wheat",
     "south": "fields_vineyard",

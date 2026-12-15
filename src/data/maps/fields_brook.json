@@ -179,7 +179,15 @@
     ]
   },
   "portals": [],
-  "npcs": [],
+  "npcs": [
+    {
+      "type": "bonfire",
+      "id": "bonfire_fields_brook",
+      "x": 26,
+      "y": 18,
+      "name": "Hoguera del Arroyo"
+    }
+  ],
   "adjacentMaps": {
     "north": "training_fields",
     "south": "fields_ruins_road",
