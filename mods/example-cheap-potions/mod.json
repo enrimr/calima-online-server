@@ -1,0 +1,6 @@
+{
+  "id": "example-cheap-potions",
+  "name": "Cheap potions",
+  "version": "1.0.0",
+  "description": "Example data mod: halves potion prices, adds a new item and sells it at the general merchant."
+}

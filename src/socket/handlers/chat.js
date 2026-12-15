@@ -1,5 +1,6 @@
 // ===== CHAT: global, local, grupo y privado =====
 import { sanitizeChatMessage, CHAT_TYPES } from '../../systems/ChatSanitizer.js';
+import { hooks } from '../../mods/hooks.js';
 
 export default function registerChatHandlers(socket, ctx) {
   const { io, connectedPlayers, partySystem, tutorialEvent } = ctx;
@@ -29,6 +30,15 @@ export default function registerChatHandlers(socket, ctx) {
       };
 
       if (typeof message === 'string' && message.trim()) tutorialEvent(socket.id, 'chat');
+
+      // Comandos de chat de los mods de reglas (/comando ...): los ejecuta el mod, no se difunden
+      if (hooks.chatCommands.has(message.trim().split(/\s+/)[0].toLowerCase())) {
+        const reply = text => socket.emit('chat_message', {
+          socketId: 'system', username: 'Sistema', message: String(text).slice(0, 500), type: 'system', timestamp: Date.now()
+        });
+        hooks.runChatCommand(message, { socketId: socket.id, player, reply, io });
+        return;
+      }
 
       switch (type) {
         case 'global':

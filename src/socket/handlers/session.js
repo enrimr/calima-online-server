@@ -1,5 +1,6 @@
 // ===== SESIÓN: entrar al juego, moverse, puertas, trabajo visible, misión de bienvenida y desconexión =====
 import { withStarterSpells } from '../../systems/SpellRules.js';
+import { hooks } from '../../mods/hooks.js';
 import { GAME_CONFIG } from '../../config/gameConfig.js';
 import { TUTORIAL_QUEST, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from '../../systems/Tutorial.js';
 import { ensureSkillPoints, SAIL_SKILL_EXP } from '../../systems/SkillTraining.js';
@@ -289,6 +290,7 @@ export default function registerSessionHandlers(socket, ctx) {
         sendGroundState(socket, map);
         
         console.log(`🗺️ ${player.username} cambió de ${oldMap} a ${map}, enviando lista de ${playersInMap.length} jugadores y ${npcsInNewMap.length} NPCs`);
+        hooks.emit('onEnterMap', { socketId: socket.id, player, map, previousMap: oldMap });
       }
 
       // Actualizar posición (al moverse deja de trabajar)
