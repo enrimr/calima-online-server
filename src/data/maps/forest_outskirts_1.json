@@ -179,7 +179,15 @@
     ]
   },
   "portals": [],
-  "npcs": [],
+  "npcs": [
+    {
+      "type": "bonfire",
+      "id": "bonfire_outskirts_1",
+      "x": 31,
+      "y": 19,
+      "name": "Hoguera del Sendero"
+    }
+  ],
   "adjacentMaps": {
     "south": "training_fields",
     "north": "tamadaba_pines",

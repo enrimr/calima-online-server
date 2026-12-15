@@ -1,6 +1,7 @@
 // ===== COMBATE: PvP, NPCs, bots, hechizos de estado y resurrección =====
 import { animalCrimePoints } from '../../data/onlineSpawns.js';
 import { findNearbyPriest } from '../../systems/PriestCheck.js';
+import { findNearbyBonfire, bonfireAction, bonfireRecord } from '../../systems/Bonfire.js';
 import { isBotSocketId } from '../../systems/BotManager.js';
 import { isDead } from '../../systems/HealthValidator.js';
 import { STATUS_SPELLS } from '../../systems/StatusEffects.js';
@@ -557,6 +558,51 @@ export default function registerCombatHandlers(socket, ctx) {
     };
   }, {
     onError: () => socket.emit('resurrect_result', { success: false, reason: 'Error del servidor' })
+  }));
+
+  // Hoguera: descansar (vivo) o reavivar en tu hoguera (fantasma). Ver systems/Bonfire.js
+  socket.on('bonfire_use', characterAction('bonfire_use', async ({ player, character }) => {
+    const pos = player.position || {};
+    const bonfire = findNearbyBonfire(mapManager, player.map, pos.x, pos.y);
+    const ghost = !!player.isGhost || character.state.isAlive === false || isDead(player);
+    const r = bonfireAction({ bonfire, isGhost: ghost, attunedId: character.bonfire?.id });
+    if (!r.ok) return socket.emit('bonfire_result', { success: false, reason: r.reason });
+
+    if (r.action === 'rekindle' && !player.isGhost) {
+      // Muerte que el servidor aún no había procesado
+      player.isAlive = false;
+      player.isGhost = true;
+      await npcManager.clearPlayerAsTarget(socket.id);
+      if (guardSystem.onPlayerDied(socket.id) > 0) character.criminalStatus = player.criminalStatus;
+    }
+    character.bonfire = bonfireRecord(bonfire, player.map);
+    character.stats.hp = character.stats.maxHp;
+    character.stats.mana = character.stats.maxMana;
+    character.state.isAlive = true;
+    character.markModified('bonfire');
+
+    return () => {
+      player.hp = character.stats.hp;
+      player.mana = character.stats.mana;
+      player.isAlive = true;
+      player.isGhost = false;
+      player.deathHandled = false;
+      if (r.action === 'rest') statusEffects.curePlayer(socket.id, 'poisoned');
+      socket.emit('bonfire_result', {
+        success: true, action: r.action, bonfire: character.bonfire.toObject?.() || character.bonfire,
+        hp: player.hp, maxHp: player.maxHp, mana: character.stats.mana, maxMana: character.stats.maxMana
+      });
+      if (r.action === 'rekindle') {
+        const stateChangeData = {
+          socketId: socket.id, username: player.username, isGhost: false, isAlive: true,
+          hp: player.hp, maxHp: player.maxHp, reason: 'bonfire'
+        };
+        socket.to(player.map).emit('player_state_changed', stateChangeData);
+        socket.emit('player_state_changed', stateChangeData);
+      }
+    };
+  }, {
+    onError: () => socket.emit('bonfire_result', { success: false, reason: 'Error del servidor' })
   }));
 
   // Ataque de un jugador a un bot del servidor (sin criminalidad: los bots son de práctica)

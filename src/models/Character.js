@@ -40,6 +40,13 @@ const characterSchema = new mongoose.Schema({
   skillPoints: { type: Number, default: null, min: 0 },
   // Experiencia de descanso acumulada estando desconectado (systems/RestedExp.js)
   restExp: { type: Number, default: 0, min: 0 },
+  // Última hoguera en la que descansó (systems/Bonfire.js): de fantasma puede reavivar ahí
+  bonfire: {
+    type: new mongoose.Schema({
+      id: String, map: String, x: Number, y: Number, name: String
+    }, { _id: false }),
+    default: null
+  },
   // Mascota del Domador: animal domado que sigue al jugador y lucha a su lado (null si no tiene)
   pet: {
     type: new mongoose.Schema({

@@ -188,7 +188,15 @@
       "name": "🕳️ Cueva de los Bandidos"
     }
   ],
-  "npcs": [],
+  "npcs": [
+    {
+      "type": "bonfire",
+      "id": "bonfire_outskirts_3",
+      "x": 27,
+      "y": 19,
+      "name": "Hoguera de los Bandidos"
+    }
+  ],
   "adjacentMaps": {
     "west": "forest_outskirts_2"
   },

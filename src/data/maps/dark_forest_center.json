@@ -219,6 +219,13 @@
       "dialogue": {
         "greeting": "La luz también llega al bosque. ¿Necesitas volver a la vida?"
       }
+    },
+    {
+      "type": "bonfire",
+      "id": "bonfire_dark_center",
+      "x": 24,
+      "y": 20,
+      "name": "Hoguera del Ermitaño"
     }
   ],
   "adjacentMaps": {

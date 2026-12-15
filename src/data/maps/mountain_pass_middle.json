@@ -179,7 +179,15 @@
     ]
   },
   "portals": [],
-  "npcs": [],
+  "npcs": [
+    {
+      "type": "bonfire",
+      "id": "bonfire_pass_middle",
+      "x": 31,
+      "y": 19,
+      "name": "Hoguera del Paso"
+    }
+  ],
   "adjacentMaps": {
     "south": "mountain_pass_lower",
     "north": "mountain_pass_upper",

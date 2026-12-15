@@ -20,6 +20,7 @@
     "test:tutorial": "node src/tests/testTutorial.js",
     "test:factions": "node src/tests/testFactions.js",
     "test:spawns": "node src/tests/testOnlineSpawns.js",
+    "test:bonfire": "node src/tests/testBonfire.js",
     "test:cors": "node src/tests/testCors.js",
     "test:balance": "node src/tests/testBalance.js",
     "test:boat": "node src/tests/testBoat.js",

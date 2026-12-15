@@ -179,7 +179,15 @@
     ]
   },
   "portals": [],
-  "npcs": [],
+  "npcs": [
+    {
+      "type": "bonfire",
+      "id": "bonfire_sunny_coast",
+      "x": 30,
+      "y": 16,
+      "name": "Hoguera de las Caracolas"
+    }
+  ],
   "adjacentMaps": {
     "north": "fields_coast_road",
     "west": "desert_ruins",

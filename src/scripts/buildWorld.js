@@ -48,6 +48,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { BONFIRES } from '../data/bonfires.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -1011,6 +1012,30 @@ function openSharedEdges(out) {
   }
 }
 
+/**
+ * Hogueras (data/bonfires.js): NPC `bonfire` en la casilla libre más cercana a `near`, alcanzable desde
+ * la llegada al mapa y lejos de bordes, portales y otros NPCs. No cambia el terreno.
+ */
+function placeBonfires(out) {
+  for (const b of BONFIRES) {
+    const map = out[b.map];
+    if (!map) throw new Error(`Hoguera ${b.id}: no existe el mapa ${b.map}`);
+    const reach = reachableFrom(map.layers.base, map.playerSpawn);
+    const taken = [...map.portals, ...map.npcs, map.playerSpawn];
+    const free = (x, y) => x >= 3 && y >= 3 && x <= W - 4 && y <= H - 4 && reach.has(`${x},${y}`)
+      && taken.every(p => Math.abs(p.x - x) + Math.abs(p.y - y) > 2);
+    let best = null;
+    for (let r = 0; r < Math.max(W, H) && !best; r++) {
+      for (let dy = -r; dy <= r && !best; dy++) for (let dx = -r; dx <= r && !best; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        if (free(b.near[0] + dx, b.near[1] + dy)) best = { x: b.near[0] + dx, y: b.near[1] + dy };
+      }
+    }
+    if (!best) throw new Error(`Hoguera ${b.id}: no hay sitio en ${b.map}`);
+    map.npcs = [...map.npcs.filter(n => n.type !== 'bonfire'), { type: 'bonfire', id: b.id, x: best.x, y: best.y, name: b.name }];
+  }
+}
+
 function serialize(map) {
   // Compact rows so each grid line stays readable in diffs
   const json = JSON.stringify(map, (k, v) => (Array.isArray(v) && v.length === W && typeof v[0] === 'number' ? `@@${v.join(',')}@@` : v), 2);
@@ -1021,6 +1046,7 @@ function main() {
   const out = { newbie_city: patchNewbieCity() };
   for (const [id, def] of Object.entries(WORLD)) out[id] = buildMap(id, def);
   openSharedEdges(out);
+  placeBonfires(out);
   const dirs = [MAPS_DIR, ...process.argv.slice(2).map(p => path.resolve(p))];
   for (const dir of dirs) {
     for (const [id, map] of Object.entries(out)) fs.writeFileSync(path.join(dir, `${id}.json`), serialize(map));
