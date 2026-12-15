@@ -44,6 +44,26 @@ Base content lives in `content/base/*.json` (items, spells, monsters, NPCs, clas
 client with `node tools/exportContent.mjs <path-to-server>` (web repo). The rest comes from the server's own
 rule tables in `src/data` and `src/config`. Clients download the content and merge it over their built-in copy.
 
+## Content in the database
+
+The files are the defaults; MongoDB holds the live copy:
+
+1. On startup the server loads `content/base/*.json`, the server data tables (`src/data`, `src/config`) and the enabled mods.
+2. Every entry is written to the `contententries` collection. Entries that nobody edited keep following the files, so a file change reaches the DB on the next deploy.
+3. Entries edited, added or deleted from the admin panel (**Contenido** section) are marked `edited`. They win over the files and survive restarts until someone presses **Restablecer**, which goes back to the file value.
+
+Edits apply live: `/api/content` gets a new version, and the server tables (shops, loot, prices…) change in place. Enemies and animals are the `npcTypes` collection (keyed by `npcTypeId`). It is written to the `npcs` collection, and new spawns and respawns use the new stats. Spawn points are always computed from the maps.
+
+Admin API (`Authorization: Bearer <token>`; moderators can read, only admins can write):
+
+| Method | Path | |
+| --- | --- | --- |
+| GET | `/api/admin/content` | collections with entry and edit counts |
+| GET | `/api/admin/content/:collection` | entries `{ id, state: file\|edited\|added, data }` + deleted ids |
+| PUT | `/api/admin/content/:collection/:id` | `{ "data": … }` replaces or creates the entry |
+| DELETE | `/api/admin/content/:collection/:id` | deletes it (the files will not bring it back) |
+| POST | `/api/admin/content/:collection/:id/reset` | back to the file value |
+
 ## Mods
 
 A mod is a folder in `mods/<id>/`. Enable it with `MODS=<id>`. Two examples ship in this repo:

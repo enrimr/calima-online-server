@@ -112,6 +112,10 @@ import adminRoutes from './routes/adminRoutes.js';
 import maintenanceRoutes from './routes/maintenanceRoutes.js';
 import mapRoutes from './routes/mapRoutes.js';
 import contentRoutes from './routes/contentRoutes.js';
+import adminContentRoutes from './routes/adminContentRoutes.js';
+import { mongoStore, syncContentWithDb } from './content/ContentStore.js';
+import ContentEntry from './models/ContentEntry.js';
+import { protect, authorize } from './middleware/auth.js';
 import { loadContent, loadRuleMods, parseModList } from './content/ContentRegistry.js';
 import { loadBranding } from './config/branding.js';
 import { hooks } from './mods/hooks.js';
@@ -151,6 +155,34 @@ try {
 }
 const ruleModsReady = loadRuleMods(contentRegistry, hooks).catch(err => { console.error(`❌ ${err.message}`); process.exit(1); });
 app.use('/api/content', contentRoutes(() => contentRegistry));
+
+// Contenido en BD: los ficheros se copian a MongoDB al arrancar y lo editado desde el admin manda
+const contentStore = mongoStore(ContentEntry);
+async function syncContentDb() {
+  if (!isDBConnected()) { console.warn('⚠️ Contenido: sin base de datos, se usan solo los ficheros'); return; }
+  try {
+    const r = await syncContentWithDb(contentRegistry, contentStore);
+    console.log(`🗄️ Contenido en BD: ${r.written} escritas, ${r.removed} quitadas, ${r.edited} editadas desde el admin · ${contentRegistry.version}`);
+  } catch (err) {
+    console.error('❌ Error sincronizando el contenido con la BD:', err.message);
+  }
+}
+app.use('/api/admin/content', protect, authorize('admin', 'moderator'), adminContentRoutes({
+  getRegistry: () => contentRegistry,
+  getStore: () => contentStore,
+  // Si la BD conectó tarde, sincroniza al primer uso y lleva los tipos de NPC a la colección `npcs`
+  isReady: async () => {
+    if (!isDBConnected()) return false;
+    if (!contentRegistry.dbEdits) {
+      await syncContentDb();
+      for (const [id, def] of Object.entries(contentRegistry.collections.npcTypes || {})) await npcManager.applyNpcType(Number(id), def);
+    }
+    return !!contentRegistry.dbEdits;
+  },
+  onChange: async (collection, id, entry) => {
+    if (collection === 'npcTypes') await npcManager.applyNpcType(Number(id), entry);
+  }
+}));
 
 // Ruta de salud
 app.get('/health', (req, res) => {
@@ -386,6 +418,9 @@ setTimeout(async () => {
       .catch(e => console.error('❌ Error cargando bots:', e.message));
     botManager.start(GAME_CONFIG.bots?.tickMs ?? 1000);
     
+    // Contenido: ficheros → BD → ediciones del admin (antes de crear los NPC)
+    await syncContentDb();
+
     // Inicializar NPCManager
     await npcManager.initialize();
     console.log('✅ NPCManager inicializado correctamente');
