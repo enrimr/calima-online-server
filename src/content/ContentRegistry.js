@@ -24,6 +24,8 @@ import { BONFIRES } from '../data/bonfires.js';
 import { SPELL_RULES } from '../systems/SpellRules.js';
 import { CLASS_START_STATS } from '../config/classes.js';
 import { CLASS_STARTING_KITS } from '../config/startingKits.js';
+import { EXTRA_MONSTER_TYPES, ANIMAL_TYPES } from '../data/onlineSpawns.js';
+import { MONSTER_BALANCE, applyMonsterBalance } from '../config/balance.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const DEFAULT_CONTENT_DIR = join(ROOT, 'content', 'base');
@@ -47,7 +49,19 @@ function arrayTable(arr, keyOf) {
     set: next => { arr.length = 0; arr.push(...Object.values(next)); }
   };
 }
+/**
+ * Online NPC types (enemies and animals) keyed by npcTypeId: data/onlineSpawns.js with the
+ * numbers of config/balance.js. Types seeded only in the DB (1-3) get a partial entry with their
+ * balance numbers. NPCManager writes this table into the `npcs` MongoDB collection on startup.
+ */
+export const NPC_TYPES = {};
+for (const def of [...EXTRA_MONSTER_TYPES, ...ANIMAL_TYPES]) NPC_TYPES[def.npcTypeId] = structuredClone(def);
+for (const id of Object.keys(MONSTER_BALANCE)) {
+  if (!NPC_TYPES[id]) NPC_TYPES[id] = applyMonsterBalance({ npcTypeId: Number(id) });
+}
+
 export const RULE_TABLES = {
+  npcTypes: objectTable(NPC_TYPES),
   shops: objectTable(SHOPS),
   shopStock: objectTable(SHOP_STOCK),
   sellPrices: objectTable(SELL_PRICES),
@@ -158,11 +172,24 @@ export function loadContent({ contentDir = DEFAULT_CONTENT_DIR, modsDir = DEFAUL
       collections[name] = applyPatch(collections[name], readJson(join(dir, fileName), mod.id), { modId: mod.id, name });
     }
   }
-  for (const [name, table] of Object.entries(RULE_TABLES)) table.set(clone(collections[name]));
-
   const modList = mods.map(({ id, version, name, description }) => ({ id, version, name, description }));
-  const version = createHash('sha256').update(JSON.stringify({ collections, modList })).digest('hex').slice(0, 16);
-  return { version, mods: modList, modDirs: mods.map(m => ({ id: m.id, dir: m.dir })), collections, branding };
+  const registry = { mods: modList, modDirs: mods.map(m => ({ id: m.id, dir: m.dir })), branding };
+  // Content as it comes from files + mods (what "reset" goes back to when the DB overrides it)
+  registry.fileCollections = clone(collections);
+  setCollections(registry, collections);
+  return registry;
+}
+
+/** Replaces the registry content: writes the rule tables in place and recomputes the version */
+export function setCollections(registry, collections) {
+  for (const [name, table] of Object.entries(RULE_TABLES)) table.set(clone(collections[name] || {}));
+  if (registry.collections && registry.collections !== collections) {
+    // Same object for whoever already holds it (rule mods get `content` once)
+    for (const k of Object.keys(registry.collections)) delete registry.collections[k];
+    Object.assign(registry.collections, collections);
+  } else registry.collections = collections;
+  registry.version = createHash('sha256').update(JSON.stringify({ collections, modList: registry.mods })).digest('hex').slice(0, 16);
+  return registry;
 }
 
 /**

@@ -57,7 +57,8 @@
     "test:npcticker": "node src/tests/testNPCTicker.js",
     "test:characteraction": "node src/tests/testCharacterAction.js",
     "test:rested": "node src/tests/testRestedExp.js",
-    "test:content": "node src/tests/testContent.js"
+    "test:content": "node src/tests/testContent.js",
+    "test:contentdb": "node src/tests/testContentDb.js"
   },
   "keywords": [
     "mmorpg",

@@ -7,6 +7,7 @@ import { MONSTER_BALANCE, applyMonsterBalance, applyArmor, DRAGON_BREATH, canBre
 import { v4 as uuidv4 } from 'uuid';
 import { equipmentAffixes } from '../data/itemRarity.js';
 import { getDetectionRange, rollMonsterLoot, CHASE_LEASH_EXTRA } from '../data/monsterLoot.js';
+import { NPC_TYPES } from '../content/ContentRegistry.js';
 import { EXTRA_MONSTER_TYPES, ANIMAL_TYPES, buildSpawnMaps, getMonsterLook, isSpawnedType } from '../data/onlineSpawns.js';
 import { isHidden } from './Hiding.js';
 import { applyRest } from './RestedExp.js';
@@ -109,28 +110,8 @@ class NPCManager {
    */
   async syncOnlineSpawns() {
     if (!this.mapManager) return;
-    for (const def of EXTRA_MONSTER_TYPES) {
-      const exists = await NPC.exists({ npcTypeId: def.npcTypeId });
-      if (!exists) await NPC.create(def);
-    }
-    // Animales: el código manda (tipo, stats y comportamiento), salvo los puntos de aparición
-    for (const def of ANIMAL_TYPES) {
-      const { spawnConfig, ...rest } = def;
-      await NPC.updateOne({ npcTypeId: def.npcTypeId },
-        { $set: { ...rest, 'spawnConfig.respawnTime': spawnConfig.respawnTime, 'spawnConfig.maxInstances': spawnConfig.maxInstances } },
-        { upsert: true });
-    }
-    // Equilibrio (config/balance.js): stats, recompensas y reaparición siempre según el código
-    for (const id of Object.keys(MONSTER_BALANCE)) {
-      const b = applyMonsterBalance({ npcTypeId: Number(id) });
-      await NPC.updateOne({ npcTypeId: Number(id) }, { $set: {
-        'stats.level': b.stats.level, 'stats.hp': b.stats.hp, 'stats.maxHp': b.stats.maxHp,
-        'stats.minHit': b.stats.minHit, 'stats.maxHit': b.stats.maxHit, 'stats.defense': b.stats.defense,
-        'stats.magicDefense': b.stats.magicDefense, 'stats.evasion': b.stats.evasion,
-        'rewards.experience': b.rewards.experience, 'rewards.gold': b.rewards.gold,
-        'spawnConfig.respawnTime': b.spawnConfig.respawnTime
-      } });
-    }
+    // Tipos de NPC (ficheros + ediciones del admin guardadas en BD, ver content/ContentStore.js)
+    for (const [id, def] of Object.entries(NPC_TYPES)) await this.applyNpcType(Number(id), def);
     const byType = buildSpawnMaps(id => this.mapManager.getMap(id), (m, x, y) => this.mapManager.isWalkable(m, x, y));
     const hostile = (await NPC.find({ $or: [{ 'behavior.hostile': true }, { 'behavior.animal': true }] }))
       .filter(isSpawnedType);
@@ -141,6 +122,32 @@ class NPCManager {
       await NPC.updateOne({ _id: npcType._id }, { $set: { 'spawnConfig.spawnMaps': spawnMaps } });
     }
     console.log(`🗺️ Puntos de aparición sincronizados: ${points} en ${hostile.length} tipos (monstruos y animales)`);
+  }
+
+  /**
+   * Escribe un tipo de NPC de la tabla de contenido en la colección `npcs`. Los tipos completos
+   * (con `name`) se crean si faltan; los parciales (solo números de equilibrio) actualizan el
+   * existente. Los puntos de aparición no se tocan (los calcula syncOnlineSpawns).
+   * Los NPC ya vivos conservan sus stats; los nuevos (y las reapariciones) usan los nuevos.
+   */
+  async applyNpcType(npcTypeId, def) {
+    if (!def) return NPC.updateOne({ npcTypeId }, { $set: { isActive: false } });
+    const { spawnConfig, ...rest } = def;
+    const flat = {};
+    const walk = (obj, prefix) => {
+      for (const [k, v] of Object.entries(obj)) {
+        if (v && typeof v === 'object' && !Array.isArray(v) && !(def.name && prefix === '')) walk(v, `${prefix}${k}.`);
+        else flat[`${prefix}${k}`] = v;
+      }
+    };
+    walk(rest, '');
+    if (def.name && rest.isActive === undefined) flat.isActive = true;
+    for (const [k, v] of Object.entries(spawnConfig || {})) if (k !== 'spawnMaps') flat[`spawnConfig.${k}`] = v;
+    delete flat.npcTypeId;
+    if (!def.name && !Object.keys(flat).length) return;
+    const isNew = def.name && !(await NPC.exists({ npcTypeId }));
+    if (isNew) return NPC.create({ ...structuredClone(def), npcTypeId, spawnConfig: { ...(spawnConfig || {}), spawnMaps: [] } });
+    return NPC.updateOne({ npcTypeId }, { $set: flat });
   }
 
   // ==================== SPAWN SYSTEM ====================
