@@ -24,10 +24,23 @@ const enemy = (npcTypeId, name, description, body, level, hp, minHit, maxHit, de
 });
 // Los números de cada enemy(...) son orientativos: los definitivos salen de config/balance.js
 
+/** Ficha completa de los tres enemigos base (antes solo estaba en scripts/seedNPCs.js) */
+export const BASE_MONSTER_TYPES = [
+  enemy(1, 'Goblin', 'Un pequeño y malicioso goblin', 301, 1, 50, 3, 8, 2, 5, 50, 10, 15000),
+  enemy(2, 'Araña Gigante', 'Una araña venenosa de gran tamaño', 302, 3, 80, 5, 12, 3, 8, 120, 25, 20000, { canPoison: true, poisonDamage: 5 }),
+  enemy(3, 'Lobo Salvaje', 'Un lobo feroz que caza en manada', 303, 2, 60, 4, 10, 2, 10, 80, 15, 18000)
+];
+Object.assign(BASE_MONSTER_TYPES[1].behavior, { movement: 'chase', movementSpeed: 2500, chaseRange: 10 });
+Object.assign(BASE_MONSTER_TYPES[2].behavior, { movement: 'chase', movementSpeed: 2000, chaseRange: 12 });
+for (const def of BASE_MONSTER_TYPES) {
+  def.spawnConfig.maxInstances = { 1: 20, 2: 15, 3: 18 }[def.npcTypeId];
+}
+BASE_MONSTER_TYPES.forEach(applyMonsterBalance);
+
 /**
  * Variantes más fuertes para las zonas nuevas. Reutilizan los cuerpos de los tipos base
  * (301 goblin, 302 araña, 303 lobo) para que web y Godot ya sepan dibujarlos.
- * Los tipos 1-3 (Goblin, Araña Gigante, Lobo Salvaje) y 100 (Sacerdote) vienen de seedNPCs.js.
+ * El 100 (Sacerdote) viene de seedNPCs.js.
  */
 export const EXTRA_MONSTER_TYPES = [
   enemy(4, 'Goblin Bandido', 'Un goblin armado que asalta caminos y cuevas', 301, 7, 160, 10, 18, 6, 8, 180, 35, 25000),
