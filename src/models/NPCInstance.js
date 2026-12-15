@@ -92,8 +92,6 @@ const npcInstanceSchema = new mongoose.Schema({
 });
 
 // Índices para búsquedas eficientes
-npcInstanceSchema.index({ instanceId: 1 });
-npcInstanceSchema.index({ npcTypeId: 1 });
 npcInstanceSchema.index({ 'position.map': 1, 'state.isAlive': 1 });
 npcInstanceSchema.index({ respawnScheduled: 1, respawnAt: 1 });
 

@@ -21,6 +21,8 @@
     "test:factions": "node src/tests/testFactions.js",
     "test:spawns": "node src/tests/testOnlineSpawns.js",
     "test:bonfire": "node src/tests/testBonfire.js",
+    "test:makeadmin": "node src/tests/testMakeAdmin.js",
+    "make-admin": "node src/scripts/makeAdmin.js",
     "test:cors": "node src/tests/testCors.js",
     "test:balance": "node src/tests/testBalance.js",
     "test:boat": "node src/tests/testBoat.js",

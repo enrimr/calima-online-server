@@ -80,10 +80,7 @@ const userSchema = new mongoose.Schema({
   }
 });
 
-// Índices para mejorar rendimiento
-userSchema.index({ username: 1 });
-userSchema.index({ email: 1 });
-userSchema.index({ steamId: 1 }, { sparse: true });
+// username, email y steamId ya tienen índice único en el esquema
 
 // Hook pre-save para hashear contraseña
 userSchema.pre('save', async function(next) {

@@ -241,8 +241,6 @@ const characterSchema = new mongoose.Schema({
 });
 
 // Índices
-characterSchema.index({ userId: 1 });
-characterSchema.index({ name: 1 });
 characterSchema.index({ 'position.map': 1 });
 characterSchema.index({ 'state.isOnline': 1 });
 
