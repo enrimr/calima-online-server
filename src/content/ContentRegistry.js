@@ -24,7 +24,7 @@ import { BONFIRES } from '../data/bonfires.js';
 import { SPELL_RULES } from '../systems/SpellRules.js';
 import { CLASS_START_STATS } from '../config/classes.js';
 import { CLASS_STARTING_KITS } from '../config/startingKits.js';
-import { EXTRA_MONSTER_TYPES, ANIMAL_TYPES } from '../data/onlineSpawns.js';
+import { BASE_MONSTER_TYPES, EXTRA_MONSTER_TYPES, ANIMAL_TYPES } from '../data/onlineSpawns.js';
 import { MONSTER_BALANCE, applyMonsterBalance } from '../config/balance.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -51,11 +51,11 @@ function arrayTable(arr, keyOf) {
 }
 /**
  * Online NPC types (enemies and animals) keyed by npcTypeId: data/onlineSpawns.js with the
- * numbers of config/balance.js. Types seeded only in the DB (1-3) get a partial entry with their
- * balance numbers. NPCManager writes this table into the `npcs` MongoDB collection on startup.
+ * numbers of config/balance.js. Every type has its full definition (name, stats, behavior…);
+ * a balance-only type without definition would get a partial entry. NPCManager writes this table into the `npcs` MongoDB collection on startup.
  */
 export const NPC_TYPES = {};
-for (const def of [...EXTRA_MONSTER_TYPES, ...ANIMAL_TYPES]) NPC_TYPES[def.npcTypeId] = structuredClone(def);
+for (const def of [...BASE_MONSTER_TYPES, ...EXTRA_MONSTER_TYPES, ...ANIMAL_TYPES]) NPC_TYPES[def.npcTypeId] = structuredClone(def);
 for (const id of Object.keys(MONSTER_BALANCE)) {
   if (!NPC_TYPES[id]) NPC_TYPES[id] = applyMonsterBalance({ npcTypeId: Number(id) });
 }

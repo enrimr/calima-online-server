@@ -141,10 +141,23 @@ await test('NPCManager.applyNpcType lleva el tipo editado a la colección npcs',
   assert.equal(set.stats.hp, reg.collections.npcTypes['12'].stats.hp);
   assert.ok(!('spawnConfig' in set) && !('spawnConfig.spawnMaps' in set), 'no pisa los puntos de aparición');
   assert.equal(set['spawnConfig.respawnTime'], reg.collections.npcTypes['12'].spawnConfig.respawnTime);
-  await m.applyNpcType(1, reg.collections.npcTypes['1']); // parcial: solo números de equilibrio
+  for (const [id, name] of [['1', 'Goblin'], ['2', 'Araña Gigante'], ['3', 'Lobo Salvaje']]) {
+    const def = reg.collections.npcTypes[id];
+    assert.equal(def.name, name, `el tipo ${id} tiene ficha completa`);
+    assert.ok(def.description && def.appearance && def.behavior && def.abilities && def.type === 'enemy');
+  }
+  assert.equal(reg.collections.npcTypes['2'].abilities.canPoison, true);
+  assert.equal(reg.collections.npcTypes['3'].behavior.movement, 'chase');
+  assert.equal(reg.collections.npcTypes['1'].stats.hp, 75, 'con los números de config/balance.js');
+  await m.applyNpcType(1, reg.collections.npcTypes['1']);
+  assert.equal(calls.pop()[2].name, 'Goblin');
+  await m.applyNpcType(1, { npcTypeId: 1, stats: { hp: 80 } }); // parcial: solo números
   const [, , partial] = calls.pop();
-  assert.equal(partial['stats.hp'], 75);
+  assert.equal(partial['stats.hp'], 80);
   assert.ok(!('name' in partial));
+  existing.delete(2);
+  await m.applyNpcType(2, reg.collections.npcTypes['2']);
+  assert.equal(calls.pop()[0], 'create', 'si falta en la BD se crea entero');
   await m.applyNpcType(99, { ...reg.collections.npcTypes['12'], name: 'Nuevo' });
   assert.equal(calls.pop()[0], 'create');
   await m.applyNpcType(12, undefined);
