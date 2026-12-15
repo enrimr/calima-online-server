@@ -111,6 +111,10 @@ app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 import adminRoutes from './routes/adminRoutes.js';
 import maintenanceRoutes from './routes/maintenanceRoutes.js';
 import mapRoutes from './routes/mapRoutes.js';
+import contentRoutes from './routes/contentRoutes.js';
+import { loadContent, loadRuleMods, parseModList } from './content/ContentRegistry.js';
+import { loadBranding } from './config/branding.js';
+import { hooks } from './mods/hooks.js';
 import { PvpEvent } from './systems/PvpEvent.js';
 import { recordTutorialEvent } from './systems/Tutorial.js';
 import { reconcileInventory, newLedger, grantCredits } from './systems/ItemLedger.js';
@@ -136,6 +140,18 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/admin/maintenance', maintenanceRoutes);
 app.use('/api/maps', mapRoutes);
 
+// Contenido del juego como datos + mods (MODS=a,b,c). Un mod roto detiene el arranque.
+let contentRegistry;
+try {
+  contentRegistry = loadContent({ modIds: parseModList(process.env.MODS), branding: loadBranding() });
+  console.log(`📦 Contenido ${contentRegistry.version}` + (contentRegistry.mods.length ? ` · mods: ${contentRegistry.mods.map(m => m.id).join(', ')}` : ''));
+} catch (err) {
+  console.error(`❌ ${err.message}`);
+  process.exit(1);
+}
+const ruleModsReady = loadRuleMods(contentRegistry, hooks).catch(err => { console.error(`❌ ${err.message}`); process.exit(1); });
+app.use('/api/content', contentRoutes(() => contentRegistry));
+
 // Ruta de salud
 app.get('/health', (req, res) => {
   res.json({
@@ -153,11 +169,12 @@ app.get('/health', (req, res) => {
 app.get('/', (req, res) => {
   res.json({
     success: true,
-    message: 'Calima Online Server API',
+    message: `${contentRegistry.branding.name} Server API`,
     version: '1.0.0',
     endpoints: {
       auth: '/api/auth',
       characters: '/api/characters',
+      content: '/api/content',
       health: '/health'
     }
   });
@@ -537,15 +554,15 @@ const PORT = process.env.PORT || 3000;
 if (process.env.VERCEL !== '1') {
   const HOST = '0.0.0.0'; // Escuchar en todas las interfaces (necesario para Docker)
   
-  httpServer.listen(PORT, HOST, () => {
+  ruleModsReady.then(() => httpServer.listen(PORT, HOST, () => {
     console.log('\n===========================================');
-    console.log(`🚀 Servidor Calima Online iniciado`);
+    console.log(`🚀 Servidor ${contentRegistry.branding.name} iniciado`);
     console.log(`📡 Puerto: ${PORT}`);
     console.log(`🌐 Host: ${HOST} (accesible desde localhost:${PORT})`);
     console.log(`🌍 Modo: ${process.env.NODE_ENV || 'development'}`);
     console.log(`🔗 URL: http://localhost:${PORT}`);
     console.log('===========================================\n');
-  });
+  }));
 
   // Manejo de errores no capturados
   process.on('unhandledRejection', (err) => {

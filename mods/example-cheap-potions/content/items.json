@@ -1,0 +1,17 @@
+{
+  "POTION_ELDER": {
+    "name": "Elder Potion",
+    "icon": "🧪",
+    "type": "consumable",
+    "stackable": true,
+    "maxStack": 100,
+    "sprite": "potion",
+    "effect": "heal_hp",
+    "sellPrice": 60,
+    "description": "Restores 100 HP",
+    "value": 100
+  },
+  "POTION_RED": {
+    "description": "Restores health (cheaper thanks to the example mod)"
+  }
+}

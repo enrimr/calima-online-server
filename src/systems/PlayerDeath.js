@@ -8,6 +8,7 @@
  * (se pone a false al resucitar).
  */
 import { isDead } from './HealthValidator.js';
+import { hooks } from '../mods/hooks.js';
 import { isVessel } from './Boat.js';
 
 export const DEATH_CHECK_MS = 1000;
@@ -54,6 +55,7 @@ export function collectNewDeaths(players) {
 export async function processDeath(sid, player, wasAlive, deps) {
   const { io, Character, npcManager, guardSystem, groundItems, mapManager, publicDrop } = deps;
   if (wasAlive) {
+    hooks.emit('onPlayerDeath', { socketId: sid, player });
     await npcManager.clearPlayerAsTarget(sid);
     io.to(player.map).emit('player_state_changed', {
       socketId: sid, username: player.username, isGhost: true, isAlive: false, hp: 0, reason: 'death'

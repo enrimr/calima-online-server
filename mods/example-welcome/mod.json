@@ -1,0 +1,6 @@
+{
+  "id": "example-welcome",
+  "name": "Welcome rules",
+  "version": "1.0.0",
+  "description": "Example rule mod: a /roll chat command and a server message when a monster is killed."
+}

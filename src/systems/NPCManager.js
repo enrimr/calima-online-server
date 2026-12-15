@@ -1,4 +1,5 @@
 import NPC from '../models/NPC.js';
+import { hooks } from '../mods/hooks.js';
 import NPCInstance from '../models/NPCInstance.js';
 import Character from '../models/Character.js';
 import { applyClassModifier } from '../config/experienceTable.js';
@@ -985,6 +986,7 @@ class NPCManager {
     // Botín: para quien lo remató
     const killer = rewards.distribution.find(r => r.wasKiller) || rewards.distribution[0];
     await this.dropNPCLoot(instanceId, killer?.playerId);
+    hooks.emit('onKill', { npcType, instanceId, killerId: killer?.playerId ?? null, rewards: rewards.distribution });
     } catch (err) {
       console.error(`❌ Error repartiendo recompensas de ${npcType.name}:`, err.message);
     }
