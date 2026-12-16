@@ -164,4 +164,31 @@ await test('NPCManager.applyNpcType lleva el tipo editado a la colección npcs',
   assert.equal(calls.pop()[2].isActive, false, 'borrar desactiva el tipo');
 });
 
+await test('mantenimiento seed-npcs: usa la misma ficha de Goblin, Araña y Lobo y aplica el contenido', async () => {
+  const { default: NPC } = await import('../models/NPC.js');
+  const { default: NPCInstance } = await import('../models/NPCInstance.js');
+  const { seedNPCs } = await import('../controllers/maintenanceController.js');
+  const { BASE_MONSTER_TYPES } = await import('../data/onlineSpawns.js');
+  let inserted = [];
+  const order = [];
+  NPC.deleteMany = async () => order.push('delete');
+  NPC.insertMany = async docs => { order.push('insert'); inserted = docs; return docs; };
+  NPC.find = async () => inserted;
+  NPCInstance.countDocuments = async () => 0;
+  const spawned = [];
+  const npcManager = {
+    syncOnlineSpawns: async () => order.push('sync'),
+    spawnNPCsByType: async t => spawned.push(t.npcTypeId)
+  };
+  let body;
+  await seedNPCs({ app: { locals: { npcManager } } }, { json: b => { body = b; }, status() { return this; } });
+  assert.equal(body.success, true);
+  assert.deepEqual(order, ['delete', 'insert', 'sync'], 'sincroniza con el contenido (ediciones del admin) tras insertar');
+  for (const base of BASE_MONSTER_TYPES) {
+    assert.deepEqual(inserted.find(d => d.npcTypeId === base.npcTypeId), base, `tipo ${base.npcTypeId} igual que data/onlineSpawns.js`);
+  }
+  assert.ok(inserted.some(d => d.npcTypeId === 100), 'incluye el Sacerdote');
+  assert.ok(spawned.includes(1) && spawned.includes(100));
+});
+
 console.log(`\n${passed} tests OK`);
