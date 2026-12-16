@@ -6,78 +6,12 @@
 import NPCInstance from '../models/NPCInstance.js';
 import NPC from '../models/NPC.js';
 import Character from '../models/Character.js';
+import { BASE_MONSTER_TYPES, EXTRA_MONSTER_TYPES } from '../data/onlineSpawns.js';
+import { applyMonsterBalance } from '../config/balance.js';
 
-// Tiempo de respawn por defecto en ms (configurable via variable de entorno)
-// NPC_RESPAWN_TIME_MS=30000 (por defecto: 30 segundos)
-const DEFAULT_RESPAWN_TIME = parseInt(process.env.NPC_RESPAWN_TIME_MS) || 30000;
-
-console.log(`⏰ NPC respawn time: ${DEFAULT_RESPAWN_TIME / 1000}s (configurable via NPC_RESPAWN_TIME_MS)`);
-
-// Definición de los tipos de NPC del juego
-const NPC_TYPES_DATA = [
-  {
-    npcTypeId: 1,
-    name: 'Goblin',
-    description: 'Un pequeño y malicioso goblin',
-    type: 'enemy',
-    appearance: { body: 301, head: 0, heading: 3 },
-    stats: { level: 1, hp: 50, maxHp: 50, minHit: 3, maxHit: 8, defense: 2, magicDefense: 0, evasion: 5 },
-    behavior: { hostile: true, attackable: true, movement: 'random', movementSpeed: 3000, attackRange: 1, chaseRange: 8, canSwim: false, canWalkOnLand: true },
-    rewards: { experience: 50, gold: 10, items: [] },
-    spawnConfig: {
-      respawnTime: DEFAULT_RESPAWN_TIME, maxInstances: 20,
-      spawnMaps: [
-        { mapId: 'newbie_city', spawnPoints: [{ x: 15, y: 15 }, { x: 25, y: 20 }, { x: 35, y: 25 }, { x: 20, y: 35 }, { x: 40, y: 30 }], maxInMap: 5 },
-        { mapId: 'training_fields', spawnPoints: [{ x: 12, y: 15 }, { x: 20, y: 12 }, { x: 30, y: 18 }, { x: 25, y: 25 }], maxInMap: 4 },
-        { mapId: 'forest_outskirts_1', spawnPoints: [{ x: 15, y: 20 }, { x: 35, y: 15 }, { x: 25, y: 30 }], maxInMap: 3 }
-      ]
-    },
-    abilities: { canPoison: false, poisonDamage: 0, canParalyze: false, spells: [] },
-    sounds: { idle: 0, attack: 0, death: 0 },
-    isActive: true
-  },
-  {
-    npcTypeId: 2,
-    name: 'Araña Gigante',
-    description: 'Una araña venenosa de gran tamaño',
-    type: 'enemy',
-    appearance: { body: 302, head: 0, heading: 3 },
-    stats: { level: 3, hp: 80, maxHp: 80, minHit: 5, maxHit: 12, defense: 3, magicDefense: 0, evasion: 8 },
-    behavior: { hostile: true, attackable: true, movement: 'chase', movementSpeed: 2500, attackRange: 1, chaseRange: 10, canSwim: false, canWalkOnLand: true },
-    rewards: { experience: 120, gold: 25, items: [] },
-    spawnConfig: {
-      respawnTime: DEFAULT_RESPAWN_TIME, maxInstances: 15,
-      spawnMaps: [
-        { mapId: 'newbie_city', spawnPoints: [{ x: 18, y: 18 }, { x: 45, y: 20 }, { x: 30, y: 40 }], maxInMap: 3 },
-        { mapId: 'training_fields', spawnPoints: [{ x: 15, y: 25 }, { x: 40, y: 20 }, { x: 35, y: 35 }], maxInMap: 3 },
-        { mapId: 'forest_outskirts_1', spawnPoints: [{ x: 20, y: 25 }, { x: 40, y: 30 }], maxInMap: 2 }
-      ]
-    },
-    abilities: { canPoison: true, poisonDamage: 5, canParalyze: false, spells: [] },
-    sounds: { idle: 0, attack: 0, death: 0 },
-    isActive: true
-  },
-  {
-    npcTypeId: 3,
-    name: 'Lobo Salvaje',
-    description: 'Un lobo feroz que caza en manada',
-    type: 'enemy',
-    appearance: { body: 303, head: 0, heading: 3 },
-    stats: { level: 2, hp: 60, maxHp: 60, minHit: 4, maxHit: 10, defense: 2, magicDefense: 0, evasion: 10 },
-    behavior: { hostile: true, attackable: true, movement: 'chase', movementSpeed: 2000, attackRange: 1, chaseRange: 12, canSwim: false, canWalkOnLand: true },
-    rewards: { experience: 80, gold: 15, items: [] },
-    spawnConfig: {
-      respawnTime: DEFAULT_RESPAWN_TIME, maxInstances: 18,
-      spawnMaps: [
-        { mapId: 'newbie_city', spawnPoints: [{ x: 22, y: 22 }, { x: 38, y: 28 }, { x: 28, y: 45 }, { x: 42, y: 35 }], maxInMap: 4 },
-        { mapId: 'training_fields', spawnPoints: [{ x: 18, y: 22 }, { x: 32, y: 28 }, { x: 45, y: 25 }, { x: 38, y: 18 }], maxInMap: 4 },
-        { mapId: 'forest_outskirts_1', spawnPoints: [{ x: 25, y: 18 }, { x: 35, y: 22 }, { x: 42, y: 28 }], maxInMap: 3 }
-      ]
-    },
-    abilities: { canPoison: false, poisonDamage: 0, canParalyze: false, spells: [] },
-    sounds: { idle: 0, attack: 0, death: 0 },
-    isActive: true
-  },
+// Sacerdote (100). Goblin, Araña Gigante y Lobo Salvaje (1-3) y el resto de enemigos usan la
+// misma ficha que scripts/seedNPCs.js y el arranque del servidor (data/onlineSpawns.js)
+const SAMPLE_NPCS = [
   {
     npcTypeId: 100,
     name: 'Sacerdote',
@@ -117,7 +51,10 @@ export const seedNPCs = async (req, res) => {
 
     // Paso 1: Limpiar e insertar tipos de NPC en la BD
     await NPC.deleteMany({});
-    const insertedTypes = await NPC.insertMany(NPC_TYPES_DATA);
+    await NPC.insertMany(structuredClone([...BASE_MONSTER_TYPES, ...SAMPLE_NPCS.map(applyMonsterBalance), ...EXTRA_MONSTER_TYPES]));
+    // Igual que al arrancar: aplica las ediciones del admin (Contenido) y calcula los puntos de aparición
+    await npcManager.syncOnlineSpawns();
+    const insertedTypes = await NPC.find({ isActive: true });
     console.log(`✅ ${insertedTypes.length} tipos de NPC insertados en BD`);
 
     // Paso 2: Spawnear instancias de cada tipo
