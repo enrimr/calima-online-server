@@ -33,6 +33,9 @@ validateConfig();
 connectDB();
 
 // Orígenes CORS: CORS_ORIGIN / FRONTEND_URLS (ver src/config/cors.js)
+// Versión del contrato cliente↔servidor: súbela si un cambio rompe clientes antiguos
+const PROTOCOL_VERSION = 1;
+
 const { origins: corsOriginList, isAllowedOrigin } = loadCorsConfig();
 console.log(`🌐 CORS orígenes permitidos: ${corsOriginList.join(', ')} (+ *.enri.me)`);
 
@@ -193,7 +196,11 @@ app.get('/health', (req, res) => {
     uptime: process.uptime(),
     database: isDBConnected() ? 'connected' : 'disconnected',
     // Jugadores con personaje en juego (web + Godot), para el indicador de los clientes
-    onlinePlayers: connectedPlayers.size
+    onlinePlayers: connectedPlayers.size,
+    // Datos para el selector de servidores de los clientes (multi-servidor / no oficiales)
+    name: process.env.SERVER_NAME || contentRegistry.branding.name,
+    region: process.env.SERVER_REGION || '',
+    protocolVersion: PROTOCOL_VERSION
   });
 });
 

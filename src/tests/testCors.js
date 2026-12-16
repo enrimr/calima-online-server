@@ -18,4 +18,10 @@ assert.ok(!ok('https://otro.up.railway.app'), 'otro dominio Railway no permitido
 assert.ok(ok('https://juego.enri.me'), '*.enri.me sigue permitido');
 assert.ok(ok(undefined), 'sin origin permitido');
 
+// Servidor público (p. ej. no oficial usado desde el cliente oficial): CORS_ORIGIN=*
+const open = loadCorsConfig({ CORS_ORIGIN: '*' }).isAllowedOrigin;
+assert.ok(open('https://cualquier-cliente.example'), '"*" permite cualquier origen');
+assert.ok(open('http://localhost:5173'), '"*" permite localhost');
+assert.ok(!ok('https://cualquier-cliente.example'), 'sin "*" sigue restringido');
+
 console.log('✅ testCors OK');
