@@ -27,7 +27,8 @@ npm run make-admin -- <username>   # after registering in the game
 |---|---|
 | `MONGODB_URI` | MongoDB connection string |
 | `JWT_SECRET` | Long random secret for login tokens |
-| `CORS_ORIGIN` | Allowed web client origins (comma separated) |
+| `CORS_ORIGIN` | Allowed web client origins (comma separated, `*` = any client) |
+| `SERVER_NAME`, `SERVER_REGION` | Name/region shown in the clients' server picker (via `/health`) |
 | `GAME_NAME` | Name of your game (default `Calima Online`) |
 | `GAME_TAGLINE`, `LOGO_URL`, `CONTACT_EMAIL` | Optional branding sent to clients |
 | `MODS` | Enabled mods, in load order: `MODS=my-mod,other-mod` |
@@ -108,6 +109,20 @@ export default function register(api) {
 Hooks: `onPlayerDeath { socketId, player }`, `onKill { npcType, instanceId, killerId, rewards }`,
 `onEnterMap { socketId, player, map, previousMap }`. `api.content` is the modded content (read-only).
 A failing handler is logged and never crashes the server.
+
+## Multiple servers / unofficial servers
+
+Each server is an independent world: its own MongoDB, accounts and characters (no shared login).
+The official web client shows a server picker on the login screen:
+
+- **Official servers** are listed in the client's `SERVERS` env var (see the web client's `docs/MULTI_SERVER.md`).
+- **Unofficial servers**: players add your URL with the "+" button, or you share a link
+  `https://<official-client>/?server=https://your-server.example`.
+
+To let the official client connect to your own server, deploy this repo with its own `MONGODB_URI`
+and `JWT_SECRET`, set `SERVER_NAME`, and allow the official client's origin in `CORS_ORIGIN`
+(or `CORS_ORIGIN=*` for a public server). `/health` returns `name`, `region`, `onlinePlayers`
+and `protocolVersion` for the picker.
 
 ## Tests
 

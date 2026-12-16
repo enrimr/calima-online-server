@@ -5,6 +5,8 @@
 //   - Dominios sin esquema:      calima-web.up.railway.app   (se asume https)
 //     → permite usar referencias de Railway: ${{web.RAILWAY_PUBLIC_DOMAIN}}
 //   - Comodines de subdominio:   https://*.calimaonline.com
+//   - "*": cualquier origen (servidor público al que se conecta cualquier cliente web,
+//     p. ej. un servidor no oficial usado desde el cliente oficial)
 // Se ignoran barras finales y mayúsculas.
 
 const DEFAULT_ORIGINS = ['http://localhost:8080'];
@@ -35,8 +37,10 @@ export function createOriginChecker(origins) {
     .filter(o => o.includes('*'))
     .map(o => new RegExp('^' + escapeRegex(o).replace(/\\\*|\*/g, '[a-z0-9-]+(?:\\.[a-z0-9-]+)*') + '$'));
 
+  const allowAll = origins.includes('*') || origins.includes('https://*');
   return function isAllowedOrigin(origin) {
     if (!origin) return true; // Peticiones sin origin (curl, Postman, clientes nativos)
+    if (allowAll) return true;
     const o = normalize(origin);
     if (exact.has(o)) return true;
     if (/^https?:\/\/([a-z0-9-]+\.)*enri\.me(:\d+)?$/.test(o)) return true;
