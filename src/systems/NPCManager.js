@@ -11,6 +11,7 @@ import { NPC_TYPES } from '../content/ContentRegistry.js';
 import { EXTRA_MONSTER_TYPES, ANIMAL_TYPES, buildSpawnMaps, getMonsterLook, isSpawnedType } from '../data/onlineSpawns.js';
 import { isHidden } from './Hiding.js';
 import { applyRest } from './RestedExp.js';
+import { nextPatrolStep } from './Patrol.js';
 
 class NPCManager {
   constructor(io) {
@@ -256,6 +257,8 @@ class NPCManager {
         instanceId,
         npcTypeId,
         name: npcType.name,
+        type: npcType.type,
+        description: npcType.description || '',
         look: getMonsterLook(npcType),
         position: { x, y, map: mapId },
         appearance: npcType.appearance,
@@ -430,9 +433,31 @@ class NPCManager {
   }
 
   async patrolMovement(instanceId) {
-    // TODO: Implementar movimiento de patrulla
-    // Por ahora usar movimiento aleatorio
-    await this.randomMovement(instanceId);
+    const npcData = this.activeNPCs.get(instanceId);
+    if (!npcData) return;
+
+    const { instance } = npcData;
+    const { map } = instance.position;
+    const home = instance.spawnPosition && instance.spawnPosition.map === map ? instance.spawnPosition : null;
+
+    const step = nextPatrolStep(instance.position, home, (nx, ny) =>
+      (!this.mapManager || this.mapManager.isWalkable(map, nx, ny)) &&
+      !this.isPositionOccupiedByNPC(nx, ny, map, instanceId) &&
+      !this.isPositionOccupiedByPlayer(nx, ny, map)
+    );
+    if (!step) return;
+
+    instance.position.x = step.x;
+    instance.position.y = step.y;
+    instance.position.heading = step.heading;
+    instance.lastMovement = Date.now();
+    this.persistSoon(instance);
+    npcData.lastMovement = Date.now();
+
+    this.io.to(map).emit('npc_moved', {
+      instanceId,
+      position: { x: step.x, y: step.y, map, heading: step.heading }
+    });
   }
 
   // ==================== AI & COMBAT SYSTEM ====================
@@ -1109,6 +1134,8 @@ class NPCManager {
         instanceId,
         npcTypeId: npcType.npcTypeId,
         name: npcType.name,
+        type: npcType.type,
+        description: npcType.description || '',
         look: getMonsterLook(npcType),
         position: {
           x: instance.position.x,
@@ -1467,6 +1494,9 @@ class NPCManager {
       instanceId,
       npcTypeId: npcType.npcTypeId,
       name: npcType.name,
+      // Para el diálogo de los NPCs no hostiles (cliente: GameLoop / ServerNPCDialogue)
+      type: npcType.type,
+      description: npcType.description || '',
       look: getMonsterLook(npcType),
       position: instance.position,
       appearance: npcType.appearance,
