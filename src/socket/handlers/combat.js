@@ -6,7 +6,7 @@ import { isBotSocketId } from '../../systems/BotManager.js';
 import { isDead } from '../../systems/HealthValidator.js';
 import { STATUS_SPELLS } from '../../systems/StatusEffects.js';
 import { pvpAllowed } from '../../systems/PvpEvent.js';
-import { playerMeleeDamage, spellDamage, applyNpcDefense } from '../../config/balance.js';
+import { playerMeleeDamage, spellDamage, applyNpcDefense, weaponBonus } from '../../config/balance.js';
 import { equipmentAffixes } from '../../data/itemRarity.js';
 import { outOfAttackRange, xy, resolveAttackType, attackRange, ATTACK_RANGE } from '../../systems/AttackRange.js';
 import { chargeSpell, refundSpell } from '../../systems/SpellRules.js';
@@ -182,10 +182,9 @@ export default function registerCombatHandlers(socket, ctx) {
       console.log(`🎲 Daño base calculado: ${baseDamage} (10-20 + nivel*2)`);
 
       // Bonus de arma equipada
-      if (attackerCharacter.equipment && attackerCharacter.equipment.weapon) {
-        // TODO: Implementar bonus de arma desde ItemTypes
-        baseDamage += 5; // Bonus temporal
-        console.log(`🗡️ Bonus de arma: +5 (total: ${baseDamage})`);
+      // (mismo bonus por arma que en PvE: config/balance.js WEAPON_BONUS; los hechizos no lo suman)
+      if (spellHit === null && attackerCharacter.equipment && attackerCharacter.equipment.weapon) {
+        baseDamage += weaponBonus(attackerCharacter.equipment.weapon);
       }
 
       // Reducción por armadura del defensor
