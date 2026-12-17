@@ -19,7 +19,7 @@ export default function registerSessionHandlers(socket, ctx) {
 
   // Unirse al juego con un personaje
   socket.on('join_game', async (data) => {
-    console.log(`📥 [${socket.id}] Recibido join_game:`, data);
+    console.log(`📥 [${socket.id}] Recibido join_game`);
     try {
       const { characterId } = data;
       console.log(`🔍 [${socket.id}] Buscando personaje ${characterId} para usuario ${socket.userId}`);

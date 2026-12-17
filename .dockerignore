@@ -1,0 +1,11 @@
+.git
+.github
+node_modules
+.env
+.env.*
+*.md
+docs
+src/tests
+Dockerfile
+.dockerignore
+vercel.json

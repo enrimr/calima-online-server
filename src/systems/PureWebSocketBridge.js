@@ -47,8 +47,6 @@ export class PureWebSocketBridge {
       console.log(`\n┌─────────────────────────────────────────┐`);
       console.log(`│ 🔌 NUEVA CONEXIÓN WEBSOCKET             │`);
       console.log(`├─────────────────────────────────────────┤`);
-      console.log(`│ IP: ${req.socket.remoteAddress?.padEnd(30)} │`);
-      console.log(`│ Puerto remoto: ${String(req.socket.remotePort).padEnd(22)} │`);
       console.log(`└─────────────────────────────────────────┘\n`);
 
       // Estado del cliente
@@ -224,7 +222,7 @@ export class PureWebSocketBridge {
 
     // Manejar eventos específicos correctamente
     if (event === 'chat_message') {
-      console.log(`💬 [Bridge] Procesando mensaje de chat de ${player.username}: ${data.message?.substring(0, 50)}`);
+      console.log(`💬 [Bridge] Mensaje de chat de ${player.username}`);
       
       // Estructura del mensaje de chat con información del jugador
       const chatMessage = {
@@ -236,7 +234,7 @@ export class PureWebSocketBridge {
       };
       
       // Broadcast a todos (Socket.io + WebSocket)
-      console.log(`📢 [Bridge] Broadcasting mensaje global: ${player.username}: ${data.message}`);
+      console.log(`📢 [Bridge] Mensaje global de ${player.username}`);
       this.io.emit('chat_message', chatMessage);
       
       // También enviar a otros clientes WebSocket
