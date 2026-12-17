@@ -1,3 +1,4 @@
+import './config/logging.js';
 import express from 'express';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
@@ -384,7 +385,6 @@ const tradeSystem = new TradeSystem({
     await Promise.all([ca.save(), cb.save()]);
     syncInventory(a.sid, ca);
     syncInventory(b.sid, cb);
-    console.log(`🤝 Comercio ${pa.username} ⇄ ${pb.username}: ${JSON.stringify(a.offer)} ⇄ ${JSON.stringify(b.offer)}`);
     return { ok: true };
   }
 });
@@ -598,10 +598,10 @@ if (process.env.VERCEL !== '1') {
   
   ruleModsReady.then(() => httpServer.listen(PORT, HOST, () => {
     console.log('\n===========================================');
-    console.log(`🚀 Servidor ${contentRegistry.branding.name} iniciado`);
-    console.log(`📡 Puerto: ${PORT}`);
+    console.info(`🚀 Servidor ${contentRegistry.branding.name} iniciado`);
+    console.info(`📡 Puerto: ${PORT}`);
     console.log(`🌐 Host: ${HOST} (accesible desde localhost:${PORT})`);
-    console.log(`🌍 Modo: ${process.env.NODE_ENV || 'development'}`);
+    console.info(`🌍 Modo: ${process.env.NODE_ENV || 'development'}`);
     console.log(`🔗 URL: http://localhost:${PORT}`);
     console.log('===========================================\n');
   }));

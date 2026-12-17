@@ -18,7 +18,7 @@ export default function registerChatHandlers(socket, ctx) {
       const message = sanitizeChatMessage(data?.message);
       if (!message || !CHAT_TYPES.has(type)) return;
 
-      console.log(`💬 [${player.username}] Mensaje tipo ${type}:`, message.substring(0, 50));
+      console.log(`💬 [${player.username}] Mensaje tipo ${type}`);
 
       // Estructura base del mensaje
       const chatMessage = {
@@ -43,13 +43,13 @@ export default function registerChatHandlers(socket, ctx) {
       switch (type) {
         case 'global':
           // Mensaje global: a TODOS los jugadores online en todos los mapas
-          console.log(`📢 [Global] ${player.username}: ${message}`);
+          console.log(`📢 [Global] ${player.username}`);
           io.emit('chat_message', chatMessage);
           break;
 
         case 'local':
           // Mensaje local: solo a jugadores en el mismo mapa (cercanos)
-          console.log(`📍 [Local/${player.map}] ${player.username}: ${message}`);
+          console.log(`📍 [Local/${player.map}] ${player.username}`);
           io.to(player.map).emit('chat_message', chatMessage);
           break;
 
@@ -91,7 +91,7 @@ export default function registerChatHandlers(socket, ctx) {
             return;
           }
 
-          console.log(`💌 [Privado] ${player.username} → ${targetPlayer.username}: ${message}`);
+          console.log(`💌 [Privado] ${player.username} → ${targetPlayer.username}`);
 
           // Enviar mensaje al destinatario
           io.to(targetSocketId).emit('chat_message', {
