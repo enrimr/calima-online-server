@@ -142,6 +142,10 @@ import { ResourceNodeIndex } from './systems/ResourceNodes.js';
 import { PetSystem } from './systems/PetSystem.js';
 import NPCModel from './models/NPC.js';
 import { isHidden, reveal } from './systems/Hiding.js';
+import { startLoopLagMonitor } from './systems/LoopLagMonitor.js';
+import { createMoveBroadcaster } from './systems/MoveBroadcast.js';
+// Tirones del servidor: avisa en el log y se ve en /health (loopLag)
+const loopLag = startLoopLagMonitor();
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
 app.use('/api/admin', adminRoutes);
@@ -201,7 +205,9 @@ app.get('/health', (req, res) => {
     // Datos para el selector de servidores de los clientes (multi-servidor / no oficiales)
     name: process.env.SERVER_NAME || contentRegistry.branding.name,
     region: process.env.SERVER_REGION || '',
-    protocolVersion: PROTOCOL_VERSION
+    protocolVersion: PROTOCOL_VERSION,
+    // Bloqueos del bucle de eventos en el último minuto (ms)
+    loopLag: loopLag.last
   });
 });
 
@@ -533,7 +539,13 @@ const sharedContext = {
   mapManager, npcManager, guardSystem, petSystem, statusEffects, partySystem, tradeSystem,
   botManager, pvpEvent, merchantStock, resourceNodes,
   stockOf, trainSkill, accrueSkill, flushSkillAccrual, acceptReportedInventory, syncInventory, lockInventory,
-  tutorialEvent, getPlayersInMap, sendDoorsState, groundItems, sendGroundState, revealPlayer
+  tutorialEvent, getPlayersInMap, sendDoorsState, groundItems, sendGroundState, revealPlayer,
+  // player_moved por cercanía (área de interés)
+  moveBroadcaster: createMoveBroadcaster({
+    io, connectedPlayers,
+    radius: GAME_CONFIG.socket?.moveRadius ?? 18,
+    farIntervalMs: GAME_CONFIG.socket?.farMoveIntervalMs ?? 2000
+  })
 };
 const handlerGroups = [
   registerSessionHandlers,    // entrar, moverse, puertas, desconexión

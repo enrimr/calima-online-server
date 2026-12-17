@@ -56,7 +56,9 @@ export const GAME_CONFIG = {
     pingTimeout: 60000, // 60 segundos
     pingInterval: 25000, // 25 segundos
     syncInterval: 100, // Sincronizar posición cada 100ms
-    fullStateSyncInterval: 5000 // Sincronizar estado completo cada 5 segundos
+    fullStateSyncInterval: 5000, // Sincronizar estado completo cada 5 segundos
+    moveRadius: 18, // Casillas: cada paso solo se envía a los jugadores así de cerca (la vista es 20x13)
+    farMoveIntervalMs: 2000 // Los más lejanos del mismo mapa reciben la posición cada 2 s
   },
 
   // Límites de sesión
