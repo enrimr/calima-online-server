@@ -35,6 +35,7 @@ class NPCManager {
     this.COMBAT_CHECK_INTERVAL = 1000; // ms
     this.MAX_CHASE_DISTANCE = 15; // tiles
     this.TICK_INTERVAL = 100; // ms: resolución del temporizador común de movimiento e IA
+    this.SCHEDULE_JITTER_MS = 400; // ms: desfase máximo al agendar un NPC
     this._tickTimer = null;
   }
 
@@ -42,7 +43,10 @@ class NPCManager {
 
   /** Programa una tarea periódica para un NPC dentro del temporizador común. */
   _schedule(timers, instanceId, interval) {
-    timers.set(instanceId, { interval, nextAt: Date.now() + interval, busy: false });
+    // Desfase aleatorio: si no, todos los NPC creados a la vez se mueven en el mismo tick
+    // (un pico periódico de trabajo que los jugadores notan como tirones)
+    const jitter = Math.floor(Math.random() * Math.min(this.SCHEDULE_JITTER_MS, interval / 4));
+    timers.set(instanceId, { interval, nextAt: Date.now() + interval + jitter, busy: false });
     if (!this._tickTimer) {
       this._tickTimer = setInterval(() => this._tick(), this.TICK_INTERVAL);
       this._tickTimer.unref?.();
@@ -851,14 +855,20 @@ class NPCManager {
   }
 
   /** Guarda de una vez todos los NPC con cambios pendientes. */
-  flushDirty() {
+  async flushDirty() {
     const pending = [...this._dirty];
     this._dirty.clear();
-    return Promise.all(pending.map(instance => this.persist(instance).catch(err => {
-      if (err.name !== 'ParallelSaveError' && err.name !== 'DocumentNotFoundError') {
-        console.error('Error guardando NPC:', err.message);
-      }
-    })));
+    // Por tandas y cediendo el turno entre ellas: cientos de save() a la vez bloqueaban
+    // el servidor unos cientos de ms cada volcado
+    const CHUNK = this.PERSIST_FLUSH_CHUNK || 25;
+    for (let i = 0; i < pending.length; i += CHUNK) {
+      if (i > 0) await new Promise(r => setImmediate(r));
+      await Promise.all(pending.slice(i, i + CHUNK).map(instance => this.persist(instance).catch(err => {
+        if (err.name !== 'ParallelSaveError' && err.name !== 'DocumentNotFoundError') {
+          console.error('Error guardando NPC:', err.message);
+        }
+      })));
+    }
   }
 
   // ==================== DAMAGE & DEATH SYSTEM ====================

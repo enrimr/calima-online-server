@@ -9,6 +9,7 @@ import { sanitizeWorkState } from '../../systems/WorkState.js';
 import { resolveOverlap } from '../../systems/SpawnPlacement.js';
 import { takePendingArrows, removeArrows } from '../../systems/Ammo.js';
 import { accrueRest } from '../../systems/RestedExp.js';
+import { createMoveBroadcaster } from '../../systems/MoveBroadcast.js';
 
 export default function registerSessionHandlers(socket, ctx) {
   const {
@@ -16,6 +17,8 @@ export default function registerSessionHandlers(socket, ctx) {
     mapManager, npcManager, guardSystem, petSystem, partySystem, tradeSystem, statusEffects, pvpEvent,
     getPlayersInMap, sendDoorsState, sendGroundState, accrueSkill, flushSkillAccrual, tutorialEvent, serial, revealPlayer
   } = ctx;
+  // Un solo emisor por servidor (lo crea server.js): cada paso va a los cercanos
+  const moves = ctx.moveBroadcaster || createMoveBroadcaster({ io, connectedPlayers });
 
   // Unirse al juego con un personaje
   socket.on('join_game', async (data) => {
@@ -314,11 +317,8 @@ export default function registerSessionHandlers(socket, ctx) {
         }).catch(err => console.error('Error al actualizar posición:', err));
       }
 
-      // Broadcast a otros jugadores en el mismo mapa
-      socket.to(player.map).emit('player_moved', {
-        socketId: socket.id,
-        position: player.position
-      });
+      // A los jugadores cercanos en cada paso; a los lejanos del mapa, cada pocos segundos
+      moves.broadcast(socket.id, player, { force: changedMap });
       tutorialEvent(socket.id, 'move');
     } catch (error) {
       console.error('Error en player_move:', error);
@@ -404,6 +404,7 @@ export default function registerSessionHandlers(socket, ctx) {
 
         // Notificar a otros jugadores
         socket.to(player.map).emit('player_left', { socketId: socket.id });
+        moves.forget(player);
 
         await petSystem.dismiss(player.characterId);
 
