@@ -592,7 +592,8 @@ function getPlayersInMap(mapName, excludeSocketId = null, includeBots = true) {
         isGhost: player.isGhost,
         faction: player.faction,
         isHidden: isHidden(player),
-        work: player.work ? { active: true, ...player.work } : null
+        work: player.work ? { active: true, ...player.work } : null,
+        meditation: player.meditation && !player.isGhost && player.isAlive !== false ? { active: true, ...player.meditation } : null
       });
     }
   }
