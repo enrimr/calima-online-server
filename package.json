@@ -12,6 +12,7 @@
     "test:status": "node src/tests/testStatusEffects.js",
     "test:guards": "node src/tests/testGuards.js",
     "test:pets": "node src/tests/testPets.js",
+    "test:gender": "node src/tests/testGender.js",
     "test:health": "node src/tests/testHealth.js",
     "test:damage": "node src/tests/testPlayerDamage.js",
     "test:priest": "node src/tests/testPriest.js",

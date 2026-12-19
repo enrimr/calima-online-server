@@ -418,6 +418,7 @@ export const updateCharacter = async (req, res) => {
       if (updates.appearance.body !== undefined) character.appearance.body = updates.appearance.body;
       if (updates.appearance.head !== undefined) character.appearance.head = updates.appearance.head;
       if (updates.appearance.race !== undefined) character.appearance.race = updates.appearance.race;
+      if (updates.appearance.gender !== undefined) character.appearance.gender = updates.appearance.gender;
     }
 
     // Actualizar estado

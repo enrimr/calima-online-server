@@ -65,7 +65,8 @@ const characterSchema = new mongoose.Schema({
     heading: { type: Number, default: 3, min: 1, max: 4 }, // Dirección que mira
     race: { type: Number, default: 1, min: 1, max: 3 }, // 1=humano, 2=enano, 3=criatura
     hairColor: { type: Number, default: 1, min: 1, max: 9 },
-    hairStyle: { type: Number, default: 1, min: 1, max: 5 }
+    hairStyle: { type: Number, default: 1, min: 1, max: 5 },
+    gender: { type: Number, default: 1, enum: [1, 2] } // 1=masculino, 2=femenino (de momento sin sprite propio)
   },
   
   // Posición en el mundo
