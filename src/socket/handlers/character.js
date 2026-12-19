@@ -64,6 +64,7 @@ export default function registerCharacterHandlers(socket, ctx) {
         player.hp = 0;
         player.isAlive = false;
         player.isGhost = true;
+        player.meditation = null;
         
         console.log(`  Estado nuevo: hp=${player.hp}, isAlive=${player.isAlive}, isGhost=${player.isGhost}`);
         

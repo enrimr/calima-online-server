@@ -6,6 +6,7 @@ import { TUTORIAL_QUEST, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORI
 import { ensureSkillPoints, SAIL_SKILL_EXP } from '../../systems/SkillTraining.js';
 import { addBoatItem, hasAnyVessel } from '../../systems/Boat.js';
 import { sanitizeWorkState } from '../../systems/WorkState.js';
+import { sanitizeMeditationState } from '../../systems/MeditationState.js';
 import { resolveOverlap } from '../../systems/SpawnPlacement.js';
 import { takePendingArrows, removeArrows } from '../../systems/Ammo.js';
 import { accrueRest } from '../../systems/RestedExp.js';
@@ -300,6 +301,7 @@ export default function registerSessionHandlers(socket, ctx) {
       const sameMap = !map || map === player.map;
       player.position = { x, y, map: map || player.map };
       player.work = null;
+      player.meditation = null;
       // 🥷 Al moverse deja de estar oculto
       revealPlayer(socket.id, 'move');
       // ⛵ Cada casilla de agua recorrida en barca entrena Navegación (sin barca no se puede pisar el agua)
@@ -357,6 +359,16 @@ export default function registerSessionHandlers(socket, ctx) {
     // 'caught' es un aviso puntual (captura): no se guarda en el estado persistente
     if (work) { const { caught, ...persistent } = work; player.work = persistent; } else player.work = null;
     socket.to(player.map).emit('player_working', { socketId: socket.id, active: !!work, ...(work || {}) });
+  });
+
+  // Meditando: los demás ven el aura (crece con el nivel de Meditación)
+  socket.on('meditate_state', (data) => {
+    const player = connectedPlayers.get(socket.id);
+    if (!player || !player.map) return;
+    const meditation = player.isGhost || player.isAlive === false ? null : sanitizeMeditationState(data);
+    if (!meditation && !player.meditation) return;
+    player.meditation = meditation;
+    socket.to(player.map).emit('player_meditating', { socketId: socket.id, active: !!meditation, ...(meditation || {}) });
   });
 
   // Misión de bienvenida: acciones que solo ve el cliente ({action} ∈ CLIENT_TUTORIAL_ACTIONS)
