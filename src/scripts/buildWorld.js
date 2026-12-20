@@ -49,6 +49,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { BONFIRES } from '../data/bonfires.js';
+import { applyCanaryFlora } from '../data/canaryFlora.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -1047,6 +1048,7 @@ function main() {
   for (const [id, def] of Object.entries(WORLD)) out[id] = buildMap(id, def);
   openSharedEdges(out);
   placeBonfires(out);
+  for (const [id, map] of Object.entries(out)) applyCanaryFlora(id, map.layers.base);
   const dirs = [MAPS_DIR, ...process.argv.slice(2).map(p => path.resolve(p))];
   for (const dir of dirs) {
     for (const [id, map] of Object.entries(out)) fs.writeFileSync(path.join(dir, `${id}.json`), serialize(map));
@@ -1054,5 +1056,5 @@ function main() {
   }
 }
 
-export { WORLD, WALKABLE, W, H };
+export { WORLD, WALKABLE, W, H, serialize };
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

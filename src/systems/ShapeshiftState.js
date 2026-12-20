@@ -13,7 +13,7 @@ export const SHAPESHIFT_FORMS = ['animal', 'tree', 'rock'];
 export const STILL_FORMS = ['tree', 'rock'];
 
 /** Fieras del juego que son animales (lobo, oso, cabra montés, león, cangrejo...) */
-const BEAST_LOOKS = ['wolf', 'bear', 'mountain_goat', 'lion', 'crab', 'scorpion', 'spider', 'bat'];
+const BEAST_LOOKS = ['wolf', 'bear', 'mountain_goat', 'lion', 'crab', 'scorpion', 'spider', 'bat', 'giant_lizard'];
 
 /**
  * Animales en los que se puede convertir: los animales de ambiente (caballo, gallina, pájaro,

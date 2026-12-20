@@ -764,5 +764,41 @@
     "defense": 5,
     "manaBonus": 10,
     "description": "Diadema de plata élfica (+5 defensa, +10 mana máximo)"
+  },
+  "GOFIO": {
+    "name": "Gofio",
+    "icon": "🌾",
+    "stackable": true,
+    "maxStack": 100,
+    "sprite": "wool",
+    "type": "consumable",
+    "effect": "heal_hp",
+    "value": 35,
+    "sellPrice": 6,
+    "description": "Harina de millo tostado de Canarias; restaura 35 HP (vende: 6 oro)"
+  },
+  "PAPAS_MOJO": {
+    "name": "Papas con Mojo",
+    "icon": "🥔",
+    "stackable": true,
+    "maxStack": 100,
+    "sprite": "coal",
+    "type": "consumable",
+    "effect": "heal_hp",
+    "value": 70,
+    "sellPrice": 14,
+    "description": "Papas arrugadas con mojo picón; restaura 70 HP (vende: 14 oro)"
+  },
+  "QUESO_MAJORERO": {
+    "name": "Queso Majorero",
+    "icon": "🧀",
+    "stackable": true,
+    "maxStack": 100,
+    "sprite": "goldOre",
+    "type": "consumable",
+    "effect": "heal_hp",
+    "value": 50,
+    "sellPrice": 10,
+    "description": "Queso de cabra majorera de Fuerteventura; restaura 50 HP (vende: 10 oro)"
   }
 }
