@@ -19,7 +19,7 @@ const npcManager = {
     return { success: true, died: false };
   }
 };
-const connectedPlayers = new Map([['s1', { username: 'Ana', hp: 50, position: { x: 6, y: 5 } }]]);
+const connectedPlayers = new Map([['s1', { username: 'Ana', hp: 50, map: 'forest', position: { x: 6, y: 5 } }]]);
 const se = new StatusEffects({ io, npcManager, connectedPlayers });
 
 // Intervalos cortos para el test
@@ -51,6 +51,7 @@ assert.ok(!se.maybePoisonFromNPC('s1', { name: 'Lobo', abilities: { canPoison: f
 assert.ok(se.maybePoisonFromNPC('s1', spider, 0), 'la araña envenena');
 assert.ok(se.isPlayerPoisoned('s1'));
 assert.ok(emitted.some((e) => e.room === 's1' && e.ev === 'player_status_changed' && e.data.active), 'avisa al jugador');
+assert.ok(emitted.some((e) => e.room === 'forest' && e.ev === 'player_status_broadcast' && e.data.socketId === 's1' && e.data.active), 'avisa a todo el mapa del envenenamiento');
 se._tickPlayer('s1');
 assert.strictEqual(connectedPlayers.get('s1').hp, 46, 'el veneno resta vida en el servidor');
 assert.ok(emitted.some((e) => e.ev === 'player_poison_tick' && e.data.hp === 46), 'envía el tick al jugador');
@@ -59,6 +60,7 @@ assert.ok(emitted.some((e) => e.ev === 'player_poison_tick' && e.data.hp === 46)
 assert.ok(se.curePlayer('s1', 'poisoned'), 'el antídoto cura');
 assert.ok(!se.isPlayerPoisoned('s1'));
 assert.ok(emitted.some((e) => e.ev === 'player_status_changed' && e.data.active === false), 'avisa de la cura');
+assert.ok(emitted.some((e) => e.room === 'forest' && e.ev === 'player_status_broadcast' && e.data.socketId === 's1' && e.data.active === false), 'avisa a todo el mapa de la cura');
 assert.ok(!se.curePlayer('s1'), 'curar sin veneno no hace nada');
 
 console.log('✅ testStatusEffects: todos los tests pasan');

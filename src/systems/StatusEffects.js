@@ -5,6 +5,7 @@
  *  - npc_status_changed    {instanceId, effect: 'paralyzed'|'poisoned', active, duration?}  (a la sala del mapa)
  *  - player_status_changed {effect: 'poisoned', active, source?}                           (al jugador)
  *  - player_poison_tick    {damage, hp}                                                     (al jugador)
+ *  - player_status_broadcast {socketId, effect: 'poisoned', active}                         (a la sala del mapa del jugador)
  * Eventos del cliente (registrados en server.js):
  *  - cast_status_spell {instanceId, spellId: 'PARALYZE'|'POISON'}
  *  - cure_status       {effect: 'poisoned'}   (Antídoto / Poción Verde)
@@ -131,6 +132,7 @@ class StatusEffects {
     this._setPersisted(socketId, true);
     if (!prev) {
       this.io.to(socketId).emit('player_status_changed', { effect: 'poisoned', active: true, source });
+      this._emitPlayerMap(socketId, true);
     }
   }
 
@@ -156,7 +158,15 @@ class StatusEffects {
     this.playerPoison.delete(socketId);
     this._setPersisted(socketId, false);
     this.io.to(socketId).emit('player_status_changed', { effect: 'poisoned', active: false });
+    this._emitPlayerMap(socketId, false);
     return true;
+  }
+
+  /** Avisa a todo el mapa del jugador de que se ha envenenado o curado (para dibujarlo) */
+  _emitPlayerMap(socketId, active) {
+    const player = this.connectedPlayers.get(socketId);
+    const map = player && (player.map || (player.position && player.position.map));
+    if (map) this.io.to(map).emit('player_status_broadcast', { socketId, effect: 'poisoned', active: !!active });
   }
 
   /** Marca state.isPoisoned en el personaje (sin bloquear) */

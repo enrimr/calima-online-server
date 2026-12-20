@@ -592,6 +592,7 @@ function getPlayersInMap(mapName, excludeSocketId = null, includeBots = true) {
         isGhost: player.isGhost,
         faction: player.faction,
         isHidden: isHidden(player),
+        poisoned: !!player.isPoisoned,
         work: player.work ? { active: true, ...player.work } : null,
         meditation: player.meditation && !player.isGhost && player.isAlive !== false ? { active: true, ...player.meditation } : null,
         shapeshift: player.shapeshift && !player.isGhost && player.isAlive !== false ? { active: true, ...player.shapeshift } : null
