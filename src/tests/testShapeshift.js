@@ -1,7 +1,7 @@
 // Trampantojo: clase frágil que se transforma en un animal al azar, árbol o piedra
 // Ejecutar: node src/tests/testShapeshift.js
 import assert from 'assert';
-import { sanitizeShapeshiftState, shapeshiftAfterMove, canShapeshift, pickShapeshiftAnimal, SHAPESHIFT_ANIMALS } from '../systems/ShapeshiftState.js';
+import { sanitizeShapeshiftState, shapeshiftAfterMove, canShapeshift, pickShapeshiftAnimal, SHAPESHIFT_ANIMALS, mapShapeshiftAnimals } from '../systems/ShapeshiftState.js';
 import { MONSTER_LOOKS } from '../data/onlineSpawns.js';
 import { CLASS_START_STATS, CLASS_LEVEL_MODS, resolveClass, classMaxStats, classDamageTaken } from '../config/classes.js';
 import { applyArmor } from '../config/balance.js';
@@ -64,4 +64,17 @@ assert.strictEqual(shapeshiftAfterMove({ form: 'tree' }), null, 'árbol: al move
 assert.strictEqual(shapeshiftAfterMove({ form: 'rock' }), null);
 assert.deepStrictEqual(shapeshiftAfterMove({ form: 'animal', animal: 'cow' }), { form: 'animal', animal: 'cow' }, 'el animal anda');
 assert.strictEqual(shapeshiftAfterMove(null), null);
+// 🗺️ El animal sale de los que viven en el mapa del jugador (para no levantar sospechas)
+assert.deepStrictEqual(mapShapeshiftAnimals('fields_west'), ['bird', 'cow', 'sheep'], 'fields_west: vacas, ovejas, pájaros (los slimes/goblins no cuentan)');
+assert.deepStrictEqual(mapShapeshiftAnimals('dragon_isle'), ['lion']);
+assert.deepStrictEqual(mapShapeshiftAnimals('no_existe'), []);
+const inField = { ...tramp, map: 'fields_west' };
+for (let i = 0; i < 20; i++) {
+  const r = sanitizeShapeshiftState({ active: true, form: 'animal' }, inField, () => i / 20);
+  assert.ok(['bird', 'cow', 'sheep'].includes(r.animal), `animal del mapa (${r.animal})`);
+}
+assert.strictEqual(sanitizeShapeshiftState({ active: true, form: 'animal' }, { ...tramp, map: 'dragon_isle', lastShapeshiftAnimal: 'lion' }, () => 0.5).animal, 'lion', 'un solo animal en el mapa: repite');
+assert.ok(SHAPESHIFT_ANIMALS.includes(sanitizeShapeshiftState({ active: true, form: 'animal' }, { ...tramp, map: 'no_existe' }, () => 0.5).animal), 'mapa sin animales: cualquiera');
+// Si cambia de mapa siendo un animal que allí no vive, se le asigna uno del mapa nuevo
+assert.strictEqual(sanitizeShapeshiftState({ active: true, form: 'animal' }, { ...tramp, map: 'dragon_isle', shapeshift: { form: 'animal', animal: 'cow' } }, () => 0).animal, 'lion');
 console.log('✅ testShapeshift OK');
