@@ -70,6 +70,8 @@ export const EXTRA_MONSTER_TYPES = [
   enemy(34, 'Elemental de Hielo', 'Un espíritu de escarcha que flota por las cumbres heladas', 302, 26, 470, 12, 20, 22, 14, 700, 120, 40000),
   enemy(35, 'Demonio de Lava', 'Un demonio alado que surge de los ríos de lava del volcán', 301, 21, 360, 11, 18, 17, 12, 470, 90, 35000),
   enemy(36, 'Dragoncillo', 'Una cría de dragón, rápida y rabiosa, que ya escupe pequeñas llamaradas', 301, 25, 420, 11, 19, 20, 16, 640, 110, 40000),
+  // Fauna canaria: el lagarto gigante (El Hierro, La Gomera, Tenerife) es lento pero muy duro
+  enemy(38, 'Lagarto Gigante', 'Un lagarto canario enorme y lento que toma el sol en barrancos y laderas; muerde fuerte', 303, 14, 300, 8, 14, 16, 4, 240, 55, 30000),
   enemy(37, 'Dragón de Magma', 'Un dragón de escamas negras y venas de lava que domina el cráter del volcán', 301, 34, 2000, 20, 32, 30, 10, 7000, 1200, 180000),
   // Isla del Dragón (solo se llega navegando en barca)
   enemy(11, 'León Fiero', 'Un león enorme y feroz que caza en la Isla del Dragón', 303, 32, 950, 18, 30, 24, 22, 1800, 260, 45000),
@@ -102,7 +104,9 @@ export const ANIMAL_TYPES = [
   animal(27, 'Pájaro', 'Un pajarillo que picotea semillas y sale volando si te acercas', 1, 8, 1, 1, 0, 30, 1, 2600, { flies: true }),
   animal(28, 'Gusano', 'Un gusano gordo que asoma de la tierra húmeda', 1, 6, 1, 1, 0, 0, 1, 5000),
   animal(29, 'Vaca', 'Una vaca pacífica que rumia en los pastos', 2, 45, 1, 2, 2, 2, 4, 4500),
-  animal(30, 'Oveja', 'Una oveja lanuda que bala y pasta en el campo', 2, 30, 1, 2, 1, 4, 3, 4000)
+  animal(30, 'Oveja', 'Una oveja lanuda que bala y pasta en el campo', 2, 30, 1, 2, 1, 4, 3, 4000),
+  animal(39, 'Cabra Majorera', 'Una cabra de Fuerteventura de pelaje pinto que ramonea entre tabaibas', 2, 35, 1, 2, 1, 8, 3, 3200),
+  animal(40, 'Camello', 'Un dromedario canario de paso tranquilo, acostumbrado a las dunas y al malpaís', 4, 60, 1, 3, 3, 4, 7, 4200)
 ];
 
 /** Criminalidad por atacar a un animal dentro de una ciudad (por golpe y extra si muere) */
@@ -129,6 +133,7 @@ export const MONSTER_LOOKS = {
   14: 'slime', 15: 'bat', 16: 'bear', 17: 'cave_troll', 18: 'mountain_goat', 19: 'troll',
   20: 'mountain_troll', 21: 'mountain_giant', 22: 'cave_golem', 23: 'ancient_guardian', 24: 'dragon',
   31: 'skeleton', 32: 'scorpion', 33: 'crab', 34: 'elemental', 35: 'demon', 36: 'wyrmling', 37: 'magma_dragon',
+  38: 'giant_lizard', 39: 'majorera_goat', 40: 'camel',
   25: 'horse', 26: 'chicken', 27: 'bird', 28: 'worm', 29: 'cow', 30: 'sheep',
   100: 'priest'
 };
@@ -191,10 +196,10 @@ export const SPAWN_TABLE = {
   dragon_isle:          [[11, 6], [12, 1], [36, 4]],
   // Mapas intermedios inspirados en Canarias
   tamadaba_pines:       [[3, 4], [2, 3], [4, 2], [14, 4]],
-  maspalomas_dunes:     [[4, 4], [2, 3], [14, 4], [32, 3]],
-  garajonay_forest:     [[6, 3], [5, 3], [13, 3], [16, 3]],
-  roque_nublo:          [[5, 3], [16, 4], [18, 5], [7, 2]],
-  masca_ravine:         [[7, 4], [18, 6], [19, 2], [35, 2]],
+  maspalomas_dunes:     [[4, 4], [2, 3], [14, 4], [32, 3], [38, 2]],
+  garajonay_forest:     [[6, 3], [5, 3], [13, 3], [16, 3], [38, 1]],
+  roque_nublo:          [[5, 3], [16, 4], [18, 5], [7, 2], [38, 2]],
+  masca_ravine:         [[7, 4], [18, 6], [19, 2], [35, 2], [38, 4]],
   // Campos alrededor de Ullathorpe (anillo 1: novatos; anillo 2 y llanos del sur: algo más duros;
   // los bosquetes tienen lobos y arañas y las calas de la costa, cangrejos)
   fields_west:          [[14, 6], [1, 2]],
@@ -225,7 +230,7 @@ export const SPAWN_TABLE = {
 export const ANIMAL_SPAWN_TABLE = {
   newbie_city:          [[26, 5], [27, 4], [25, 2]],
   mountain_city:        [[26, 3], [27, 3], [30, 2]],
-  desert_city:          [[26, 3], [25, 2]],
+  desert_city:          [[26, 3], [25, 2], [39, 3], [40, 2]],
   elf_village:          [[27, 5], [30, 2]],
   training_fields:      [[29, 3], [30, 4], [25, 2], [27, 3], [28, 3]],
   forest_outskirts_1:   [[27, 3], [28, 3], [30, 2]],
@@ -238,8 +243,9 @@ export const ANIMAL_SPAWN_TABLE = {
   desert_ruins:         [[25, 2], [28, 2]],
   tamadaba_pines:       [[27, 4], [28, 2]],
   garajonay_forest:     [[27, 5], [28, 3]],
-  roque_nublo:          [[30, 3], [27, 2]],
-  masca_ravine:         [[30, 4], [26, 2]],
+  roque_nublo:          [[30, 3], [27, 2], [39, 2]],
+  maspalomas_dunes:     [[40, 3], [39, 2]],
+  masca_ravine:         [[30, 4], [26, 2], [39, 4]],
   // Campos de Ullathorpe: vacas, ovejas, caballos y aves de granja
   fields_west:          [[29, 3], [30, 3], [27, 2]],
   fields_northwest:     [[30, 4], [25, 2], [28, 2]],
@@ -254,9 +260,9 @@ export const ANIMAL_SPAWN_TABLE = {
   fields_high_pasture:  [[27, 4], [28, 2], [25, 1]],
   fields_vineyard:      [[25, 3], [30, 2], [28, 2]],
   fields_east_pasture:  [[27, 4], [28, 2], [25, 1]],
-  fields_dryland:       [[30, 4], [25, 2], [28, 2]],
-  fields_arenaria:      [[26, 4], [29, 2], [27, 2]],
-  fields_tuneras:       [[25, 3], [30, 2], [28, 2]],
+  fields_dryland:       [[30, 4], [25, 2], [28, 2], [39, 3], [40, 1]],
+  fields_arenaria:      [[26, 4], [29, 2], [27, 2], [40, 2]],
+  fields_tuneras:       [[25, 3], [30, 2], [28, 2], [39, 2], [40, 2]],
   fields_ruins_road:    [[29, 3], [30, 3], [27, 2]],
   fields_coast_road:    [[27, 4], [29, 2], [26, 2]]
 };

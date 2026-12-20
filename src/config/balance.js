@@ -48,6 +48,7 @@ export const MONSTER_BALANCE = {
   35: { designLevel: 21, level: 21, hp: 360, minHit: 11, maxHit: 18, defense: 17, evasion: 12, experience: 470, gold: 90,  respawnTime: 35000 }, // Demonio de Lava
   36: { designLevel: 25, level: 25, hp: 420, minHit: 11, maxHit: 19, defense: 20, evasion: 16, experience: 640, gold: 110, respawnTime: 40000 }, // Dragoncillo (llamarada)
   37: { designLevel: 34, level: 34, hp: 2000, minHit: 20, maxHit: 32, defense: 30, evasion: 10, experience: 7000, gold: 1200, respawnTime: 180000, boss: true }, // Dragón de Magma (volcán, aliento de fuego)
+  38: { designLevel: 14, level: 14, hp: 280, minHit: 7,  maxHit: 12, defense: 11, evasion: 4,  experience: 240, gold: 55,  respawnTime: 30000 }, // Lagarto Gigante (canario, lento y duro)
   // Isla del Dragón (solo en barca): zona post-final, muy difícil
   11: { designLevel: 32, level: 32, hp: 950,  minHit: 18, maxHit: 30, defense: 24, evasion: 22, experience: 1800,  gold: 260,  respawnTime: 45000, hardZone: true }, // León Fiero
   12: { designLevel: 40, level: 40, hp: 5500, minHit: 34, maxHit: 56, defense: 36, evasion: 10, experience: 16000, gold: 3500, respawnTime: 300000, boss: true } // Gran Dragón Ancestral

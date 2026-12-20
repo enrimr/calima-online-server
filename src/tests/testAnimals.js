@@ -8,8 +8,8 @@ import { MapManager } from '../systems/MapManager.js';
 import NPCManager from '../systems/NPCManager.js';
 import { ANIMAL_TYPES, ANIMAL_SPAWN_TABLE, ANIMAL_CRIME, buildSpawnMaps, getMonsterLook, animalCrimePoints, isSpawnedType } from '../data/onlineSpawns.js';
 
-const LOOKS = { 25: 'horse', 26: 'chicken', 27: 'bird', 28: 'worm', 29: 'cow', 30: 'sheep' };
-assert.deepStrictEqual(ANIMAL_TYPES.map(t => t.npcTypeId).sort(), Object.keys(LOOKS).map(Number));
+const LOOKS = { 25: 'horse', 26: 'chicken', 27: 'bird', 28: 'worm', 29: 'cow', 30: 'sheep', 39: 'majorera_goat', 40: 'camel' };
+assert.deepStrictEqual(ANIMAL_TYPES.map(t => t.npcTypeId).sort((a, b) => a - b), Object.keys(LOOKS).map(Number));
 for (const t of ANIMAL_TYPES) {
   assert.strictEqual(getMonsterLook(t), LOOKS[t.npcTypeId]);
   assert.strictEqual(t.behavior.hostile, false, `${t.name} no ataca por iniciativa propia`);
