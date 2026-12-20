@@ -56,3 +56,22 @@ assert.strictEqual(sanitizeSkills('x').ok, false);
 assert.strictEqual(SKILL_KEYS.length, 32);
 for (const k of ['navigation', 'tailoring', 'cooking', 'alchemy', 'trading']) assert.ok(SKILL_KEYS.includes(k), `skill ${k}`);
 console.log('✅ sanitizeSkills OK');
+
+// Versión de sprite (solo admin): valores conocidos; 'current' y vacío = actual
+import { sanitizeSpriteVersion, SPRITE_VERSIONS } from '../config/spriteVersions.js';
+import Character from '../models/Character.js';
+assert.deepStrictEqual(sanitizeSpriteVersion('v1'), { ok: true, value: 'v1' });
+assert.deepStrictEqual(sanitizeSpriteVersion('current'), { ok: true, value: '' });
+assert.deepStrictEqual(sanitizeSpriteVersion(null), { ok: true, value: '' });
+assert.strictEqual(sanitizeSpriteVersion('v99').ok, false);
+assert.strictEqual(sanitizeSpriteVersion('<x>').ok, false);
+const sch = Character.schema.path('appearance.spriteVersion');
+assert.ok(sch, 'Character.appearance.spriteVersion existe');
+assert.deepStrictEqual(sch.enumValues, SPRITE_VERSIONS);
+const ch = new Character({ name: 'Tester', user: '507f1f77bcf86cd799439011' });
+assert.strictEqual(ch.appearance.spriteVersion, '');
+ch.appearance.spriteVersion = 'v2';
+assert.ok(!ch.validateSync()?.errors?.['appearance.spriteVersion']);
+ch.appearance.spriteVersion = 'v99';
+assert.ok(ch.validateSync()?.errors?.['appearance.spriteVersion']);
+console.log('✅ spriteVersion OK');
