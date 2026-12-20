@@ -9,6 +9,7 @@ import { sanitizeWorkState } from '../../systems/WorkState.js';
 import { sanitizeMeditationState } from '../../systems/MeditationState.js';
 import { sanitizeShapeshiftState, shapeshiftAfterMove } from '../../systems/ShapeshiftState.js';
 import { resolveOverlap } from '../../systems/SpawnPlacement.js';
+import { evictStaleSessions, isCurrentSession } from '../../systems/SessionTakeover.js';
 import { takePendingArrows, removeArrows } from '../../systems/Ammo.js';
 import { accrueRest } from '../../systems/RestedExp.js';
 import { createMoveBroadcaster } from '../../systems/MoveBroadcast.js';
@@ -43,6 +44,26 @@ export default function registerSessionHandlers(socket, ctx) {
       
       console.log(`✅ [${socket.id}] Personaje encontrado: ${character.name}`);
 
+      // Recarga / segunda pestaña: la sesión anterior de este personaje sale ya (si no, sigue en el
+      // mundo, la matan los bichos y su muerte o su desconexión tardía se guardan sobre la nueva)
+      for (const [oldSid, old] of evictStaleSessions(connectedPlayers, character._id, socket.id,
+        (oldSid) => partySystem.disconnect(oldSid))) { // con la sesión aún en la lista: guarda su hueco del grupo
+        console.log(`♻️ ${old.username}: nueva sesión ${socket.id}, se cierra la anterior ${oldSid}`);
+        flushSkillAccrual(oldSid, old);
+        adminLockedSockets.delete(oldSid);
+        tradeSystem.cancel(oldSid, 'El otro jugador se ha desconectado');
+        statusEffects.clearPlayer(oldSid);
+        guardSystem.clearPlayer(oldSid);
+        await npcManager.clearPlayerAsTarget(oldSid);
+        io.to(old.map).emit('player_left', { socketId: oldSid });
+        moves.forget(old);
+        // Su posición más reciente es la de memoria: que la nueva sesión entre ahí
+        if (old.position && old.map) {
+          character.position = { x: old.position.x, y: old.position.y, map: old.map };
+        }
+        io.sockets?.sockets?.get(oldSid)?.disconnect(true);
+      }
+
       // Barca construida antes de que fuera un objeto: el objeto «Barca» va al inventario (y se ve en el admin)
       if (character.hasBoat && !hasAnyVessel(character.inventory)) {
         const fix = addBoatItem(character.inventory);
@@ -74,7 +95,8 @@ export default function registerSessionHandlers(socket, ctx) {
         radius: GAME_CONFIG.spawn.zoneRadius || 3,
         isWalkable: (x, y) => !mapManager.getMap(savedPosition.map) || mapManager.isWalkable(savedPosition.map, x, y),
         isOccupied: (x, y) => [...connectedPlayers.entries()].some(([sid, p]) =>
-          sid !== socket.id && p.map === savedPosition.map && p.position?.x === x && p.position?.y === y)
+          sid !== socket.id && String(p.characterId) !== String(character._id) &&
+          p.map === savedPosition.map && p.position?.x === x && p.position?.y === y)
       });
       savedPosition.x = freeTile.x;
       savedPosition.y = freeTile.y;
@@ -405,7 +427,12 @@ export default function registerSessionHandlers(socket, ctx) {
     try {
       const player = connectedPlayers.get(socket.id);
       
-      if (player) {
+      if (player && !isCurrentSession(characterSockets, player.characterId, socket.id)) {
+        // Ya hay otra sesión de este personaje (recarga): esta solo se quita, sin tocar la BD ni la nueva
+        connectedPlayers.delete(socket.id);
+        socket.to(player.map).emit('player_left', { socketId: socket.id });
+        moves.forget(player);
+      } else if (player) {
         console.log(`🔌 ${player.username} se desconectó, guardando estado final...`);
 
         // Marcar personaje como offline y guardar última posición
@@ -435,11 +462,13 @@ export default function registerSessionHandlers(socket, ctx) {
         socket.to(player.map).emit('player_left', { socketId: socket.id });
         moves.forget(player);
 
-        await petSystem.dismiss(player.characterId);
-
         // Eliminar de la lista de conectados y del mapeo
         connectedPlayers.delete(socket.id);
-        characterSockets.delete(player.characterId);
+        // (si mientras se guardaba ha entrado otra sesión del personaje, su mascota y su mapeo se quedan)
+        if (isCurrentSession(characterSockets, player.characterId, socket.id)) {
+          await petSystem.dismiss(player.characterId);
+          characterSockets.delete(player.characterId);
+        }
       }
     } catch (error) {
       console.error('Error en disconnect:', error);

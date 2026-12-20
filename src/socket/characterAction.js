@@ -31,6 +31,8 @@ export function createCharacterAction({ socket, players, Character, serial }) {
         if (!character) return;
         const result = await run({ player, character, data: data ?? {}, pre });
         if (typeof result === 'function') {
+          // Sesión expulsada por otra del mismo personaje (recarga): no pisa lo de la nueva
+          if (player.evicted) return;
           await character.save();
           await result();
         }
