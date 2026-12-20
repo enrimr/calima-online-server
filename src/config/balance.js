@@ -48,6 +48,8 @@ export const MONSTER_BALANCE = {
   35: { designLevel: 21, level: 21, hp: 360, minHit: 11, maxHit: 18, defense: 17, evasion: 12, experience: 470, gold: 90,  respawnTime: 35000 }, // Demonio de Lava
   36: { designLevel: 25, level: 25, hp: 420, minHit: 11, maxHit: 19, defense: 20, evasion: 16, experience: 640, gold: 110, respawnTime: 40000 }, // Dragoncillo (llamarada)
   37: { designLevel: 34, level: 34, hp: 2000, minHit: 20, maxHit: 32, defense: 30, evasion: 10, experience: 7000, gold: 1200, respawnTime: 180000, boss: true }, // Dragón de Magma (volcán, aliento de fuego)
+  41: { designLevel: 24, level: 24, hp: 1300, minHit: 14, maxHit: 24, defense: 22, evasion: 18, experience: 3600, gold: 600,  respawnTime: 150000, boss: true }, // Tibicena (tubo volcánico, salto sombrío)
+  42: { designLevel: 28, level: 28, hp: 2600, minHit: 18, maxHit: 30, defense: 28, evasion: 8,  experience: 9000, gold: 1600, respawnTime: 240000, boss: true }, // Guayota (tubo volcánico, erupción de lava en área)
   38: { designLevel: 14, level: 14, hp: 280, minHit: 7,  maxHit: 12, defense: 11, evasion: 4,  experience: 240, gold: 55,  respawnTime: 30000 }, // Lagarto Gigante (canario, lento y duro)
   // Isla del Dragón (solo en barca): zona post-final, muy difícil
   11: { designLevel: 32, level: 32, hp: 950,  minHit: 18, maxHit: 30, defense: 24, evasion: 22, experience: 1800,  gold: 260,  respawnTime: 45000, hardZone: true }, // León Fiero
@@ -63,8 +65,16 @@ export const DRAGON_BREATH = {
   24: { range: 4, cooldownMs: 9000,  mult: 1.6, windupMs: 900 },  // Dragón
   12: { range: 5, cooldownMs: 8000,  mult: 1.8, windupMs: 900 },  // Gran Dragón Ancestral
   36: { range: 3, cooldownMs: 12000, mult: 1.3, windupMs: 700 },  // Dragoncillo
-  37: { range: 5, cooldownMs: 9000,  mult: 1.7, windupMs: 900 }   // Dragón de Magma
+  37: { range: 5, cooldownMs: 9000,  mult: 1.7, windupMs: 900 },  // Dragón de Magma
+  // Jefes guanches del tubo volcánico: mismo ciclo aviso→golpe, con ataque propio
+  41: { range: 4, cooldownMs: 8000,  mult: 1.5, windupMs: 700, ability: 'shadow_leap' },            // Tibicena: salta desde la sombra
+  42: { range: 6, cooldownMs: 10000, mult: 1.6, windupMs: 1200, ability: 'lava_eruption', aoe: 2 }  // Guayota: erupción en área
 };
+
+/** Nombre del ataque especial de un tipo (por defecto, el aliento de fuego de los dragones) */
+export function breathAbility(npcTypeId) {
+  return DRAGON_BREATH[npcTypeId]?.ability || 'fire_breath';
+}
 
 /** ¿Puede escupir fuego ya? (tipo con aliento, objetivo a su alcance y recarga lista) */
 export function canBreathe(npcTypeId, distance, lastBreathAt, now = Date.now()) {

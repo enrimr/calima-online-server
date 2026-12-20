@@ -72,6 +72,9 @@ export const EXTRA_MONSTER_TYPES = [
   enemy(36, 'Dragoncillo', 'Una cría de dragón, rápida y rabiosa, que ya escupe pequeñas llamaradas', 301, 25, 420, 11, 19, 20, 16, 640, 110, 40000),
   // Fauna canaria: el lagarto gigante (El Hierro, La Gomera, Tenerife) es lento pero muy duro
   enemy(38, 'Lagarto Gigante', 'Un lagarto canario enorme y lento que toma el sol en barrancos y laderas; muerde fuerte', 303, 14, 300, 8, 14, 16, 4, 240, 55, 30000),
+  // Jefes guanches del Tubo Volcánico de Echeyde
+  enemy(41, 'Tibicena', 'Perro demoníaco de pelo negro y ojos rojos, siervo de Guayota, que salta desde la oscuridad del tubo', 303, 24, 1300, 14, 24, 22, 18, 3600, 600, 150000),
+  enemy(42, 'Guayota', 'El demonio del volcán de la leyenda guanche, encerrado en las entrañas del Echeyde; hace brotar la lava a su alrededor', 301, 28, 2600, 18, 30, 28, 8, 9000, 1600, 240000),
   enemy(37, 'Dragón de Magma', 'Un dragón de escamas negras y venas de lava que domina el cráter del volcán', 301, 34, 2000, 20, 32, 30, 10, 7000, 1200, 180000),
   // Isla del Dragón (solo se llega navegando en barca)
   enemy(11, 'León Fiero', 'Un león enorme y feroz que caza en la Isla del Dragón', 303, 32, 950, 18, 30, 24, 22, 1800, 260, 45000),
@@ -133,7 +136,7 @@ export const MONSTER_LOOKS = {
   14: 'slime', 15: 'bat', 16: 'bear', 17: 'cave_troll', 18: 'mountain_goat', 19: 'troll',
   20: 'mountain_troll', 21: 'mountain_giant', 22: 'cave_golem', 23: 'ancient_guardian', 24: 'dragon',
   31: 'skeleton', 32: 'scorpion', 33: 'crab', 34: 'elemental', 35: 'demon', 36: 'wyrmling', 37: 'magma_dragon',
-  38: 'giant_lizard', 39: 'majorera_goat', 40: 'camel',
+  38: 'giant_lizard', 39: 'majorera_goat', 40: 'camel', 41: 'tibicena', 42: 'guayota',
   25: 'horse', 26: 'chicken', 27: 'bird', 28: 'worm', 29: 'cow', 30: 'sheep',
   100: 'priest'
 };
@@ -194,6 +197,7 @@ export const SPAWN_TABLE = {
   desert_ruins:         [[4, 4], [2, 3], [3, 2], [32, 5]],
   volcano_crater:       [[7, 4], [8, 3], [19, 4], [21, 1], [35, 4], [36, 3], [37, 1]],
   dragon_isle:          [[11, 6], [12, 1], [36, 4]],
+  lava_tube:            [[35, 4], [19, 3], [38, 3], [41, 1], [42, 1]],
   // Mapas intermedios inspirados en Canarias
   tamadaba_pines:       [[3, 4], [2, 3], [4, 2], [14, 4]],
   maspalomas_dunes:     [[4, 4], [2, 3], [14, 4], [32, 3], [38, 2]],

@@ -14,7 +14,8 @@ import { CLASS_PLAYSTYLE } from '../systems/BalanceSim.js';
 // Clases frágiles a propósito (Trampantojo): no entran en los objetivos de equilibrio
 const BALANCED_CLASSES = SIM_CLASSES.filter(c => !CLASS_PLAYSTYLE[c].fragile);
 import { GAME_CONFIG } from '../config/gameConfig.js';
-import { DRAGON_BREATH, canBreathe, breathDamage } from '../config/balance.js';
+import { MONSTER_LOOKS as LOOKS_BOSS, SPAWN_TABLE as SPAWNS_BOSS } from '../data/onlineSpawns.js';
+import { DRAGON_BREATH, canBreathe, breathDamage, breathAbility } from '../config/balance.js';
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log(`✅ ${name}`); };
@@ -180,6 +181,17 @@ test('los dragones escupen fuego a distancia con recarga', () => {
   assert(!canBreathe(7, 1, 0, 10000), 'un orco no escupe fuego');
   assert.strictEqual(breathDamage(24, 18, 30, () => 0), Math.round(18 * DRAGON_BREATH[24].mult));
   assert.strictEqual(breathDamage(7, 9, 15, () => 0), 9);
+});
+
+test('Tibicena y Guayota son jefes con ataque propio', () => {
+  assert(MONSTER_BALANCE[41].boss && MONSTER_BALANCE[42].boss);
+  assert.strictEqual(breathAbility(41), 'shadow_leap');
+  assert.strictEqual(breathAbility(42), 'lava_eruption');
+  assert.strictEqual(breathAbility(24), 'fire_breath');
+  assert(DRAGON_BREATH[42].aoe > 0, 'la erupción de Guayota es en área');
+  assert.strictEqual(LOOKS_BOSS[41], 'tibicena');
+  assert.strictEqual(LOOKS_BOSS[42], 'guayota');
+  for (const id of [41, 42]) assert(SPAWNS_BOSS.lava_tube.some(([t, n]) => t === id && n === 1));
 });
 
 test('los dragones jefe son más duros que antes pero vencibles con buen equipo', () => {

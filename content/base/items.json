@@ -800,5 +800,15 @@
     "value": 50,
     "sellPrice": 10,
     "description": "Queso de cabra majorera de Fuerteventura; restaura 50 HP (vende: 10 oro)"
+  },
+  "LEGEND_SCEPTER": {
+    "name": "Cetro de los Silbadores",
+    "icon": "🪄",
+    "sprite": "goldOre",
+    "stackable": false,
+    "maxStack": 1,
+    "type": "loot",
+    "sellPrice": 500,
+    "description": "Cetro de sabina con espirales guanches. Cuenta la leyenda que quienes lo empuñaban se hacían oír de un barranco a otro, a leguas de distancia. Hoy guarda silencio... por ahora (vende: 500 oro)"
   }
 }
