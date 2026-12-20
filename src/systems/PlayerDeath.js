@@ -54,6 +54,8 @@ export function collectNewDeaths(players) {
  */
 export async function processDeath(sid, player, wasAlive, deps) {
   const { io, Character, npcManager, guardSystem, groundItems, mapManager, publicDrop } = deps;
+  // Sesión vieja de un personaje que ha vuelto a entrar (recarga): su muerte no mata a la nueva
+  if (player.evicted) return;
   if (wasAlive) {
     hooks.emit('onPlayerDeath', { socketId: sid, player });
     await npcManager.clearPlayerAsTarget(sid);
@@ -62,7 +64,7 @@ export async function processDeath(sid, player, wasAlive, deps) {
     });
   }
   const character = await Character.findById(player.characterId);
-  if (!character) return;
+  if (!character || player.evicted) return;
   if (wasAlive && guardSystem.onPlayerDied(sid) > 0) character.criminalStatus = player.criminalStatus;
   const pos = player.position || {};
   const r = deathDrops({
