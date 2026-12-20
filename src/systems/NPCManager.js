@@ -8,7 +8,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { equipmentAffixes } from '../data/itemRarity.js';
 import { getDetectionRange, rollMonsterLoot, CHASE_LEASH_EXTRA } from '../data/monsterLoot.js';
 import { NPC_TYPES } from '../content/ContentRegistry.js';
-import { EXTRA_MONSTER_TYPES, ANIMAL_TYPES, buildSpawnMaps, getMonsterLook, isSpawnedType } from '../data/onlineSpawns.js';
+import { EXTRA_MONSTER_TYPES, ANIMAL_TYPES, buildSpawnMaps, getMonsterLook, getLookVariant, isSpawnedType } from '../data/onlineSpawns.js';
 import { isHidden } from './Hiding.js';
 import { applyRest } from './RestedExp.js';
 import { nextPatrolStep } from './Patrol.js';
@@ -264,6 +264,7 @@ class NPCManager {
         type: npcType.type,
         description: npcType.description || '',
         look: getMonsterLook(npcType),
+        variant: getLookVariant(getMonsterLook(npcType), instanceId),
         position: { x, y, map: mapId },
         appearance: npcType.appearance,
         stats: {
@@ -1147,6 +1148,7 @@ class NPCManager {
         type: npcType.type,
         description: npcType.description || '',
         look: getMonsterLook(npcType),
+        variant: getLookVariant(getMonsterLook(npcType), instanceId),
         position: {
           x: instance.position.x,
           y: instance.position.y,
@@ -1508,6 +1510,7 @@ class NPCManager {
       type: npcType.type,
       description: npcType.description || '',
       look: getMonsterLook(npcType),
+      variant: getLookVariant(getMonsterLook(npcType), instanceId),
       position: instance.position,
       appearance: npcType.appearance,
       stats: {

@@ -65,5 +65,23 @@ assert.strictEqual(data.flying, true);
 assert.ok(Math.max(Math.abs(data.position.x - data.from.x), Math.abs(data.position.y - data.from.y)) >= 6, 'vuela lejos');
 assert(mm.isWalkable(pt.mapId, data.position.x, data.position.y));
 
+// Variantes de aspecto: cada caballo/pájaro tiene una fija (por instanceId), igual para todos
+{
+  const { getLookVariant, hashString, LOOK_VARIANTS } = await import('../data/onlineSpawns.js');
+  assert.strictEqual(hashString('abc'), 440920331, 'FNV-1a de 32 bits (misma que web y Godot)');
+  assert.strictEqual(getLookVariant('cow', 'x1'), null);
+  assert.strictEqual(getLookVariant('horse', 'npc_1'), getLookVariant('horse', 'npc_1'));
+  const seen = { horse: new Set(), bird: new Set() };
+  for (let i = 0; i < 200; i++) for (const lk of ['horse', 'bird']) {
+    const v = getLookVariant(lk, `npc_${i}`);
+    assert.ok(v >= 0 && v < LOOK_VARIANTS[lk]);
+    seen[lk].add(v);
+  }
+  assert.strictEqual(seen.horse.size, LOOK_VARIANTS.horse, 'salen todos los pelajes');
+  assert.strictEqual(seen.bird.size, LOOK_VARIANTS.bird, 'salen todos los colores');
+  console.log('✓ variantes de caballos y pájaros');
+}
+
 console.log(`✅ testAnimals OK (${Object.entries(perMap).map(([k, v]) => `${k}:${v}`).join(' ')})`);
 process.exit(0);
+
