@@ -56,6 +56,8 @@ export const MONSTER_LOOT = {
   35: { name: 'Demonio de Lava',        detection: 8,  loot: [L('COAL', 0.7, 2, 4), L('GOLD_ORE', 0.2), L('POTION_RED', 0.25)] },
   36: { name: 'Dragoncillo',            detection: 9,  loot: [L('DRAGON_SCALE', 0.4), L('FANG', 0.5)] },
   38: { name: 'Lagarto Gigante',        detection: 5,  loot: [L('FANG', 0.5), L('QUESO_MAJORERO', 0.15), L('GOFIO', 0.25)] },
+  41: { name: 'Tibicena',               detection: 10, loot: [L('FANG', 1, 2, 4), L('PELT', 0.8, 1, 2), L('GOLD_INGOT', 0.4), L('POTION_RED', 0.5, 1, 2)] },
+  42: { name: 'Guayota',                detection: 12, loot: [L('LEGEND_SCEPTER', 0.35), L('GOLD_INGOT', 0.8, 2, 4), L('COAL', 0.8, 3, 6), L('DRAGON_SCALE', 0.5, 1, 2), L('ARMOR_PLATE_GOLD', 0.3)] },
   37: { name: 'Dragón de Magma',        detection: 11, loot: [L('DRAGON_SCALE', 1, 3, 6), L('GOLD_INGOT', 0.6, 1, 3), L('COAL', 0.8, 3, 6), L('ARMOR_PLATE_GOLD', 0.25), L('SCIMITAR', 0.15)] }
 };
 

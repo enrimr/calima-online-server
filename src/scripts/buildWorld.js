@@ -13,7 +13,7 @@
  *                                        |
  *                                   mountain_pass_upper ── [mountain_dungeon → mountain_dungeon_deep]
  *                                        |
- *                  volcano_crater ─ mountain_pass_middle
+ *  [lava_tube] ─── volcano_crater ─ mountain_pass_middle
  *                                        |
  *   mountain_city ─ masca_ravine ─ mountain_pass_lower
  *                                        |
@@ -452,7 +452,7 @@ function poi(def) {
 function underground(id, def) {
   const rand = rng(id);
   const cave = def.kind === 'cave';
-  const wall = cave ? T.MOUNTAIN : T.DUNGEON_WALL;
+  const wall = def.tube ? T.VOLCANIC_ROCK : cave ? T.MOUNTAIN : T.DUNGEON_WALL;
   const floor = cave ? T.ASH : T.FLOOR;
   const g = grid(wall);
   const rooms = def.rooms; // [{x,y,w,h}] centre-based, in path order
@@ -469,6 +469,13 @@ function underground(id, def) {
   for (const p of poi(def)) clearArea(g, p.x, p.y, 1, floor);
   if (!cave) for (const r of rooms) for (const [ox, oy] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) {
     if (r.w >= 9 && r.h >= 7 && !poi(def).some(p => Math.abs(p.x - r.x - ox) <= 1 && Math.abs(p.y - r.y - oy) <= 1)) g[r.y + oy][r.x + ox] = T.COLUMN;
+  }
+  // Lava tube: lava seeps along the walls (only wall tiles change, so paths stay open)
+  if (def.tube) for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    if (g[y][x] !== wall) continue;
+    const nearFloor = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => g[y + dy][x + dx] === floor);
+    if (nearFloor && rand() < 0.14) g[y][x] = T.LAVA;
+    else if (nearFloor && rand() < 0.08) g[y][x] = T.OBSIDIAN;
   }
   // Keep the outer frame solid
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (x === 0 || y === 0 || x === W - 1 || y === H - 1) g[y][x] = wall;
@@ -760,8 +767,18 @@ const WORLD = {
   volcano_crater: {
     name: '🌋 Cráter Ardiente', description: 'Ríos de lava, géiseres y obsidiana junto al paso de montaña. Niveles 19-22.', type: 'volcanic', biome: 'volcanic', generator: 'volcanic',
     pos: [3, 2], adjacent: { east: 'mountain_pass_middle' }, cone: [16, 8],
+    portals: [portal(46, 9, 'lava_tube', 8, 33, '🕳️ Tubo Volcánico de Echeyde')],
     treasures: [chest(50, 30, [{ type: 'gold', quantity: 500 }, { type: 'consumable', id: 'health_potion', quantity: 4 }])],
     enemies: enemies('volcanic', [['orc', 6, 19, 22], ['troll', 4, 19, 22], ['mountain_giant', 1, 21, 22]])
+  },
+  lava_tube: {
+    name: '🕳️ Tubo Volcánico de Echeyde', description: 'Galería de lava bajo el cráter. En su fondo aguardan el Tibicena y Guayota, el demonio del volcán. Niveles 22-28.', type: 'dungeon', kind: 'cave', tube: true,
+    pos: [3, 1], adjacent: {}, spawn: { x: 8, y: 33 },
+    rooms: [{ x: 8, y: 32, w: 6, h: 6 }, { x: 18, y: 24, w: 8, h: 6 }, { x: 30, y: 28, w: 9, h: 7 }, { x: 30, y: 14, w: 10, h: 8 }, { x: 46, y: 22, w: 8, h: 7 }, { x: 49, y: 9, w: 12, h: 9 }],
+    links: [[2, 4]],
+    portals: [portal(8, 35, 'volcano_crater', 46, 10, '🌋 Salida al cráter')],
+    treasures: [chest(54, 7, [{ type: 'gold', quantity: 1500 }, { type: 'item', id: 'LEGEND_SCEPTER', quantity: 1 }, { type: 'consumable', id: 'health_potion', quantity: 5 }])],
+    enemies: enemies('volcanic', [['demon', 4, 22, 25], ['troll', 3, 22, 25], ['giant_lizard', 3, 22, 24], ['tibicena', 1, 24, 24], ['guayota', 1, 28, 28]])
   },
   dragon_isle: {
     name: '🐉 Isla del Dragón', description: 'Isla salvaje al sur del mar: solo se llega en barca. Leones fieros y un dragón enorme. Niveles 30-40.', type: 'island', generator: 'island',
