@@ -303,7 +303,7 @@ export default function registerSessionHandlers(socket, ctx) {
       player.position = { x, y, map: map || player.map };
       player.work = null;
       player.meditation = null;
-      // 🎭 Árbol y piedra no andan: al moverse el Trampantojo vuelve a su forma (el lobo sí anda)
+      // 🎭 Árbol y piedra no andan: al moverse el Trampantojo vuelve a su forma (el animal sí anda)
       player.shapeshift = shapeshiftAfterMove(player.shapeshift);
       // 🥷 Al moverse deja de estar oculto
       revealPlayer(socket.id, 'move');
@@ -364,14 +364,18 @@ export default function registerSessionHandlers(socket, ctx) {
     socket.to(player.map).emit('player_working', { socketId: socket.id, active: !!work, ...(work || {}) });
   });
 
-  // 🎭 Trampantojo transformado en lobo, árbol o piedra: los demás lo ven con esa forma
+  // 🎭 Trampantojo transformado en un animal al azar, árbol o piedra: los demás lo ven con esa forma
   socket.on('shapeshift_state', (data) => {
     const player = connectedPlayers.get(socket.id);
     if (!player || !player.map) return;
     const shapeshift = sanitizeShapeshiftState(data, player);
     if (!shapeshift && !player.shapeshift) return;
     player.shapeshift = shapeshift;
-    socket.to(player.map).emit('player_shapeshifted', { socketId: socket.id, active: !!shapeshift, ...(shapeshift || {}) });
+    if (shapeshift?.animal) player.lastShapeshiftAnimal = shapeshift.animal;
+    const payload = { socketId: socket.id, active: !!shapeshift, ...(shapeshift || {}) };
+    // El animal lo elige el servidor: se lo dice también al propio Trampantojo para que se vea igual
+    socket.emit('shapeshift_result', payload);
+    socket.to(player.map).emit('player_shapeshifted', payload);
   });
 
   // Meditando: los demás ven el aura (crece con el nivel de Meditación)
