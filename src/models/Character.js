@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { getExpForNextLevel } from '../config/experienceTable.js';
 import { CLASS_LEVEL_MODS, resolveClass } from '../config/classes.js';
+import { SPRITE_VERSIONS } from '../config/spriteVersions.js';
 import { ensureSkillPoints, SKILL_POINTS_PER_LEVEL } from '../systems/SkillTraining.js';
 
 const characterSchema = new mongoose.Schema({
@@ -66,7 +67,9 @@ const characterSchema = new mongoose.Schema({
     race: { type: Number, default: 1, min: 1, max: 3 }, // 1=humano, 2=enano, 3=criatura
     hairColor: { type: Number, default: 1, min: 1, max: 9 },
     hairStyle: { type: Number, default: 1, min: 1, max: 5 },
-    gender: { type: Number, default: 1, enum: [1, 2] } // 1=masculino, 2=femenino (de momento sin sprite propio)
+    gender: { type: Number, default: 1, enum: [1, 2] }, // 1=masculino, 2=femenino (de momento sin sprite propio)
+    // Versión de sprite fijada por un admin ('' = actual). Ver src/config/spriteVersions.js
+    spriteVersion: { type: String, default: '', enum: SPRITE_VERSIONS }
   },
   
   // Posición en el mundo

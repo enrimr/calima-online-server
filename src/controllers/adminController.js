@@ -4,6 +4,7 @@ import { connectedPlayers } from '../server.js';
 import NPCInstance from '../models/NPCInstance.js';
 import NPC from '../models/NPC.js';
 import { kickUserSessions, banKickPayload } from '../systems/KickUser.js';
+import { sanitizeSpriteVersion } from '../config/spriteVersions.js';
 import { sanitizeInventory, sanitizeSpells, pruneEquipment, sanitizeSkills } from '../systems/AdminCharacterEdit.js';
 
 /**
@@ -419,6 +420,15 @@ export const updateCharacter = async (req, res) => {
       if (updates.appearance.head !== undefined) character.appearance.head = updates.appearance.head;
       if (updates.appearance.race !== undefined) character.appearance.race = updates.appearance.race;
       if (updates.appearance.gender !== undefined) character.appearance.gender = updates.appearance.gender;
+      // Versión de sprite (vídeos comparativos): solo admins, no moderadores
+      if (updates.appearance.spriteVersion !== undefined) {
+        if (req.user.role !== 'admin') {
+          return res.status(403).json({ success: false, message: 'Solo un admin puede cambiar la versión de sprite' });
+        }
+        const sv = sanitizeSpriteVersion(updates.appearance.spriteVersion);
+        if (!sv.ok) return res.status(400).json({ success: false, message: sv.error });
+        character.appearance.spriteVersion = sv.value;
+      }
     }
 
     // Actualizar estado
