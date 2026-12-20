@@ -184,7 +184,7 @@ export const skillExpRequired = level => Math.floor(level * 50 * (1 + level / 10
 const CLASS_TO_WEB = {
   guerrero: 'warrior', mago: 'mage', arquero: 'archer', clerigo: 'cleric', asesino: 'assassin',
   paladin: 'paladin', bardo: 'bard', ladron: 'thief', bandido: 'bandit', cazador: 'hunter',
-  druida: 'druid', trabajador: 'worker', pirata: 'pirate'
+  druida: 'druid', trabajador: 'worker', pirata: 'pirate', trampantojo: 'shapeshifter'
 };
 export const classModifier = (cls, skill) => {
   const c = String(cls || '').toLowerCase();

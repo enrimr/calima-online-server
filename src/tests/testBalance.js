@@ -11,6 +11,8 @@ import { CLASS_START_STATS, CLASS_LEVEL_MODS, CLASS_ALIASES, resolveClass, class
 import { spellDamage, applyNpcDefense, npcMissChance, NPC_DEFENSE } from '../config/balance.js';
 import { CLASS_STARTING_KITS, startingInventory, startingEquipment } from '../config/startingKits.js';
 import { CLASS_PLAYSTYLE } from '../systems/BalanceSim.js';
+// Clases frágiles a propósito (Trampantojo): no entran en los objetivos de equilibrio
+const BALANCED_CLASSES = SIM_CLASSES.filter(c => !CLASS_PLAYSTYLE[c].fragile);
 import { GAME_CONFIG } from '../config/gameConfig.js';
 import { DRAGON_BREATH, canBreathe, breathDamage } from '../config/balance.js';
 
@@ -108,7 +110,7 @@ test('los monstruos esquivan y se defienden (los hechizos no se esquivan)', () =
 test('partida simulada de cada clase: sin muertes y ritmo parecido al guerrero', () => {
   const hours = r => r.levels[r.levels.length - 1].totalMinutes / 60;
   const warrior = hours(simulateRun({ targetLevel: 28 }));
-  for (const c of SIM_CLASSES) {
+  for (const c of BALANCED_CLASSES) {
     const r = simulateRun({ targetLevel: 28, cls: c });
     assert.strictEqual(r.stats.deaths, 0, `${c} muere`);
     assert.strictEqual(r.stats.priestVisits, 0, `${c} sin oro para curarse`);
@@ -117,8 +119,16 @@ test('partida simulada de cada clase: sin muertes y ritmo parecido al guerrero',
   }
 });
 
+test('el Trampantojo es claramente más débil que el guerrero', () => {
+  const warrior = simulateRun({ targetLevel: 10 });
+  const tramp = simulateRun({ targetLevel: 10, cls: 'trampantojo' });
+  assert(tramp.stats.deaths > warrior.stats.deaths, 'muere más');
+  const lvl = 5, typeId = 1;
+  assert(fightStats({ level: lvl, typeId, cls: 'trampantojo' }).winRate <= fightStats({ level: lvl, typeId, cls: 'guerrero' }).winRate);
+});
+
 test('cada clase pierde como mucho un 40% de vida por combate en su zona', () => {
-  for (const c of SIM_CLASSES) for (const [id, m] of Object.entries(MONSTER_BALANCE)) {
+  for (const c of BALANCED_CLASSES) for (const [id, m] of Object.entries(MONSTER_BALANCE)) {
     if (m.boss || m.hardZone) continue;
     const r = fightStats({ level: m.designLevel, typeId: Number(id), cls: c, weapon: 'SWORD', spells: ['MAGIC_ARROW', 'FIREBALL'] });
     assert.strictEqual(r.winRate, 1, `${c} pierde contra ${id}`);
@@ -153,7 +163,7 @@ test('cada clase tiene objetos de inicio válidos, equipados y sin equipo de hie
 });
 
 test('el kit de inicio ayuda sin acelerar la partida ni dar muertes', () => {
-  for (const c of SIM_CLASSES) {
+  for (const c of BALANCED_CLASSES) {
     const [bare, kit] = [false, true].map(k => simulateRun({ targetLevel: 28, cls: c, kit: k }));
     const h = r => r.levels[r.levels.length - 1].totalMinutes / 60;
     assert.strictEqual(kit.stats.deaths, 0, `${c}: muertes`);
