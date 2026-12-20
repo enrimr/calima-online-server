@@ -63,6 +63,11 @@ export const CLASS_STARTING_KITS = {
   bardo: {
     equipment: { armor: 'ROBE_MAGE' },
     items: { POTION_BLUE: 5, POTION_RED: 3 }
+  },
+  // Frágiles: más pociones rojas para compensar la poca vida
+  trampantojo: {
+    equipment: { weapon: 'SWORD' },
+    items: { POTION_RED: 8 }
   }
 };
 

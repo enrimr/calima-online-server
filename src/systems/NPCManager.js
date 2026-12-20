@@ -638,7 +638,7 @@ class NPCManager {
     const minHit = npcType.stats.minHit || 1;
     const maxHit = npcType.stats.maxHit || 5;
     const rawDamage = Math.floor(Math.random() * (maxHit - minHit + 1)) + minHit;
-    const damage = applyArmor(rawDamage, target.equipment);
+    const damage = applyArmor(rawDamage, target.equipment, target.class);
     
     // El servidor lleva su propia vida del jugador (ver HealthValidator)
     if (typeof target.hp === 'number') target.hp = Math.max(0, target.hp - damage);
@@ -701,7 +701,7 @@ class NPCManager {
       if (!t || t.map !== map || t.isGhost || !t.isAlive || t.hp <= 0) return;
       const d = Math.hypot(t.position.x - data.instance.position.x, t.position.y - data.instance.position.y);
       const hit = d <= breath.range + 1.5; // se esquiva alejándose durante la toma de aire
-      const damage = hit ? applyArmor(breathDamage(npcType.npcTypeId, npcType.stats.minHit || 1, npcType.stats.maxHit || 5), t.equipment) : 0;
+      const damage = hit ? applyArmor(breathDamage(npcType.npcTypeId, npcType.stats.minHit || 1, npcType.stats.maxHit || 5), t.equipment, t.class) : 0;
       if (hit && typeof t.hp === 'number') t.hp = Math.max(0, t.hp - damage);
       this.io.to(map).emit('npc_combat_action', {
         instanceId, npcName: npcType.name, targetSocketId: socketId, targetName: t.username,

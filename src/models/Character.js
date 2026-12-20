@@ -22,7 +22,7 @@ const characterSchema = new mongoose.Schema({
   class: {
     type: String,
     required: true,
-    enum: ['warrior', 'mage', 'archer', 'cleric', 'thief', 'bard', 'guerrero', 'mago', 'arquero', 'clerigo', 'asesino', 'paladin', 'bardo', 'ladron', 'bandido', 'cazador', 'druida', 'trabajador', 'pirata'],
+    enum: ['warrior', 'mage', 'archer', 'cleric', 'thief', 'bard', 'guerrero', 'mago', 'arquero', 'clerigo', 'asesino', 'paladin', 'bardo', 'ladron', 'bandido', 'cazador', 'druida', 'trabajador', 'pirata', 'trampantojo', 'shapeshifter'],
     default: 'guerrero'
   },
   faction: {

@@ -7,6 +7,7 @@ import { ensureSkillPoints, SAIL_SKILL_EXP } from '../../systems/SkillTraining.j
 import { addBoatItem, hasAnyVessel } from '../../systems/Boat.js';
 import { sanitizeWorkState } from '../../systems/WorkState.js';
 import { sanitizeMeditationState } from '../../systems/MeditationState.js';
+import { sanitizeShapeshiftState, shapeshiftAfterMove } from '../../systems/ShapeshiftState.js';
 import { resolveOverlap } from '../../systems/SpawnPlacement.js';
 import { takePendingArrows, removeArrows } from '../../systems/Ammo.js';
 import { accrueRest } from '../../systems/RestedExp.js';
@@ -302,6 +303,8 @@ export default function registerSessionHandlers(socket, ctx) {
       player.position = { x, y, map: map || player.map };
       player.work = null;
       player.meditation = null;
+      // 🎭 Árbol y piedra no andan: al moverse el Trampantojo vuelve a su forma (el lobo sí anda)
+      player.shapeshift = shapeshiftAfterMove(player.shapeshift);
       // 🥷 Al moverse deja de estar oculto
       revealPlayer(socket.id, 'move');
       // ⛵ Cada casilla de agua recorrida en barca entrena Navegación (sin barca no se puede pisar el agua)
@@ -359,6 +362,16 @@ export default function registerSessionHandlers(socket, ctx) {
     // 'caught' es un aviso puntual (captura): no se guarda en el estado persistente
     if (work) { const { caught, ...persistent } = work; player.work = persistent; } else player.work = null;
     socket.to(player.map).emit('player_working', { socketId: socket.id, active: !!work, ...(work || {}) });
+  });
+
+  // 🎭 Trampantojo transformado en lobo, árbol o piedra: los demás lo ven con esa forma
+  socket.on('shapeshift_state', (data) => {
+    const player = connectedPlayers.get(socket.id);
+    if (!player || !player.map) return;
+    const shapeshift = sanitizeShapeshiftState(data, player);
+    if (!shapeshift && !player.shapeshift) return;
+    player.shapeshift = shapeshift;
+    socket.to(player.map).emit('player_shapeshifted', { socketId: socket.id, active: !!shapeshift, ...(shapeshift || {}) });
   });
 
   // Meditando: los demás ven el aura (crece con el nivel de Meditación)

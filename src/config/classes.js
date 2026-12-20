@@ -18,7 +18,9 @@ export const CLASS_START_STATS = {
   cazador:    { strength: 16, dexterity: 21, intelligence: 12, constitution: 16, charisma: 13, maxHp: 100, maxMana: 45,  minDamage: 2, maxDamage: 5 },
   druida:     { strength: 13, dexterity: 13, intelligence: 21, constitution: 14, charisma: 17, maxHp: 90,  maxMana: 110, minDamage: 1, maxDamage: 4 },
   trabajador: { strength: 18, dexterity: 16, intelligence: 13, constitution: 18, charisma: 13, maxHp: 105, maxMana: 30,  minDamage: 2, maxDamage: 4 },
-  pirata:     { strength: 17, dexterity: 18, intelligence: 11, constitution: 17, charisma: 14, maxHp: 110, maxMana: 35,  minDamage: 2, maxDamage: 5 }
+  pirata:     { strength: 17, dexterity: 18, intelligence: 11, constitution: 17, charisma: 14, maxHp: 110, maxMana: 35,  minDamage: 2, maxDamage: 5 },
+  // Se transforman en animal, árbol o piedra: a cambio son la clase más frágil (poca vida, poca defensa)
+  trampantojo: { strength: 10, dexterity: 16, intelligence: 16, constitution: 8, charisma: 14, maxHp: 55, maxMana: 70, minDamage: 1, maxDamage: 3 }
 };
 
 /** Subida por nivel. hp/mana: ganancia base, a la que se suma con/10 e int/10. */
@@ -35,13 +37,26 @@ export const CLASS_LEVEL_MODS = {
   cazador:    { str: 2, dex: 3, int: 0, con: 1, cha: 1, hp: 9,  mana: 3 },
   druida:     { str: 1, dex: 1, int: 3, con: 1, cha: 2, hp: 8,  mana: 7 },
   trabajador: { str: 2, dex: 2, int: 1, con: 2, cha: 1, hp: 9,  mana: 3 },
-  pirata:     { str: 2, dex: 2, int: 0, con: 2, cha: 1, hp: 9,  mana: 2 }
+  pirata:     { str: 2, dex: 2, int: 0, con: 2, cha: 1, hp: 9,  mana: 2 },
+  trampantojo: { str: 0, dex: 2, int: 2, con: 0, cha: 1, hp: 4,  mana: 5 }
 };
+
+/**
+ * Daño recibido según la clase (1 = normal). El Trampantojo recibe un 25% más:
+ * es la desventaja de poder transformarse.
+ */
+export const CLASS_DAMAGE_TAKEN = { trampantojo: 1.25 };
+
+/** Multiplicador de daño recibido de una clase */
+export function classDamageTaken(cls) {
+  return CLASS_DAMAGE_TAKEN[resolveClass(cls)] || 1;
+}
 
 /** Clases en inglés (cliente Godot / enum del modelo) -> clave en español. */
 export const CLASS_ALIASES = {
   warrior: 'guerrero', mage: 'mago', archer: 'arquero', cleric: 'clerigo', thief: 'ladron', bard: 'bardo',
-  assassin: 'asesino', bandit: 'bandido', hunter: 'cazador', druid: 'druida', worker: 'trabajador', pirate: 'pirata'
+  assassin: 'asesino', bandit: 'bandido', hunter: 'cazador', druid: 'druida', worker: 'trabajador', pirate: 'pirata',
+  shapeshifter: 'trampantojo'
 };
 
 /** Clave en español de una clase (desconocida -> guerrero). */

@@ -53,7 +53,9 @@ export const CLASS_PLAYSTYLE = {
   arquero:    { style: 'ranged' },
   mago:       { style: 'caster', heals: true },
   druida:     { style: 'caster', heals: true },
-  bardo:      { style: 'caster', heals: true }
+  bardo:      { style: 'caster', heals: true },
+  // Frágil a propósito (poca vida y +25% de daño): el simulador no usa la transformación para huir
+  trampantojo: { style: 'melee', fragile: true }
 };
 export const SIM_CLASSES = Object.keys(CLASS_PLAYSTYLE);
 
@@ -103,11 +105,11 @@ export function fight({ level, hp, weapon = null, equipment = {}, typeId, rand, 
       t = nextNpc;
       const breath = DRAGON_BREATH[typeId];
       if (breath && t >= nextBreath) {
-        taken += applyArmor(breathDamage(typeId, m.minHit, m.maxHit, rand), equipment);
+        taken += applyArmor(breathDamage(typeId, m.minHit, m.maxHit, rand), equipment, cls);
         nextBreath = t + breath.cooldownMs / 1000;
       } else {
         const raw = m.minHit + Math.floor(rand() * (m.maxHit - m.minHit + 1));
-        taken += applyArmor(raw, equipment);
+        taken += applyArmor(raw, equipment, cls);
       }
       nextNpc += NPC_ATTACK_EVERY;
     }

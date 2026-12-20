@@ -9,6 +9,7 @@
  *
  * Fuente de verdad: al arrancar, NPCManager.syncOnlineSpawns copia estos valores a la BD.
  */
+import { classDamageTaken } from './classes.js';
 
 /**
  * npcTypeId -> stats, recompensas y reaparición.
@@ -144,9 +145,11 @@ export function armorReduction(equipment) {
 }
 
 /** Daño de un NPC tras la armadura del objetivo (mínimo 1). */
-export function applyArmor(damage, equipment) {
+export function applyArmor(damage, equipment, cls = null) {
   const pct = armorReduction(equipment);
-  return Math.max(1, Math.round(damage * (100 - pct) / 100));
+  // Clases frágiles (Trampantojo) reciben más daño: config/classes.js CLASS_DAMAGE_TAKEN
+  const taken = cls ? classDamageTaken(cls) : 1;
+  return Math.max(1, Math.round(damage * taken * (100 - pct) / 100));
 }
 
 /**
