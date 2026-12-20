@@ -142,6 +142,30 @@ export function getMonsterLook(npcType) {
     LOOK_BY_BODY[npcType.appearance && npcType.appearance.body] || null;
 }
 
+/**
+ * Variantes de aspecto por dibujo: cada ejemplar de caballo tiene un pelaje y cada pájaro un color.
+ * La variante sale del instanceId (FNV-1a), así que es la misma para todos los jugadores,
+ * en web y en Godot, y se mantiene al reaparecer. Los clientes la reciben en el campo `variant`.
+ */
+export const LOOK_VARIANTS = { horse: 6, bird: 7 };
+
+export function hashString(str) {
+  let h = 2166136261;
+  const s = String(str);
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+/** @returns {number|null} índice de variante (0..n-1) o null si el dibujo no tiene variantes */
+export function getLookVariant(look, instanceId) {
+  const n = LOOK_VARIANTS[look];
+  if (!n || instanceId == null) return null;
+  return hashString(instanceId) % n;
+}
+
 /** mapId -> [[npcTypeId, cantidad], ...] (progresión de nivel siguiendo el camino del mundo) */
 export const SPAWN_TABLE = {
   training_fields:      [[1, 6], [3, 2], [14, 8]],
