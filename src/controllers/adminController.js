@@ -420,6 +420,15 @@ export const updateCharacter = async (req, res) => {
       if (updates.appearance.head !== undefined) character.appearance.head = updates.appearance.head;
       if (updates.appearance.race !== undefined) character.appearance.race = updates.appearance.race;
       if (updates.appearance.gender !== undefined) character.appearance.gender = updates.appearance.gender;
+      // Peinado (1-7, ver HAIR_STYLE_BY_NUMBER en el cliente)
+      for (const [key, max] of [['hairStyle', 7]]) {
+        if (updates.appearance[key] === undefined) continue;
+        const n = Number(updates.appearance[key]);
+        if (!Number.isInteger(n) || n < 1 || n > max) {
+          return res.status(400).json({ success: false, message: `${key} debe ser un entero entre 1 y ${max}` });
+        }
+        character.appearance[key] = n;
+      }
       // Versión de sprite (vídeos comparativos): solo admins, no moderadores
       if (updates.appearance.spriteVersion !== undefined) {
         if (req.user.role !== 'admin') {
