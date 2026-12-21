@@ -22,6 +22,21 @@
     },
     "inventory": [
       {
+        "itemType": "GOFIO",
+        "quantity": 80,
+        "price": 8
+      },
+      {
+        "itemType": "PAPAS_MOJO",
+        "quantity": 40,
+        "price": 18
+      },
+      {
+        "itemType": "QUESO_MAJORERO",
+        "quantity": 50,
+        "price": 14
+      },
+      {
         "itemType": "POTION_RED",
         "quantity": 50,
         "price": 20
@@ -45,6 +60,16 @@
         "itemType": "CARPENTER_SAW",
         "quantity": 10,
         "price": 150
+      },
+      {
+        "itemType": "HORSE",
+        "quantity": 5,
+        "price": 1500
+      },
+      {
+        "itemType": "LUTE",
+        "quantity": 5,
+        "price": 250
       }
     ]
   },
@@ -108,6 +133,36 @@
         "itemType": "HELMET_GOLD",
         "quantity": 1,
         "price": 4000
+      },
+      {
+        "itemType": "ESPADA_CASTELLANA",
+        "quantity": 3,
+        "price": 1400
+      },
+      {
+        "itemType": "COTA_CASTELLANA",
+        "quantity": 2,
+        "price": 2800
+      },
+      {
+        "itemType": "CELADA_CASTELLANA",
+        "quantity": 3,
+        "price": 1100
+      },
+      {
+        "itemType": "FRANCISCA_FRANCA",
+        "quantity": 3,
+        "price": 1300
+      },
+      {
+        "itemType": "LORIGA_FRANCA",
+        "quantity": 2,
+        "price": 2600
+      },
+      {
+        "itemType": "ESCUDO_UMBO_FRANCO",
+        "quantity": 3,
+        "price": 1300
       }
     ],
     "crafting": {
@@ -413,7 +468,7 @@
   "recruiter_legion": {
     "name": "Comandante Oscuro",
     "type": "quest_giver",
-    "sprite": "npc_guard",
+    "sprite": "npc_dark_commander",
     "dialogue": {
       "greeting": "Hmm... veo potencial en ti. Soy el Comandante de la Legión Oscura.",
       "recruit": "La Legión ofrece poder a quienes no temen la oscuridad. ¿Te atreves?",
@@ -426,7 +481,7 @@
   "recruiter_chaos": {
     "name": "Heraldo del Caos",
     "type": "quest_giver",
-    "sprite": "npc_mage",
+    "sprite": "npc_chaos_herald",
     "dialogue": {
       "greeting": "¡JAJAJA! El caos te llama, mortal. Únete a nosotros.",
       "recruit": "El Caos no tiene reglas. Poder absoluto sin restricciones. ¿Aceptas?",
@@ -478,6 +533,16 @@
         "itemType": "ROBE_DESERT",
         "quantity": 4,
         "price": 800
+      },
+      {
+        "itemType": "JOPESH_TIRO",
+        "quantity": 3,
+        "price": 1000
+      },
+      {
+        "itemType": "TUNICA_PURPURA",
+        "quantity": 3,
+        "price": 900
       }
     ]
   },
@@ -515,6 +580,11 @@
         "itemType": "POTION_GREEN",
         "quantity": 60,
         "price": 12
+      },
+      {
+        "itemType": "ANFORA_GARUM",
+        "quantity": 40,
+        "price": 30
       }
     ]
   },
@@ -547,6 +617,16 @@
         "itemType": "FISHING_ROD_GOOD",
         "quantity": 4,
         "price": 300
+      },
+      {
+        "itemType": "ARCO_TEJO_BRETON",
+        "quantity": 2,
+        "price": 1600
+      },
+      {
+        "itemType": "BRIGANTINA_BRETONA",
+        "quantity": 3,
+        "price": 1200
       }
     ]
   },
@@ -579,6 +659,11 @@
         "itemType": "OAK_WOOD",
         "quantity": 200,
         "price": 5
+      },
+      {
+        "itemType": "HIDROMIEL_BRETON",
+        "quantity": 40,
+        "price": 22
       }
     ]
   }
