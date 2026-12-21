@@ -7,6 +7,7 @@ import { ensureSkillPoints, SAIL_SKILL_EXP } from '../../systems/SkillTraining.j
 import { addBoatItem, hasAnyVessel } from '../../systems/Boat.js';
 import { sanitizeWorkState } from '../../systems/WorkState.js';
 import { sanitizeMeditationState } from '../../systems/MeditationState.js';
+import { sanitizePoseState, poseAfterMove, sanitizeSwing } from '../../systems/PoseState.js';
 import { sanitizeShapeshiftState, shapeshiftAfterMove } from '../../systems/ShapeshiftState.js';
 import { resolveOverlap } from '../../systems/SpawnPlacement.js';
 import { evictStaleSessions, isCurrentSession } from '../../systems/SessionTakeover.js';
@@ -325,6 +326,7 @@ export default function registerSessionHandlers(socket, ctx) {
       player.position = { x, y, map: map || player.map };
       player.work = null;
       player.meditation = null;
+      player.pose = poseAfterMove(player.pose); // al moverse deja de dormir o tocar (a caballo sigue)
       // 🎭 Árbol y piedra no andan: al moverse el Trampantojo vuelve a su forma (el animal sí anda)
       player.shapeshift = shapeshiftAfterMove(player.shapeshift);
       // 🥷 Al moverse deja de estar oculto
@@ -408,6 +410,27 @@ export default function registerSessionHandlers(socket, ctx) {
     if (!meditation && !player.meditation) return;
     player.meditation = meditation;
     socket.to(player.map).emit('player_meditating', { socketId: socket.id, active: !!meditation, ...(meditation || {}) });
+  });
+
+  // Pose (dormir, tocar, cabalgar): los demás la ven con los sprites nuevos
+  socket.on('pose_state', (data) => {
+    const player = connectedPlayers.get(socket.id);
+    if (!player || !player.map) return;
+    const pose = player.isGhost || player.isAlive === false ? null : sanitizePoseState(data);
+    if (!pose && !player.pose) return;
+    player.pose = pose;
+    socket.to(player.map).emit('player_pose', { socketId: socket.id, pose });
+  });
+
+  // Golpe: solo animación para el resto del mapa (el daño va por sus propios eventos)
+  socket.on('attack_swing', (data) => {
+    const player = connectedPlayers.get(socket.id);
+    const facing = sanitizeSwing(data);
+    if (!player || !player.map || !facing || player.isGhost) return;
+    const now = Date.now();
+    if (player._lastSwingAt && now - player._lastSwingAt < 200) return; // sin inundar el mapa
+    player._lastSwingAt = now;
+    socket.to(player.map).emit('player_swing', { socketId: socket.id, facing });
   });
 
   // Misión de bienvenida: acciones que solo ve el cliente ({action} ∈ CLIENT_TUTORIAL_ACTIONS)
