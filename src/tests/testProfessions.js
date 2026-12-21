@@ -49,7 +49,7 @@ for (const c of ['guerrero', 'druida', 'mago', 'asesino']) assert.ok(canClassTam
   const src = (await import('node:fs')).readFileSync(new URL('../socket/handlers/character.js', import.meta.url), 'utf8');
   const i = src.indexOf("socket.on('tame_npc'");
   const classCheck = src.indexOf('canClassTame(character.class)', i);
-  assert.ok(classCheck > i && classCheck < src.indexOf('if (isWildHorse(npcType))', i), 'tame_npc rechaza la clase antes de distinguir caballo/animal');
+  assert.ok(classCheck > i && classCheck < src.indexOf('const seahorse = isWildSeahorse(npcType)', i), 'tame_npc rechaza la clase antes de distinguir caballo/animal');
 }
 assert.strictEqual(horseTameChance(29, 30), 0);
 assert.strictEqual(horseTameChance(30, 30), 0.3);

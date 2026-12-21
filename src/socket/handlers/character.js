@@ -3,8 +3,8 @@ import { validateReportedStats, isDead } from '../../systems/HealthValidator.js'
 import { mergeReportedSpells } from '../../systems/SpellRules.js';
 import { settleArrows } from '../../systems/Ammo.js';
 import { spendSkillPoint, tameAttemptExp } from '../../systems/SkillTraining.js';
-import { isTameable, tameChance, TAME_RANGE, isWildHorse, horseTameSkill, horseTameChance, canClassTame } from '../../systems/Professions.js';
-import { hasHorse, HORSE_ITEM } from '../../systems/PoseState.js';
+import { isTameable, tameChance, TAME_RANGE, isWildHorse, horseTameSkill, horseTameChance, canClassTame, isWildSeahorse, isTritonRace, seahorseTameSkill } from '../../systems/Professions.js';
+import { hasHorse, HORSE_ITEM, hasSeahorse, SEAHORSE_ITEM } from '../../systems/PoseState.js';
 import { addToInventory } from '../../systems/TradeSystem.js';
 import { checkFactionChange } from '../../systems/FactionRules.js';
 import { GAME_CONFIG } from '../../config/gameConfig.js';
@@ -192,25 +192,30 @@ export default function registerCharacterHandlers(socket, ctx) {
     if (!canClassTame(character.class)) return reply({ success: false, horse: isWildHorse(npcType), reason: 'class_cannot', name });
     // 🐴 Caballo salvaje: no es mascota, pasa al inventario como «Caballo» (para cabalgar).
     // La Domar mínima depende de la clase y la raza (horseTameSkill).
-    if (isWildHorse(npcType)) {
+    // 🌊 Caballito de mar: igual que el caballo, pero solo lo doma (y monta) un tritón
+    const seahorse = isWildSeahorse(npcType);
+    if (seahorse && !isTritonRace(character.appearance?.race)) return reply({ success: false, horse: true, mount: SEAHORSE_ITEM, reason: 'not_triton', name });
+    if (isWildHorse(npcType) || seahorse) {
+      const MOUNT = seahorse ? SEAHORSE_ITEM : HORSE_ITEM;
+      const replyMount = (extra) => reply({ horse: true, mount: MOUNT, ...extra });
       // El caballo va al inventario: se parte del más reciente que reporta el cliente (como boat_build)
       acceptReportedInventory(socket, player, character, data.inventory);
       const level = npcType.stats?.level || 1;
       const taming = Math.max(0, Number(character.skills?.taming) || 0);
-      const required = horseTameSkill(character.class, character.appearance?.race);
-      if (hasHorse(character.inventory)) return reply({ success: false, horse: true, reason: 'has_horse', name });
-      if (taming < required) return reply({ success: false, horse: true, reason: 'low_skill', name, required, taming });
+      const required = seahorse ? seahorseTameSkill(character.class) : horseTameSkill(character.class, character.appearance?.race);
+      if ((seahorse ? hasSeahorse : hasHorse)(character.inventory)) return replyMount({ success: false, reason: 'has_horse', name });
+      if (taming < required) return replyMount({ success: false, reason: 'low_skill', name, required, taming });
       const chance = horseTameChance(taming, required);
       if (Math.random() < chance) {
-        if (!addToInventory(character.inventory, HORSE_ITEM, 1)) {
-          return reply({ success: false, horse: true, reason: 'inventory_full', name });
+        if (!addToInventory(character.inventory, MOUNT, 1)) {
+          return replyMount({ success: false, reason: 'inventory_full', name });
         }
         character.markModified('inventory');
         const training = await train({ success: true, level });
         await npcManager.removeForTaming(instanceId);
         // Que un update_stats que ya iba de camino no pise el caballo nuevo
         lockInventory?.(player);
-        return reply({ success: true, horse: true, itemId: HORSE_ITEM, name, level, required, chance, inventory: character.inventory.map(i => ({ slot: i.slot, itemId: i.itemId, quantity: i.quantity })), training });
+        return replyMount({ success: true, itemId: MOUNT, name, level, required, chance, inventory: character.inventory.map(i => ({ slot: i.slot, itemId: i.itemId, quantity: i.quantity })), training });
       }
       // Falla: el caballo cocea
       if (npcType.behavior?.retaliates || npcType.behavior?.hostile) {
@@ -218,7 +223,7 @@ export default function registerCharacterHandlers(socket, ctx) {
         instance.target.id = socket.id;
         instance.state.isInCombat = true;
       }
-      return reply({ success: false, horse: true, reason: 'failed', name, level, required, chance, training: await train({ reason: 'failed', level }) });
+      return replyMount({ success: false, reason: 'failed', name, level, required, chance, training: await train({ reason: 'failed', level }) });
     }
     // Una mascota a la vez: hay que liberar la actual antes
     if (character.pet?.npcTypeId != null) {

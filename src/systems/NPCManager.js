@@ -8,7 +8,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { equipmentAffixes } from '../data/itemRarity.js';
 import { getDetectionRange, rollMonsterLoot, CHASE_LEASH_EXTRA } from '../data/monsterLoot.js';
 import { NPC_TYPES } from '../content/ContentRegistry.js';
-import { EXTRA_MONSTER_TYPES, ANIMAL_TYPES, buildSpawnMaps, getMonsterLook, getLookVariant, isSpawnedType } from '../data/onlineSpawns.js';
+import { EXTRA_MONSTER_TYPES, ANIMAL_TYPES, buildSpawnMaps, getMonsterLook, getLookVariant, isSpawnedType, isAquaticType } from '../data/onlineSpawns.js';
 import { isHidden } from './Hiding.js';
 import { applyRest } from './RestedExp.js';
 import { nextPatrolStep } from './Patrol.js';
@@ -117,7 +117,8 @@ class NPCManager {
     if (!this.mapManager) return;
     // Tipos de NPC (ficheros + ediciones del admin guardadas en BD, ver content/ContentStore.js)
     for (const [id, def] of Object.entries(NPC_TYPES)) await this.applyNpcType(Number(id), def);
-    const byType = buildSpawnMaps(id => this.mapManager.getMap(id), (m, x, y) => this.mapManager.isWalkable(m, x, y));
+    const byType = buildSpawnMaps(id => this.mapManager.getMap(id), (m, x, y) => this.mapManager.isWalkable(m, x, y),
+      (m, x, y) => this.mapManager.isWater(m, x, y));
     const hostile = (await NPC.find({ $or: [{ 'behavior.hostile': true }, { 'behavior.animal': true }] }))
       .filter(isSpawnedType);
     let points = 0;
@@ -181,13 +182,20 @@ class NPCManager {
     }
   }
 
+  /** ¿Puede este tipo de NPC pisar (x, y)? Las criaturas marinas solo el agua; el resto, tierra caminable */
+  canNpcStand(npcType, mapId, x, y) {
+    if (!this.mapManager) return true;
+    if (isAquaticType(npcType)) return this.mapManager.isWater(mapId, x, y);
+    return this.mapManager.isWalkable(mapId, x, y);
+  }
+
   /** Casilla caminable más cercana a (x, y) dentro de un radio, o null */
-  findNearestWalkable(mapId, x, y, maxRadius = 6) {
+  findNearestWalkable(mapId, x, y, maxRadius = 6, npcType = null) {
     for (let r = 1; r <= maxRadius; r++) {
       for (let oy = -r; oy <= r; oy++) {
         for (let ox = -r; ox <= r; ox++) {
           if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
-          if (this.mapManager.isWalkable(mapId, x + ox, y + oy)) return { x: x + ox, y: y + oy };
+          if (this.canNpcStand(npcType, mapId, x + ox, y + oy)) return { x: x + ox, y: y + oy };
         }
       }
     }
@@ -205,12 +213,12 @@ class NPCManager {
       }
       
       // Validar que la posición de spawn no está bloqueada
-      if (this.mapManager && !this.mapManager.isWalkable(mapId, x, y)) {
+      if (!this.canNpcStand(npcType, mapId, x, y)) {
         // Los mapas se regeneran (scripts/buildWorld.js): reubicar en la casilla libre más cercana
-        const near = this.findNearestWalkable(mapId, x, y, 6);
+        const near = this.findNearestWalkable(mapId, x, y, 6, npcType);
         if (near) ({ x, y } = near);
       }
-      if (this.mapManager && !this.mapManager.isWalkable(mapId, x, y)) {
+      if (!this.canNpcStand(npcType, mapId, x, y)) {
         console.error(`❌ No se puede spawnear ${npcType.name} en (${x}, ${y}) - tile bloqueado`);
         return null;
       }
@@ -338,7 +346,7 @@ class NPCManager {
     const npcData = this.activeNPCs.get(instanceId);
     if (!npcData) return;
     
-    const { instance } = npcData;
+    const { instance, npcType } = npcData;
     const { x, y, map } = instance.position;
     
     // Movimiento aleatorio en 4 direcciones
@@ -354,7 +362,7 @@ class NPCManager {
     const newY = y + dir.dy;
     
     // Validar colisión con el mapa (tiles bloqueados)
-    if (this.mapManager && !this.mapManager.isWalkable(map, newX, newY)) {
+    if (!this.canNpcStand(npcType, map, newX, newY)) {
       return;
     }
     
@@ -816,7 +824,7 @@ class NPCManager {
         heading = dy > 0 ? 3 : 1; // Sur o Norte
       }
       
-      const free = (nx, ny) => !(this.mapManager && !this.mapManager.isWalkable(map, nx, ny))
+      const free = (nx, ny) => this.canNpcStand(npcType, map, nx, ny)
         && !this.isPositionOccupiedByNPC(nx, ny, map, instanceId)
         && !this.isPositionOccupiedByPlayer(nx, ny, map); // jugadores: SIEMPRE, sin excepciones
       if (!free(newX, newY)) {
@@ -1205,6 +1213,7 @@ class NPCManager {
    * @returns {Array|null} Array de posiciones [{x, y}] o null si no hay camino
    */
   findPath(mapId, startX, startY, goalX, goalY, excludeInstanceId = null) {
+    const pathType = excludeInstanceId ? this.activeNPCs.get(excludeInstanceId)?.npcType : null;
     // Heurística: distancia Manhattan
     const heuristic = (x, y) => Math.abs(x - goalX) + Math.abs(y - goalY);
     
@@ -1266,7 +1275,7 @@ class NPCManager {
         if (closedSet.has(key)) continue;
         
         // Verificar colisiones
-        const isWalkable = !this.mapManager || this.mapManager.isWalkable(mapId, neighbor.x, neighbor.y);
+        const isWalkable = this.canNpcStand(pathType, mapId, neighbor.x, neighbor.y);
         const hasNPC = this.isPositionOccupiedByNPC(neighbor.x, neighbor.y, mapId, excludeInstanceId);
         const hasPlayer = this.isPositionOccupiedByPlayer(neighbor.x, neighbor.y, mapId);
         
