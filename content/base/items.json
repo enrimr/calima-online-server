@@ -136,6 +136,36 @@
     "damage": 12,
     "description": "Hacha mejorada para talar (+12 daño)"
   },
+  "HORSE": {
+    "name": "Caballo",
+    "icon": "🐎",
+    "stackable": false,
+    "maxStack": 1,
+    "sprite": "horse",
+    "type": "tool",
+    "sellPrice": 600,
+    "description": "Caballo de monta. Escribe /cabalgar (en móvil, botón del caballo) para subirte: a caballo andas más rápido. Otra vez para bajarte"
+  },
+  "SEAHORSE": {
+    "name": "Caballito de mar",
+    "icon": "🌊",
+    "stackable": false,
+    "maxStack": 1,
+    "sprite": "seahorse",
+    "type": "tool",
+    "sellPrice": 600,
+    "description": "Montura del tritón. En el mar, escribe /cabalgar (en móvil, botón del caballo) para montarlo y nadar más rápido. Solo nada por el agua"
+  },
+  "LUTE": {
+    "name": "Laúd",
+    "icon": "🪕",
+    "stackable": false,
+    "maxStack": 1,
+    "sprite": "lute",
+    "type": "tool",
+    "sellPrice": 100,
+    "description": "Instrumento de cuerda. Escribe /tocar (en móvil, botón del laúd) para tocarlo. Otra vez para parar"
+  },
   "CARPENTER_SAW": {
     "name": "Serrucho de Carpintero",
     "icon": "🪚",
@@ -378,6 +408,42 @@
     "sellPrice": 50,
     "description": "Pez raro que restaura 50 HP (vende: 50 oro)"
   },
+  "GOFIO": {
+    "name": "Gofio",
+    "icon": "🌾",
+    "stackable": true,
+    "maxStack": 100,
+    "sprite": "wool",
+    "type": "consumable",
+    "effect": "heal_hp",
+    "value": 35,
+    "sellPrice": 6,
+    "description": "Harina de millo tostado de Canarias; restaura 35 HP (vende: 6 oro)"
+  },
+  "PAPAS_MOJO": {
+    "name": "Papas con Mojo",
+    "icon": "🥔",
+    "stackable": true,
+    "maxStack": 100,
+    "sprite": "coal",
+    "type": "consumable",
+    "effect": "heal_hp",
+    "value": 70,
+    "sellPrice": 14,
+    "description": "Papas arrugadas con mojo picón; restaura 70 HP (vende: 14 oro)"
+  },
+  "QUESO_MAJORERO": {
+    "name": "Queso Majorero",
+    "icon": "🧀",
+    "stackable": true,
+    "maxStack": 100,
+    "sprite": "goldOre",
+    "type": "consumable",
+    "effect": "heal_hp",
+    "value": 50,
+    "sellPrice": 10,
+    "description": "Queso de cabra majorera de Fuerteventura; restaura 50 HP (vende: 10 oro)"
+  },
   "FISH_COOKED": {
     "name": "Pez Asado",
     "icon": "🍢",
@@ -505,6 +571,16 @@
     "type": "loot",
     "sellPrice": 60,
     "description": "Corazón mágico de un gólem (vende: 60 oro)"
+  },
+  "LEGEND_SCEPTER": {
+    "name": "Cetro de los Silbadores",
+    "icon": "🪄",
+    "sprite": "goldOre",
+    "stackable": false,
+    "maxStack": 1,
+    "type": "loot",
+    "sellPrice": 500,
+    "description": "Cetro de sabina con espirales guanches. Cuenta la leyenda que quienes lo empuñaban se hacían oír de un barranco a otro, a leguas de distancia. Hoy guarda silencio... por ahora (vende: 500 oro)"
   },
   "DRAGON_SCALE": {
     "name": "Escama de Dragón",
@@ -764,52 +840,6 @@
     "defense": 5,
     "manaBonus": 10,
     "description": "Diadema de plata élfica (+5 defensa, +10 mana máximo)"
-  },
-  "GOFIO": {
-    "name": "Gofio",
-    "icon": "🌾",
-    "stackable": true,
-    "maxStack": 100,
-    "sprite": "wool",
-    "type": "consumable",
-    "effect": "heal_hp",
-    "value": 35,
-    "sellPrice": 6,
-    "description": "Harina de millo tostado de Canarias; restaura 35 HP (vende: 6 oro)"
-  },
-  "PAPAS_MOJO": {
-    "name": "Papas con Mojo",
-    "icon": "🥔",
-    "stackable": true,
-    "maxStack": 100,
-    "sprite": "coal",
-    "type": "consumable",
-    "effect": "heal_hp",
-    "value": 70,
-    "sellPrice": 14,
-    "description": "Papas arrugadas con mojo picón; restaura 70 HP (vende: 14 oro)"
-  },
-  "QUESO_MAJORERO": {
-    "name": "Queso Majorero",
-    "icon": "🧀",
-    "stackable": true,
-    "maxStack": 100,
-    "sprite": "goldOre",
-    "type": "consumable",
-    "effect": "heal_hp",
-    "value": 50,
-    "sellPrice": 10,
-    "description": "Queso de cabra majorera de Fuerteventura; restaura 50 HP (vende: 10 oro)"
-  },
-  "LEGEND_SCEPTER": {
-    "name": "Cetro de los Silbadores",
-    "icon": "🪄",
-    "sprite": "goldOre",
-    "stackable": false,
-    "maxStack": 1,
-    "type": "loot",
-    "sellPrice": 500,
-    "description": "Cetro de sabina con espirales guanches. Cuenta la leyenda que quienes lo empuñaban se hacían oír de un barranco a otro, a leguas de distancia. Hoy guarda silencio... por ahora (vende: 500 oro)"
   },
   "TEZEZE_MAHO": {
     "name": "Tezeze de Acebuche",
