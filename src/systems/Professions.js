@@ -2,6 +2,7 @@
  * Profesiones que se entrenan desde el cliente: guardado de skills (update_stats) y Domador.
  */
 import { SKILL_KEYS, MAX_SKILL } from './AdminCharacterEdit.js';
+import { classModifier } from './Economy.js';
 
 /**
  * Mezcla las skills que reporta el cliente con las guardadas: solo claves conocidas, 0..100,
@@ -37,4 +38,48 @@ export function tameChance(taming, creatureLevel) {
   const t = Math.max(0, Number(taming) || 0);
   const lvl = Math.max(1, Number(creatureLevel) || 1);
   return Math.max(0.05, Math.min(0.95, 0.4 + (t - lvl * 3) / 100));
+}
+
+// ==================== DOMAR CABALLOS SALVAJES ====================
+// Un caballo salvaje domado no es una mascota: pasa al inventario como el objeto «Caballo»
+// (el mismo que vende el Mercader general) y sirve para cabalgar.
+
+/** npcTypeId del caballo salvaje (onlineSpawns.js) */
+export const WILD_HORSE_NPC_TYPE = 25;
+/** Domar mínima para intentarlo con la clase y raza de referencia (guerrero humano) */
+export const HORSE_TAME_BASE_SKILL = 30;
+/**
+ * Factor de raza sobre la skill mínima (appearance.race): 1 humano, 2 enano, 3 criatura.
+ * Las criaturas tienen afinidad con las bestias; a los enanos les cuesta más con los caballos.
+ */
+export const HORSE_RACE_FACTOR = { 1: 1, 2: 1.25, 3: 0.75 };
+
+/** ¿Es un caballo salvaje (no una mascota)? */
+export function isWildHorse(npcType) {
+  if (!npcType) return false;
+  return Number(npcType.npcTypeId) === WILD_HORSE_NPC_TYPE || /^caballo\b/i.test(String(npcType.name || ''));
+}
+
+/**
+ * Domar mínima para domar un caballo salvaje según la clase y la raza.
+ * La clase usa el mismo modificador de Domar que la experiencia (CLASS_SKILL_MODS.TAMING:
+ * druida 1 … ladrón 2.5), así las clases que aprenden antes a domar también necesitan menos.
+ *   druida 15, cazador 18, clérigo/arquero/bardo/trampantojo 23, paladín/trabajador 27,
+ *   guerrero/mago/pirata 30, asesino/ladrón/bandido 38 (humano; enano ×1.25, criatura ×0.75)
+ */
+export function horseTameSkill(cls, race) {
+  const classFactor = classModifier(cls, 'TAMING') / 2;
+  const raceFactor = HORSE_RACE_FACTOR[Number(race)] ?? 1;
+  return Math.max(5, Math.round(HORSE_TAME_BASE_SKILL * classFactor * raceFactor));
+}
+
+/**
+ * Probabilidad de domar el caballo cuando ya tienes la skill mínima: 30% justo en el mínimo
+ * y +1% por cada punto por encima (máximo 90%). Por debajo del mínimo no se puede (0).
+ */
+export function horseTameChance(taming, required) {
+  const t = Math.max(0, Number(taming) || 0);
+  const req = Math.max(0, Number(required) || 0);
+  if (t < req) return 0;
+  return Math.min(0.9, 0.3 + (t - req) / 100);
 }

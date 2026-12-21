@@ -3,7 +3,9 @@ import { validateReportedStats, isDead } from '../../systems/HealthValidator.js'
 import { mergeReportedSpells } from '../../systems/SpellRules.js';
 import { settleArrows } from '../../systems/Ammo.js';
 import { spendSkillPoint, tameAttemptExp } from '../../systems/SkillTraining.js';
-import { isTameable, tameChance, TAME_RANGE } from '../../systems/Professions.js';
+import { isTameable, tameChance, TAME_RANGE, isWildHorse, horseTameSkill, horseTameChance } from '../../systems/Professions.js';
+import { hasHorse, HORSE_ITEM } from '../../systems/PoseState.js';
+import { addToInventory } from '../../systems/TradeSystem.js';
 import { checkFactionChange } from '../../systems/FactionRules.js';
 import { GAME_CONFIG } from '../../config/gameConfig.js';
 import { canTryHide, attemptHide, isHidden } from '../../systems/Hiding.js';
@@ -11,7 +13,7 @@ import { canTryHide, attemptHide, isHidden } from '../../systems/Hiding.js';
 export default function registerCharacterHandlers(socket, ctx) {
   const {
     Character, connectedPlayers, adminLockedSockets, npcManager, guardSystem, petSystem,
-    trainSkill, acceptReportedInventory, characterAction, io, revealPlayer
+    trainSkill, acceptReportedInventory, lockInventory, characterAction, io, revealPlayer
   } = ctx;
 
   // Guardado periódico del cliente: vida/maná/oro (con límites), estado, inventario, equipo y hechizos
@@ -186,6 +188,36 @@ export default function registerCharacterHandlers(socket, ctx) {
       await character.save();
       return t;
     };
+    // 🐴 Caballo salvaje: no es mascota, pasa al inventario como «Caballo» (para cabalgar).
+    // La Domar mínima depende de la clase y la raza (horseTameSkill).
+    if (isWildHorse(npcType)) {
+      // El caballo va al inventario: se parte del más reciente que reporta el cliente (como boat_build)
+      acceptReportedInventory(socket, player, character, data.inventory);
+      const level = npcType.stats?.level || 1;
+      const taming = Math.max(0, Number(character.skills?.taming) || 0);
+      const required = horseTameSkill(character.class, character.appearance?.race);
+      if (hasHorse(character.inventory)) return reply({ success: false, horse: true, reason: 'has_horse', name });
+      if (taming < required) return reply({ success: false, horse: true, reason: 'low_skill', name, required, taming });
+      const chance = horseTameChance(taming, required);
+      if (Math.random() < chance) {
+        if (!addToInventory(character.inventory, HORSE_ITEM, 1)) {
+          return reply({ success: false, horse: true, reason: 'inventory_full', name });
+        }
+        character.markModified('inventory');
+        const training = await train({ success: true, level });
+        await npcManager.removeForTaming(instanceId);
+        // Que un update_stats que ya iba de camino no pise el caballo nuevo
+        lockInventory?.(player);
+        return reply({ success: true, horse: true, itemId: HORSE_ITEM, name, level, required, chance, inventory: character.inventory.map(i => ({ slot: i.slot, itemId: i.itemId, quantity: i.quantity })), training });
+      }
+      // Falla: el caballo cocea
+      if (npcType.behavior?.retaliates || npcType.behavior?.hostile) {
+        instance.target.type = 'player';
+        instance.target.id = socket.id;
+        instance.state.isInCombat = true;
+      }
+      return reply({ success: false, horse: true, reason: 'failed', name, level, required, chance, training: await train({ reason: 'failed', level }) });
+    }
     // Una mascota a la vez: hay que liberar la actual antes
     if (character.pet?.npcTypeId != null) {
       return reply({ success: false, reason: 'has_pet', name, pet: character.pet.name, training: await train({ reason: 'has_pet' }) });
