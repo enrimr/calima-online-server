@@ -55,16 +55,21 @@ export const HORSE_TAME_BASE_SKILL = 30;
 export const HORSE_RACE_FACTOR = { 1: 1, 2: 1.25, 3: 0.75 };
 
 /**
- * Clases que no pueden domar caballos (claves del web, CLASS_SKILL_MODS): pirata, trampantojo,
- * ladrón y bandido. Tienen que comprar el caballo o recibirlo de otro jugador.
+ * Clases que no pueden domar nada (claves del web, CLASS_SKILL_MODS): pirata, trampantojo,
+ * ladrón y bandido. Ni caballos ni otros animales o criaturas: el caballo tienen que
+ * comprarlo o recibirlo de otro jugador.
  */
-export const HORSE_UNTAMABLE_CLASSES = ['PIRATE', 'SHAPESHIFTER', 'THIEF', 'BANDIT'];
+export const UNTAMABLE_CLASSES = ['PIRATE', 'SHAPESHIFTER', 'THIEF', 'BANDIT'];
+/** @deprecated alias de UNTAMABLE_CLASSES */
+export const HORSE_UNTAMABLE_CLASSES = UNTAMABLE_CLASSES;
 
-/** ¿Puede esta clase domar caballos salvajes? (acepta nombres en español o en inglés) */
-export function canClassTameHorse(cls) {
+/** ¿Puede esta clase domar (caballos, animales o criaturas)? (acepta nombres en español o en inglés) */
+export function canClassTame(cls) {
   const c = String(cls || '').toLowerCase();
-  return !HORSE_UNTAMABLE_CLASSES.includes((CLASS_TO_WEB[c] || c).toUpperCase());
+  return !UNTAMABLE_CLASSES.includes((CLASS_TO_WEB[c] || c).toUpperCase());
 }
+/** @deprecated alias de canClassTame: las mismas clases no doman caballos ni nada más */
+export const canClassTameHorse = canClassTame;
 
 /** ¿Es un caballo salvaje (no una mascota)? */
 export function isWildHorse(npcType) {
@@ -78,7 +83,7 @@ export function isWildHorse(npcType) {
  * druida 1 … ladrón 2.5), así las clases que aprenden antes a domar también necesitan menos.
  *   druida 15, cazador 18, clérigo/arquero/bardo/trampantojo 23, paladín/trabajador 27,
  *   guerrero/mago/pirata 30, asesino/ladrón/bandido 38 (humano; enano ×1.25, criatura ×0.75)
- * Pirata, trampantojo, ladrón y bandido no pueden domarlos de ninguna forma (canClassTameHorse).
+ * Pirata, trampantojo, ladrón y bandido no pueden domar nada (canClassTame).
  */
 export function horseTameSkill(cls, race) {
   const classFactor = classModifier(cls, 'TAMING') / 2;

@@ -3,7 +3,7 @@ import { validateReportedStats, isDead } from '../../systems/HealthValidator.js'
 import { mergeReportedSpells } from '../../systems/SpellRules.js';
 import { settleArrows } from '../../systems/Ammo.js';
 import { spendSkillPoint, tameAttemptExp } from '../../systems/SkillTraining.js';
-import { isTameable, tameChance, TAME_RANGE, isWildHorse, horseTameSkill, horseTameChance, canClassTameHorse } from '../../systems/Professions.js';
+import { isTameable, tameChance, TAME_RANGE, isWildHorse, horseTameSkill, horseTameChance, canClassTame } from '../../systems/Professions.js';
 import { hasHorse, HORSE_ITEM } from '../../systems/PoseState.js';
 import { addToInventory } from '../../systems/TradeSystem.js';
 import { checkFactionChange } from '../../systems/FactionRules.js';
@@ -188,6 +188,8 @@ export default function registerCharacterHandlers(socket, ctx) {
       await character.save();
       return t;
     };
+    // Pirata, trampantojo, ladrón y bandido no doman nada (ni caballos ni otros animales)
+    if (!canClassTame(character.class)) return reply({ success: false, horse: isWildHorse(npcType), reason: 'class_cannot', name });
     // 🐴 Caballo salvaje: no es mascota, pasa al inventario como «Caballo» (para cabalgar).
     // La Domar mínima depende de la clase y la raza (horseTameSkill).
     if (isWildHorse(npcType)) {
@@ -197,7 +199,6 @@ export default function registerCharacterHandlers(socket, ctx) {
       const taming = Math.max(0, Number(character.skills?.taming) || 0);
       const required = horseTameSkill(character.class, character.appearance?.race);
       if (hasHorse(character.inventory)) return reply({ success: false, horse: true, reason: 'has_horse', name });
-      if (!canClassTameHorse(character.class)) return reply({ success: false, horse: true, reason: 'class_cannot', name });
       if (taming < required) return reply({ success: false, horse: true, reason: 'low_skill', name, required, taming });
       const chance = horseTameChance(taming, required);
       if (Math.random() < chance) {
