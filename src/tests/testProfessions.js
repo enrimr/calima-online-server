@@ -1,6 +1,6 @@
 // node src/tests/testProfessions.js — guardado de skills y Domador
 import assert from 'assert';
-import { mergeReportedSkills, isTameable, tameChance, isWildHorse, horseTameSkill, horseTameChance, WILD_HORSE_NPC_TYPE } from '../systems/Professions.js';
+import { mergeReportedSkills, isTameable, tameChance, isWildHorse, horseTameSkill, horseTameChance, WILD_HORSE_NPC_TYPE, canClassTameHorse, HORSE_UNTAMABLE_CLASSES } from '../systems/Professions.js';
 
 // Solo claves conocidas, recortadas a 0..100, y nunca bajan
 assert.deepStrictEqual(
@@ -38,6 +38,9 @@ assert.ok(horseTameSkill('ladron', 1) > horseTameSkill('guerrero', 1));
 assert.ok(horseTameSkill('guerrero', 3) < horseTameSkill('guerrero', 1));
 assert.ok(horseTameSkill('guerrero', 2) > horseTameSkill('guerrero', 1));
 assert.strictEqual(horseTameSkill('guerrero', undefined), 30);
+assert.strictEqual(HORSE_UNTAMABLE_CLASSES.length, 4);
+for (const c of ['mago', 'asesino', 'ladron', 'bandido', 'mage', 'THIEF']) assert.ok(!canClassTameHorse(c), c);
+for (const c of ['guerrero', 'druida', 'cazador', 'pirata', 'clerigo', 'trampantojo', 'warrior']) assert.ok(canClassTameHorse(c), c);
 assert.strictEqual(horseTameChance(29, 30), 0);
 assert.strictEqual(horseTameChance(30, 30), 0.3);
 assert.ok(horseTameChance(50, 30) > horseTameChance(40, 30));

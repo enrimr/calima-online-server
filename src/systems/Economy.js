@@ -181,7 +181,7 @@ export function shopSell({ itemId, qty, inventory, gold, pos, npcs, stock, map, 
 export const skillExpRequired = level => Math.floor(level * 50 * (1 + level / 100));
 /** Modificador de clase de una skill (getSkillModifier del web): >1 sube más despacio */
 /** Clases del servidor (en español) -> clases del web */
-const CLASS_TO_WEB = {
+export const CLASS_TO_WEB = {
   guerrero: 'warrior', mago: 'mage', arquero: 'archer', clerigo: 'cleric', asesino: 'assassin',
   paladin: 'paladin', bardo: 'bard', ladron: 'thief', bandido: 'bandit', cazador: 'hunter',
   druida: 'druid', trabajador: 'worker', pirata: 'pirate', trampantojo: 'shapeshifter'
