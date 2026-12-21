@@ -49,10 +49,12 @@ export const WILD_HORSE_NPC_TYPE = 25;
 /** Domar mínima para intentarlo con la clase y raza de referencia (guerrero humano) */
 export const HORSE_TAME_BASE_SKILL = 30;
 /**
- * Factor de raza sobre la skill mínima (appearance.race): 1 humano, 2 enano, 3 criatura.
- * Las criaturas tienen afinidad con las bestias; a los enanos les cuesta más con los caballos.
+ * Factor de raza sobre la skill mínima (appearance.race): 1 humano, 2 enano, 3 criatura,
+ * 4 tritón, 5 gallotia. Las criaturas tienen afinidad con las bestias; a los enanos les cuesta más
+ * con los caballos; el tritón, criatura del mar, se entiende peor con ellos; el gallotia, lagarto
+ * de las islas, algo mejor.
  */
-export const HORSE_RACE_FACTOR = { 1: 1, 2: 1.25, 3: 0.75 };
+export const HORSE_RACE_FACTOR = { 1: 1, 2: 1.25, 3: 0.75, 4: 1.15, 5: 0.9 };
 
 /**
  * Clases que no pueden domar nada (claves del web, CLASS_SKILL_MODS): pirata, trampantojo,

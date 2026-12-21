@@ -103,7 +103,7 @@ export default function registerSessionHandlers(socket, ctx) {
       savedPosition.y = freeTile.y;
 
       // Mapear race de número a string para el cliente
-      const raceMap = { 1: 'human', 2: 'dwarf', 3: 'creature' };
+      const raceMap = { 1: 'human', 2: 'dwarf', 3: 'creature', 4: 'triton', 5: 'gallotia' };
       const raceString = character.appearance?.race ? raceMap[character.appearance.race] : 'human';
 
       // Guardar información del jugador conectado con apariencia, equipamiento, stats y estado
