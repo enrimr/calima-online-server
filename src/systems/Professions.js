@@ -2,7 +2,7 @@
  * Profesiones que se entrenan desde el cliente: guardado de skills (update_stats) y Domador.
  */
 import { SKILL_KEYS, MAX_SKILL } from './AdminCharacterEdit.js';
-import { classModifier } from './Economy.js';
+import { classModifier, CLASS_TO_WEB } from './Economy.js';
 
 /**
  * Mezcla las skills que reporta el cliente con las guardadas: solo claves conocidas, 0..100,
@@ -54,6 +54,18 @@ export const HORSE_TAME_BASE_SKILL = 30;
  */
 export const HORSE_RACE_FACTOR = { 1: 1, 2: 1.25, 3: 0.75 };
 
+/**
+ * Clases que no pueden domar caballos (claves del web, CLASS_SKILL_MODS): las cuatro con peor
+ * afinidad con las bestias. Tienen que comprar el caballo o recibirlo de otro jugador.
+ */
+export const HORSE_UNTAMABLE_CLASSES = ['MAGE', 'ASSASSIN', 'THIEF', 'BANDIT'];
+
+/** ¿Puede esta clase domar caballos salvajes? (acepta nombres en español o en inglés) */
+export function canClassTameHorse(cls) {
+  const c = String(cls || '').toLowerCase();
+  return !HORSE_UNTAMABLE_CLASSES.includes((CLASS_TO_WEB[c] || c).toUpperCase());
+}
+
 /** ¿Es un caballo salvaje (no una mascota)? */
 export function isWildHorse(npcType) {
   if (!npcType) return false;
@@ -66,6 +78,7 @@ export function isWildHorse(npcType) {
  * druida 1 … ladrón 2.5), así las clases que aprenden antes a domar también necesitan menos.
  *   druida 15, cazador 18, clérigo/arquero/bardo/trampantojo 23, paladín/trabajador 27,
  *   guerrero/mago/pirata 30, asesino/ladrón/bandido 38 (humano; enano ×1.25, criatura ×0.75)
+ * Mago, asesino, ladrón y bandido no pueden domarlos de ninguna forma (canClassTameHorse).
  */
 export function horseTameSkill(cls, race) {
   const classFactor = classModifier(cls, 'TAMING') / 2;
