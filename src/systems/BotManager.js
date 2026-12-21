@@ -11,8 +11,8 @@
 
 export const BOT_PREFIX = 'bot:';
 export const EQUIPMENT_SLOTS = ['weapon', 'shield', 'helmet', 'armor', 'ring', 'amulet'];
-const RACES = ['human', 'dwarf', 'creature'];
-const RACE_NUM = { human: 1, dwarf: 2, creature: 3 };
+const RACES = ['human', 'dwarf', 'creature', 'triton', 'gallotia'];
+const RACE_NUM = { human: 1, dwarf: 2, creature: 3, triton: 4, gallotia: 5 };
 const BEHAVIORS = ['wander', 'idle'];
 const DIRS = [[0, -1], [0, 1], [-1, 0], [1, 0]];
 const HEADING = { '0,-1': 1, '1,0': 2, '0,1': 3, '-1,0': 4 };

@@ -7,7 +7,7 @@ import mongoose from 'mongoose';
 const botSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 24 },
   class: { type: String, default: 'guerrero' },
-  race: { type: String, enum: ['human', 'dwarf', 'creature'], default: 'human' },
+  race: { type: String, enum: ['human', 'dwarf', 'creature', 'triton', 'gallotia'], default: 'human' },
   faction: { type: String, default: 'ciudadano' },
   level: { type: Number, default: 1, min: 1, max: 100 },
   hp: { type: Number, default: 100, min: 0 },
