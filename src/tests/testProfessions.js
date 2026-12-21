@@ -1,6 +1,6 @@
 // node src/tests/testProfessions.js — guardado de skills y Domador
 import assert from 'assert';
-import { mergeReportedSkills, isTameable, tameChance, isWildHorse, horseTameSkill, horseTameChance, WILD_HORSE_NPC_TYPE, canClassTameHorse, HORSE_UNTAMABLE_CLASSES } from '../systems/Professions.js';
+import { mergeReportedSkills, isTameable, tameChance, isWildHorse, horseTameSkill, horseTameChance, WILD_HORSE_NPC_TYPE, canClassTameHorse, HORSE_UNTAMABLE_CLASSES, canClassTame, UNTAMABLE_CLASSES } from '../systems/Professions.js';
 
 // Solo claves conocidas, recortadas a 0..100, y nunca bajan
 assert.deepStrictEqual(
@@ -41,6 +41,16 @@ assert.strictEqual(horseTameSkill('guerrero', undefined), 30);
 assert.strictEqual(HORSE_UNTAMABLE_CLASSES.length, 4);
 for (const c of ['pirata', 'trampantojo', 'ladron', 'bandido', 'pirate', 'shapeshifter', 'THIEF']) assert.ok(!canClassTameHorse(c), c);
 for (const c of ['guerrero', 'druida', 'cazador', 'mago', 'asesino', 'clerigo', 'mage', 'assassin', 'warrior']) assert.ok(canClassTameHorse(c), c);
+// Las mismas cuatro clases no doman nada (ni caballos ni otros animales o criaturas)
+assert.deepStrictEqual(UNTAMABLE_CLASSES, HORSE_UNTAMABLE_CLASSES);
+for (const c of ['pirata', 'trampantojo', 'ladron', 'bandido']) assert.ok(!canClassTame(c), c);
+for (const c of ['guerrero', 'druida', 'mago', 'asesino']) assert.ok(canClassTame(c), c);
+{
+  const src = (await import('node:fs')).readFileSync(new URL('../socket/handlers/character.js', import.meta.url), 'utf8');
+  const i = src.indexOf("socket.on('tame_npc'");
+  const classCheck = src.indexOf('canClassTame(character.class)', i);
+  assert.ok(classCheck > i && classCheck < src.indexOf('if (isWildHorse(npcType))', i), 'tame_npc rechaza la clase antes de distinguir caballo/animal');
+}
 assert.strictEqual(horseTameChance(29, 30), 0);
 assert.strictEqual(horseTameChance(30, 30), 0.3);
 assert.ok(horseTameChance(50, 30) > horseTameChance(40, 30));
