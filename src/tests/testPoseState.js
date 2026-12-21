@@ -16,3 +16,15 @@ assert.strictEqual(sanitizeSwing({ facing: 'left' }), 'left');
 assert.strictEqual(sanitizeSwing({ facing: 'x' }), null);
 assert.strictEqual(sanitizeSwing(undefined), null);
 console.log('✅ testPoseState OK');
+
+// Descansar junto a la hoguera y caballo de verdad
+import { hasHorse, HORSE_ITEM } from '../systems/PoseState.js';
+import { SHOPS, SHOP_STOCK } from '../data/economyData.js';
+assert.strictEqual(sanitizePoseState({ pose: 'rest' }), 'rest');
+assert.strictEqual(poseAfterMove('rest'), null, 'al moverse deja de descansar');
+assert.strictEqual(HORSE_ITEM, 'HORSE');
+assert.ok(hasHorse([{ itemId: 'HORSE', quantity: 1 }]));
+assert.ok(!hasHorse([{ itemId: 'BOAT', quantity: 1 }]));
+assert.ok(!hasHorse(null));
+assert.ok(SHOPS.merchant_general.HORSE > 0 && SHOP_STOCK.merchant_general.HORSE > 0, 'el mercader vende caballos');
+console.log('✅ testPoseState (hoguera/caballo) OK');

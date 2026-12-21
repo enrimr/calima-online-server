@@ -7,7 +7,7 @@ import { ensureSkillPoints, SAIL_SKILL_EXP } from '../../systems/SkillTraining.j
 import { addBoatItem, hasAnyVessel } from '../../systems/Boat.js';
 import { sanitizeWorkState } from '../../systems/WorkState.js';
 import { sanitizeMeditationState } from '../../systems/MeditationState.js';
-import { sanitizePoseState, poseAfterMove, sanitizeSwing } from '../../systems/PoseState.js';
+import { sanitizePoseState, poseAfterMove, sanitizeSwing, hasHorse } from '../../systems/PoseState.js';
 import { sanitizeShapeshiftState, shapeshiftAfterMove } from '../../systems/ShapeshiftState.js';
 import { resolveOverlap } from '../../systems/SpawnPlacement.js';
 import { evictStaleSessions, isCurrentSession } from '../../systems/SessionTakeover.js';
@@ -413,11 +413,20 @@ export default function registerSessionHandlers(socket, ctx) {
   });
 
   // Pose (dormir, tocar, cabalgar): los demás la ven con los sprites nuevos
-  socket.on('pose_state', (data) => {
+  socket.on('pose_state', async (data) => {
     const player = connectedPlayers.get(socket.id);
     if (!player || !player.map) return;
-    const pose = player.isGhost || player.isAlive === false ? null : sanitizePoseState(data);
-    if (!pose && !player.pose) return;
+    let pose = player.isGhost || player.isAlive === false ? null : sanitizePoseState(data);
+    if (pose === 'ride' && player.pose !== 'ride') {
+      // 🐎 Solo se monta con un caballo en el inventario
+      let ch = null;
+      try { ch = await Character.findById(player.characterId); } catch { ch = null; }
+      if (!hasHorse(ch?.inventory)) {
+        socket.emit('player_pose', { socketId: socket.id, pose: null, reason: 'no_horse' });
+        pose = null;
+      }
+    }
+    if (pose === player.pose || (!pose && !player.pose)) return;
     player.pose = pose;
     socket.to(player.map).emit('player_pose', { socketId: socket.id, pose });
   });
