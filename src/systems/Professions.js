@@ -29,6 +29,7 @@ export const TAME_RANGE = 2;
 /** ¿Se puede domar este tipo de NPC? Animales y bestias; nunca dragones, humanos ni guardias */
 export function isTameable(npcType) {
   if (!npcType || npcType.behavior?.isGuard || npcType.type === 'guard') return false;
+  if (npcType.behavior?.tameable === false) return false; // medusa, tortuga marina
   if (npcType.behavior?.animal || npcType.type === 'animal') return true;
   return BEAST_NAME.test(String(npcType.name || ''));
 }
@@ -72,6 +73,27 @@ export function canClassTame(cls) {
 }
 /** @deprecated alias de canClassTame: las mismas clases no doman caballos ni nada más */
 export const canClassTameHorse = canClassTame;
+
+// ==================== 🌊 CABALLITO DE MAR ====================
+// Montura del tritón: se doma como un caballo y pasa al inventario como «Caballito de mar»
+// (SEAHORSE), con el que el tritón cabalga por el agua.
+
+/** npcTypeId del caballito de mar (onlineSpawns.js) */
+export const WILD_SEAHORSE_NPC_TYPE = 43;
+/** appearance.race del tritón */
+export const TRITON_RACE = 4;
+export const isTritonRace = race => Number(race) === TRITON_RACE || String(race).toLowerCase() === 'triton';
+
+/** ¿Es un caballito de mar salvaje? */
+export function isWildSeahorse(npcType) {
+  if (!npcType) return false;
+  return Number(npcType.npcTypeId) === WILD_SEAHORSE_NPC_TYPE || /^caballito de mar\b/i.test(String(npcType.name || ''));
+}
+
+/** Domar mínima para el caballito de mar: como el caballo de un humano de esa clase, sin castigo de raza (es su animal) */
+export function seahorseTameSkill(cls) {
+  return horseTameSkill(cls, 1);
+}
 
 /** ¿Es un caballo salvaje (no una mascota)? */
 export function isWildHorse(npcType) {

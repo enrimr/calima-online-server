@@ -13,6 +13,20 @@ export function hasHorse(inventory) {
   return hasItem(inventory, HORSE_ITEM);
 }
 
+/** Objeto «Caballito de mar» (mismo id que ItemTypes.js del web): montura del tritón en el agua */
+export const SEAHORSE_ITEM = 'SEAHORSE';
+
+/** ¿Lleva un caballito de mar en el inventario? */
+export function hasSeahorse(inventory) {
+  return hasItem(inventory, SEAHORSE_ITEM);
+}
+
+/** Objetos que sirven para la pose (cabalgar: caballo o caballito de mar) */
+export function poseItemsFor(pose) {
+  if (pose === 'ride') return [HORSE_ITEM, SEAHORSE_ITEM];
+  return POSE_ITEMS[pose] ? [POSE_ITEMS[pose]] : [];
+}
+
 /** Objeto «Laúd» (mismo id que ItemTypes.js del web): sin él no se puede tocar */
 export const LUTE_ITEM = 'LUTE';
 

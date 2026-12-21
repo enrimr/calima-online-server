@@ -109,8 +109,25 @@ export const ANIMAL_TYPES = [
   animal(29, 'Vaca', 'Una vaca pacífica que rumia en los pastos', 2, 45, 1, 2, 2, 2, 4, 4500),
   animal(30, 'Oveja', 'Una oveja lanuda que bala y pasta en el campo', 2, 30, 1, 2, 1, 4, 3, 4000),
   animal(39, 'Cabra Majorera', 'Una cabra de Fuerteventura de pelaje pinto que ramonea entre tabaibas', 2, 35, 1, 2, 1, 8, 3, 3200),
-  animal(40, 'Camello', 'Un dromedario canario de paso tranquilo, acostumbrado a las dunas y al malpaís', 4, 60, 1, 3, 3, 4, 7, 4200)
+  animal(40, 'Camello', 'Un dromedario canario de paso tranquilo, acostumbrado a las dunas y al malpaís', 4, 60, 1, 3, 3, 4, 7, 4200),
+  // 🌊 Criaturas marinas: solo aparecen y se mueven por casillas de agua (behavior.aquatic)
+  animal(43, 'Caballito de mar', 'Un caballito de mar enorme que cabalga las olas; solo un tritón sabe domarlo y montarlo', 3, 50, 1, 3, 2, 12, 6, 2600, { aquatic: true, canSwim: true, canWalkOnLand: false }),
+  animal(44, 'Medusa', 'Una medusa translúcida que brilla bajo el agua; si la tocas, pica', 2, 25, 1, 3, 0, 6, 4, 3400, { aquatic: true, canSwim: true, canWalkOnLand: false, tameable: false }),
+  animal(45, 'Tortuga marina', 'Una tortuga boba que nada despacio entre las olas', 3, 55, 1, 2, 5, 2, 6, 4800, { aquatic: true, canSwim: true, canWalkOnLand: false, tameable: false })
 ];
+
+/** ¿Vive en el agua? (solo pisa casillas de agua, nunca tierra) */
+export const isAquaticType = (npcType) => !!(npcType && npcType.behavior && npcType.behavior.aquatic);
+
+/** mapId -> [[npcTypeId, cantidad], ...] de criaturas marinas (43 caballito de mar, 44 medusa, 45 tortuga) */
+export const SEA_SPAWN_TABLE = {
+  sunny_coast:       [[43, 3], [44, 3], [45, 2]],
+  dragon_isle:       [[44, 4], [45, 2], [43, 2]],
+  maspalomas_dunes:  [[43, 2], [44, 2], [45, 2]],
+  fields_coast_road: [[43, 2], [44, 2], [45, 1]],
+  fields_far_west:   [[43, 1], [44, 2], [45, 2]],
+  fields_mill:       [[43, 1], [44, 2]]
+};
 
 /** Criminalidad por atacar a un animal dentro de una ciudad (por golpe y extra si muere) */
 export const ANIMAL_CRIME = { perHit: 2, perKill: 5 };
@@ -138,6 +155,7 @@ export const MONSTER_LOOKS = {
   31: 'skeleton', 32: 'scorpion', 33: 'crab', 34: 'elemental', 35: 'demon', 36: 'wyrmling', 37: 'magma_dragon',
   38: 'giant_lizard', 39: 'majorera_goat', 40: 'camel', 41: 'tibicena', 42: 'guayota',
   25: 'horse', 26: 'chicken', 27: 'bird', 28: 'worm', 29: 'cow', 30: 'sheep',
+  43: 'seahorse', 44: 'jellyfish', 45: 'sea_turtle',
   100: 'priest'
 };
 const LOOK_BY_BODY = { 301: 'goblin', 302: 'spider', 303: 'wolf' };
@@ -335,8 +353,22 @@ export function computeSpawnPoints(mapId, map, isWalkable, count, { allowSafeZon
  * @param {(mapId:string)=>object|null} getMap
  * @param {(mapId:string,x:number,y:number)=>boolean} isWalkable
  */
-export function buildSpawnMaps(getMap, isWalkable) {
+export function buildSpawnMaps(getMap, isWalkable, isWater = null) {
   const byType = new Map();
+  const add = (typeId, mapId, spawnPoints) => {
+    if (!spawnPoints.length) return;
+    if (!byType.has(typeId)) byType.set(typeId, []);
+    byType.get(typeId).push({ mapId, spawnPoints, maxInMap: spawnPoints.length });
+  };
+  // 🌊 Criaturas marinas: sus puntos salen solo de casillas de agua
+  if (isWater) for (const [mapId, entries] of Object.entries(SEA_SPAWN_TABLE)) {
+    const map = getMap(mapId);
+    if (!map) continue;
+    const total = entries.reduce((s, [, n]) => s + n, 0);
+    const points = computeSpawnPoints('sea:' + mapId, map, (m, x, y) => isWater(mapId, x, y), total, { allowSafeZone: true, minDistPoi: 2 });
+    let i = 0;
+    for (const [typeId, n] of entries) { add(typeId, mapId, points.slice(i, i + n)); i += n; }
+  }
   const mapIds = new Set([...Object.keys(SPAWN_TABLE), ...Object.keys(ANIMAL_SPAWN_TABLE)]);
   for (const mapId of mapIds) {
     const map = getMap(mapId);

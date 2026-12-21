@@ -7,7 +7,7 @@ import { ensureSkillPoints, SAIL_SKILL_EXP } from '../../systems/SkillTraining.j
 import { addBoatItem, hasAnyVessel } from '../../systems/Boat.js';
 import { sanitizeWorkState } from '../../systems/WorkState.js';
 import { sanitizeMeditationState } from '../../systems/MeditationState.js';
-import { sanitizePoseState, poseAfterMove, sanitizeSwing, POSE_ITEMS, POSE_MISSING } from '../../systems/PoseState.js';
+import { sanitizePoseState, poseAfterMove, sanitizeSwing, POSE_ITEMS, POSE_MISSING, poseItemsFor } from '../../systems/PoseState.js';
 import { sanitizeShapeshiftState, shapeshiftAfterMove } from '../../systems/ShapeshiftState.js';
 import { resolveOverlap } from '../../systems/SpawnPlacement.js';
 import { evictStaleSessions, isCurrentSession } from '../../systems/SessionTakeover.js';
@@ -242,7 +242,8 @@ export default function registerSessionHandlers(socket, ctx) {
           player.position.y,
           x,
           y,
-          { hasBoat: !!player.hasBoat }
+          // 🌊 El tritón nada: entra al agua sin barca
+          { hasBoat: !!player.hasBoat || player.race === 'triton' }
         );
 
         if (!validation.valid) {
@@ -421,8 +422,8 @@ export default function registerSessionHandlers(socket, ctx) {
       // 🐎 Solo se monta con un caballo y 🎵 solo se toca con un laúd en el inventario
       let ch = null;
       try { ch = await Character.findById(player.characterId); } catch { ch = null; }
-      const need = POSE_ITEMS[pose];
-      if (!(ch?.inventory || []).some(it => it && it.itemId === need && (it.quantity ?? 1) > 0)) {
+      const need = poseItemsFor(pose); // cabalgar: caballo o caballito de mar
+      if (!(ch?.inventory || []).some(it => it && need.includes(it.itemId) && (it.quantity ?? 1) > 0)) {
         socket.emit('player_pose', { socketId: socket.id, pose: null, reason: POSE_MISSING[pose] });
         pose = null;
       }

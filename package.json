@@ -65,7 +65,8 @@
     "test:contentdb": "node src/tests/testContentDb.js",
     "test:patrol": "node src/tests/testPatrol.js",
     "test:movebroadcast": "node src/tests/testMoveBroadcast.js",
-    "test:sessiontakeover": "node src/tests/testSessionTakeover.js"
+    "test:sessiontakeover": "node src/tests/testSessionTakeover.js",
+    "test:sea": "node src/tests/testSeaCreatures.js"
   },
   "keywords": [
     "mmorpg",
