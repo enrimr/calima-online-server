@@ -4,7 +4,7 @@
  * del juego. Tiene que coincidir con el registro del cliente web
  * (js/graphics/sprites/versions/index.js). '' = versión actual.
  */
-export const SPRITE_VERSIONS = ['', 'current', 'v1', 'v2'];
+export const SPRITE_VERSIONS = ['', 'current', 'v1', 'v2', 'v3'];
 
 /** Valida la versión pedida: { ok, value } ('current' se guarda como ''). */
 export function sanitizeSpriteVersion(value) {
