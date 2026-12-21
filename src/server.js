@@ -595,7 +595,8 @@ function getPlayersInMap(mapName, excludeSocketId = null, includeBots = true) {
         poisoned: !!player.isPoisoned,
         work: player.work ? { active: true, ...player.work } : null,
         meditation: player.meditation && !player.isGhost && player.isAlive !== false ? { active: true, ...player.meditation } : null,
-        shapeshift: player.shapeshift && !player.isGhost && player.isAlive !== false ? { active: true, ...player.shapeshift } : null
+        shapeshift: player.shapeshift && !player.isGhost && player.isAlive !== false ? { active: true, ...player.shapeshift } : null,
+        pose: player.pose && !player.isGhost && player.isAlive !== false ? player.pose : null
       });
     }
   }
