@@ -1,9 +1,17 @@
 /**
  * PoseState.js
  * Pose de un jugador que se reenvía al resto del mapa (sprites de la propuesta 5):
- * dormir, tocar un instrumento o ir a caballo. Navegar no hace falta: se deduce del agua.
+ * dormir, tocar un instrumento, ir a caballo o descansar junto a la hoguera.
+ * Navegar no hace falta: se deduce del agua.
  */
-export const POSES = ['sleep', 'play', 'ride'];
+export const POSES = ['sleep', 'play', 'ride', 'rest'];
+/** Objeto «Caballo» (mismo id que ItemTypes.js del web): sin él no se puede cabalgar */
+export const HORSE_ITEM = 'HORSE';
+
+/** ¿Lleva un caballo en el inventario [{ itemId }]? */
+export function hasHorse(inventory) {
+  return (inventory || []).some(it => it && it.itemId === HORSE_ITEM && (it.quantity ?? 1) > 0);
+}
 
 /**
  * Valida lo que manda el cliente en 'pose_state'.
@@ -14,7 +22,7 @@ export function sanitizePoseState(data) {
   return POSES.includes(pose) ? pose : null;
 }
 
-/** Al moverse se deja de dormir y de tocar; a caballo se sigue montado */
+/** Al moverse se deja de dormir, tocar o descansar; a caballo se sigue montado */
 export function poseAfterMove(pose) {
   return pose === 'ride' ? pose : null;
 }

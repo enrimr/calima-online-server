@@ -586,7 +586,12 @@ export default function registerCombatHandlers(socket, ctx) {
       player.isAlive = true;
       player.isGhost = false;
       player.deathHandled = false;
-      if (r.action === 'rest') statusEffects.curePlayer(socket.id, 'poisoned');
+      if (r.action === 'rest') {
+        statusEffects.curePlayer(socket.id, 'poisoned');
+        // 🔥 Se sienta junto al fuego (pose «rest»): los demás lo ven hasta que se mueva
+        player.pose = 'rest';
+        socket.to(player.map).emit('player_pose', { socketId: socket.id, pose: 'rest' });
+      }
       socket.emit('bonfire_result', {
         success: true, action: r.action, bonfire: character.bonfire.toObject?.() || character.bonfire,
         hp: player.hp, maxHp: player.maxHp, mana: character.stats.mana, maxMana: character.stats.maxMana
