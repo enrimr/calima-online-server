@@ -10,8 +10,25 @@ export const HORSE_ITEM = 'HORSE';
 
 /** ¿Lleva un caballo en el inventario [{ itemId }]? */
 export function hasHorse(inventory) {
-  return (inventory || []).some(it => it && it.itemId === HORSE_ITEM && (it.quantity ?? 1) > 0);
+  return hasItem(inventory, HORSE_ITEM);
 }
+
+/** Objeto «Laúd» (mismo id que ItemTypes.js del web): sin él no se puede tocar */
+export const LUTE_ITEM = 'LUTE';
+
+/** ¿Lleva un laúd en el inventario [{ itemId }]? */
+export function hasLute(inventory) {
+  return hasItem(inventory, LUTE_ITEM);
+}
+
+function hasItem(inventory, id) {
+  return (inventory || []).some(it => it && it.itemId === id && (it.quantity ?? 1) > 0);
+}
+
+/** Objeto que hace falta para cada pose (las demás no necesitan nada) */
+export const POSE_ITEMS = { ride: HORSE_ITEM, play: LUTE_ITEM };
+/** Motivo de rechazo que se manda al cliente si falta el objeto */
+export const POSE_MISSING = { ride: 'no_horse', play: 'no_lute' };
 
 /**
  * Valida lo que manda el cliente en 'pose_state'.

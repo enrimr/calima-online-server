@@ -7,7 +7,7 @@ import { ensureSkillPoints, SAIL_SKILL_EXP } from '../../systems/SkillTraining.j
 import { addBoatItem, hasAnyVessel } from '../../systems/Boat.js';
 import { sanitizeWorkState } from '../../systems/WorkState.js';
 import { sanitizeMeditationState } from '../../systems/MeditationState.js';
-import { sanitizePoseState, poseAfterMove, sanitizeSwing, hasHorse } from '../../systems/PoseState.js';
+import { sanitizePoseState, poseAfterMove, sanitizeSwing, POSE_ITEMS, POSE_MISSING } from '../../systems/PoseState.js';
 import { sanitizeShapeshiftState, shapeshiftAfterMove } from '../../systems/ShapeshiftState.js';
 import { resolveOverlap } from '../../systems/SpawnPlacement.js';
 import { evictStaleSessions, isCurrentSession } from '../../systems/SessionTakeover.js';
@@ -417,12 +417,13 @@ export default function registerSessionHandlers(socket, ctx) {
     const player = connectedPlayers.get(socket.id);
     if (!player || !player.map) return;
     let pose = player.isGhost || player.isAlive === false ? null : sanitizePoseState(data);
-    if (pose === 'ride' && player.pose !== 'ride') {
-      // 🐎 Solo se monta con un caballo en el inventario
+    if (pose && POSE_ITEMS[pose] && player.pose !== pose) {
+      // 🐎 Solo se monta con un caballo y 🎵 solo se toca con un laúd en el inventario
       let ch = null;
       try { ch = await Character.findById(player.characterId); } catch { ch = null; }
-      if (!hasHorse(ch?.inventory)) {
-        socket.emit('player_pose', { socketId: socket.id, pose: null, reason: 'no_horse' });
+      const need = POSE_ITEMS[pose];
+      if (!(ch?.inventory || []).some(it => it && it.itemId === need && (it.quantity ?? 1) > 0)) {
+        socket.emit('player_pose', { socketId: socket.id, pose: null, reason: POSE_MISSING[pose] });
         pose = null;
       }
     }

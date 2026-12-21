@@ -28,3 +28,14 @@ assert.ok(!hasHorse([{ itemId: 'BOAT', quantity: 1 }]));
 assert.ok(!hasHorse(null));
 assert.ok(SHOPS.merchant_general.HORSE > 0 && SHOP_STOCK.merchant_general.HORSE > 0, 'el mercader vende caballos');
 console.log('✅ testPoseState (hoguera/caballo) OK');
+
+// Laúd: hace falta para tocar (igual que el caballo para cabalgar)
+import { hasLute, LUTE_ITEM, POSE_ITEMS, POSE_MISSING } from '../systems/PoseState.js';
+import { SELL_PRICES } from '../data/economyData.js';
+assert.strictEqual(LUTE_ITEM, 'LUTE');
+assert.ok(hasLute([{ itemId: 'LUTE', quantity: 1 }]));
+assert.ok(!hasLute([{ itemId: 'HORSE', quantity: 1 }]));
+assert.deepStrictEqual(POSE_ITEMS, { ride: 'HORSE', play: 'LUTE' });
+assert.deepStrictEqual(POSE_MISSING, { ride: 'no_horse', play: 'no_lute' });
+assert.ok(SHOPS.merchant_general.LUTE > 0 && SHOP_STOCK.merchant_general.LUTE > 0 && SELL_PRICES.LUTE > 0, 'el mercader vende laúdes');
+console.log('✅ testPoseState (laúd) OK');
