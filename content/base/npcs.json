@@ -70,6 +70,11 @@
         "itemType": "LUTE",
         "quantity": 5,
         "price": 250
+      },
+      {
+        "itemType": "TORCH",
+        "quantity": 20,
+        "price": 60
       }
     ]
   },
@@ -163,6 +168,16 @@
         "itemType": "ESCUDO_UMBO_FRANCO",
         "quantity": 3,
         "price": 1300
+      },
+      {
+        "itemType": "SWORD_GLOW",
+        "quantity": 2,
+        "price": 1800
+      },
+      {
+        "itemType": "SPEAR_GLOW",
+        "quantity": 2,
+        "price": 2000
       }
     ],
     "crafting": {
@@ -431,6 +446,11 @@
         "itemType": "POTION_BLUE",
         "quantity": 100,
         "price": 18
+      },
+      {
+        "itemType": "FAIRY",
+        "quantity": 3,
+        "price": 3000
       }
     ]
   },

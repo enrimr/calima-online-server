@@ -121,7 +121,9 @@ export const WEAPON_BONUS = {
   SCIMITAR: 8, BOW_LONG_ELVEN: 11,
   // Civilizaciones de Calima (lore compartido): en la escala de los objetos de daño parecido
   TEZEZE_MAHO: 6, BANOT_GUANCHE: 7, JOPESH_TIRO: 8, ARCO_TEJO_BRETON: 8,
-  FRANCISCA_FRANCA: 9, ESPADA_CASTELLANA: 10, TRIDENTE_ATLANTE: 10
+  FRANCISCA_FRANCA: 9, ESPADA_CASTELLANA: 10, TRIDENTE_ATLANTE: 10,
+  // Armas fluorescentes (de noche agrandan el halo de luz)
+  SWORD_GLOW: 8, SPEAR_GLOW: 8
 };
 export const DEFAULT_WEAPON_BONUS = 3;
 
