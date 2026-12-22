@@ -703,7 +703,7 @@ const WORLD = {
   },
   elf_village: {
     name: '🌳🏘️ Aldea Élfica de Sylvaran', description: 'Aldea élfica oculta al norte del Bosque Oscuro. Arcos largos, capas élficas y madera noble.', type: 'city', safeZone: true, town: true, style: 'elven',
-    pos: [5, 4], adjacent: { south: 'garajonay_forest' },
+    pos: [5, 4], adjacent: { south: 'garajonay_forest', east: 'fairy_glade' },
     spawn: { x: 30, y: 25 }, hub: { x: 30, y: 19 },
     houses: [[5, 4, 8, 5], [20, 4, 8, 4], [40, 4, 10, 5], [6, 29, 8, 5], [40, 29, 9, 5]],
     npcs: [
@@ -714,7 +714,7 @@ const WORLD = {
       { type: 'guard', x: 33, y: 36, name: 'Centinela Élfico', dialogue: { greeting: 'Los humanos son bienvenidos mientras respeten el bosque.' } },
       { type: 'guide', x: 44, y: 13, name: 'Guía Élfico', dialogue: { greeting: 'Lúthien y Elarion venden objetos que solo los elfos saben hacer.' } }
     ],
-    portals: [portal(27, 26, 'dark_forest_center', 28, 24, `${WAY}: Claro del Ermitaño`)],
+    portals: [portal(33, 25, 'fairy_glade', 30, 35, '🧚 Piedra de viaje: Claro de las Hadas'), portal(27, 26, 'dark_forest_center', 28, 24, `${WAY}: Claro del Ermitaño`)],
     enemies: { enabled: false }
   },
   mountain_pass_middle: {
