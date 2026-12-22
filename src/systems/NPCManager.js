@@ -12,7 +12,8 @@ import { EXTRA_MONSTER_TYPES, ANIMAL_TYPES, buildSpawnMaps, getMonsterLook, getL
 import { isHidden } from './Hiding.js';
 import { applyRest } from './RestedExp.js';
 import { nextPatrolStep } from './Patrol.js';
-import { fairyShield } from './FairySystem.js';
+import { fairyShield, FAIRY_MAX_LEVEL } from './FairySystem.js';
+import { freedFairies } from '../socket/handlers/fairyVillage.js';
 
 class NPCManager {
   constructor(io) {
@@ -1393,6 +1394,8 @@ class NPCManager {
 
       // Si hubo level ups, notificar al jugador
       if (result.levelUps && result.levelUps.length > 0) {
+        // Pasar de nivel 7 libera su hada: el poblado de las hadas crece (recuento al momento)
+        if (result.levelUps.some(l => l.oldLevel <= FAIRY_MAX_LEVEL && l.newLevel > FAIRY_MAX_LEVEL)) freedFairies.invalidate();
         console.log(`\n🎉🎉🎉 ${player.username} SUBIÓ ${result.levelUps.length} NIVEL(ES)! 🎉🎉🎉`);
         
         for (const levelUp of result.levelUps) {

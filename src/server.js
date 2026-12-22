@@ -134,6 +134,7 @@ import registerChatHandlers from './socket/handlers/chat.js';
 import registerCharacterHandlers from './socket/handlers/character.js';
 import registerCombatHandlers from './socket/handlers/combat.js';
 import registerEconomyHandlers from './socket/handlers/economy.js';
+import registerFairyVillageHandlers from './socket/handlers/fairyVillage.js';
 import { GroundItems, publicDrop } from './systems/GroundItems.js';
 import { collectNewDeaths, processDeath, DEATH_CHECK_MS } from './systems/PlayerDeath.js';
 import registerPartyTradeHandlers from './socket/handlers/partyTrade.js';
@@ -559,7 +560,8 @@ const handlerGroups = [
   registerCombatHandlers,     // PvP, NPCs, bots, hechizos de estado, resurrección
   registerEconomyHandlers,    // embarcaciones, herrería, tiendas, fabricación, recolección
   registerPartyTradeHandlers, // grupos y comercio entre jugadores
-  registerBankHandlers        // banco
+  registerBankHandlers,       // banco
+  registerFairyVillageHandlers // poblado de las hadas
 ];
 
 io.on('connection', (socket) => {

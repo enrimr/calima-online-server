@@ -180,6 +180,14 @@
   },
   "portals": [
     {
+      "x": 33,
+      "y": 25,
+      "targetMap": "fairy_glade",
+      "targetX": 30,
+      "targetY": 35,
+      "name": "🧚 Piedra de viaje: Claro de las Hadas"
+    },
+    {
       "x": 27,
       "y": 26,
       "targetMap": "dark_forest_center",
