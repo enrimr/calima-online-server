@@ -13,6 +13,7 @@
     "test:guards": "node src/tests/testGuards.js",
     "test:pets": "node src/tests/testPets.js",
     "test:fairy": "node src/tests/testFairy.js",
+    "test:fairyrole": "node src/tests/testFairyRole.js",
     "test:gender": "node src/tests/testGender.js",
     "test:health": "node src/tests/testHealth.js",
     "test:damage": "node src/tests/testPlayerDamage.js",

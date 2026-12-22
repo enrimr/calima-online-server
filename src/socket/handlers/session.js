@@ -3,6 +3,7 @@ import { withStarterSpells } from '../../systems/SpellRules.js';
 import { hooks } from '../../mods/hooks.js';
 import { GAME_CONFIG } from '../../config/gameConfig.js';
 import { TUTORIAL_QUEST, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from '../../systems/Tutorial.js';
+import { ensureFairyRole } from '../../systems/FairySystem.js';
 import { ensureSkillPoints, SAIL_SKILL_EXP } from '../../systems/SkillTraining.js';
 import { addBoatItem, hasAnyVessel } from '../../systems/Boat.js';
 import { sanitizeWorkState } from '../../systems/WorkState.js';
@@ -73,6 +74,8 @@ export default function registerSessionHandlers(socket, ctx) {
 
       // Puntos de habilidad (personajes antiguos: se calculan con su nivel)
       ensureSkillPoints(character);
+      // Hada de los novatos: los personajes anteriores al sorteo reciben ahora su rol (y se guarda)
+      ensureFairyRole(character);
       // Experiencia de descanso: lo acumulado desde la última vez que jugó
       const rest = accrueRest({
         restExp: character.restExp, lastPlayed: character.lastPlayed,
@@ -116,6 +119,7 @@ export default function registerSessionHandlers(socket, ctx) {
         hasBoat: !!character.hasBoat,
         class: character.class,
         level: character.stats.level,
+        fairyRole: character.fairyRole,
         appearance: character.appearance,
         equipment: character.equipment,
         race: raceString,
