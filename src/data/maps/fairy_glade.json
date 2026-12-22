@@ -3,7 +3,10 @@
   "description": "Poblado oculto donde viven las hadas que los jugadores liberan al pasar de nivel 7.",
   "type": "city",
   "safeZone": true,
-  "worldPosition": null,
+  "worldPosition": {
+    "x": 6,
+    "y": 4
+  },
   "layers": {
     "base": [
       [3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3],
