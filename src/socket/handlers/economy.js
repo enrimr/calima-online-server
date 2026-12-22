@@ -4,6 +4,7 @@
 import { shopBuy, shopSell, shopsNear, craftItem, gatherAttempt, GatherNodes, tradingExp } from '../../systems/Economy.js';
 import { smithCraft, gainSmithingExp, dropSmelted, pickupSmelted } from '../../systems/Smithing.js';
 import { publicDrop } from '../../systems/GroundItems.js';
+import { hasFairy, FAIRY_PICKUP_RANGE } from '../../systems/FairySystem.js';
 import { consumeWood, checkVesselRequirements, addBoatItem, hasAnyVessel, isVessel, VESSELS, BOAT_ITEM } from '../../systems/Boat.js';
 
 export default function registerEconomyHandlers(socket, ctx) {
@@ -209,7 +210,9 @@ export default function registerEconomyHandlers(socket, ctx) {
     const drop = groundItems.get(dropId);
     // Inventario más reciente del cliente (sin objetos inventados), como en smith_craft
     acceptReportedInventory(socket, player, character, data.inventory);
-    const r = pickupSmelted({ inventory: character.inventory, drop, pos: player.position, map: player.map });
+    // El hada de los novatos (nivel ≤ 7) trae lo que está a unas casillas
+    const range = data.fairy && hasFairy(player) ? FAIRY_PICKUP_RANGE : undefined;
+    const r = pickupSmelted({ inventory: character.inventory, drop, pos: player.position, map: player.map, range });
     if (!r.ok) return socket.emit('ground_pickup_failed', { dropId, reason: r.reason, inventory: r.inventory });
     // Se quita ya: otro jugador que lo pida mientras se guarda recibe 'unknown'
     claimed = groundItems.take(dropId);

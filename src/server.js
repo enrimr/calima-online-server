@@ -139,6 +139,7 @@ import { collectNewDeaths, processDeath, DEATH_CHECK_MS } from './systems/Player
 import registerPartyTradeHandlers from './socket/handlers/partyTrade.js';
 import registerBankHandlers from './socket/handlers/bank.js';
 import { ResourceNodeIndex } from './systems/ResourceNodes.js';
+import { FairySystem, FAIRY_TICK_MS } from './systems/FairySystem.js';
 import { PetSystem } from './systems/PetSystem.js';
 import NPCModel from './models/NPC.js';
 import { isHidden, reveal } from './systems/Hiding.js';
@@ -292,6 +293,10 @@ const emitTo = (sid, ev, data) => io.to(sid).emit(ev, data);
 const partySystem = new PartySystem({ players: connectedPlayers, emit: emitTo });
 npcManager.shareRewards = (distribution) => partySystem.shareRewards(distribution);
 setInterval(() => partySystem.tick(), 1000);
+
+// 🧚 Hada de los novatos (nivel ≤ 7): cura y ataca a su lado
+const fairySystem = new FairySystem({ io, npcManager, connectedPlayers });
+setInterval(() => fairySystem.tick().catch(err => console.error('Error en hadas:', err.message)), FAIRY_TICK_MS);
 
 // Tras un comercio/banco, el servidor manda el inventario real: durante unos segundos
 // se ignora el inventario/oro que reporte el cliente (podría ser anterior al cambio).

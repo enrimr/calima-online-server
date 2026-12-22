@@ -446,11 +446,6 @@
         "itemType": "POTION_BLUE",
         "quantity": 100,
         "price": 18
-      },
-      {
-        "itemType": "FAIRY",
-        "quantity": 3,
-        "price": 3000
       }
     ]
   },

@@ -179,11 +179,11 @@ export function dropSmelted({ inventory, itemId, qty, pos, map }) {
 }
 
 /** Devuelve al inventario un montón apuntado si el jugador está en su mapa y a PICKUP_RANGE casillas */
-export function pickupSmelted({ inventory, drop, pos, map }) {
+export function pickupSmelted({ inventory, drop, pos, map, range = PICKUP_RANGE }) {
   const inv = (Array.isArray(inventory) ? inventory : []).filter(Boolean).map(plain);
   if (!drop) return { ok: false, reason: 'unknown', inventory: inv };
   if (String(drop.map ?? '') !== String(map ?? '') || !pos ||
-      Math.max(Math.abs(drop.x - pos.x), Math.abs(drop.y - pos.y)) > PICKUP_RANGE) {
+      Math.max(Math.abs(drop.x - pos.x), Math.abs(drop.y - pos.y)) > range) {
     return { ok: false, reason: 'too_far', inventory: inv };
   }
   const before = inv.map(it => ({ ...it }));
