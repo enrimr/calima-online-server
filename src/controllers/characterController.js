@@ -6,6 +6,7 @@ import { startingInventory, startingEquipment } from '../config/startingKits.js'
 import { withStarterSpells } from '../systems/SpellRules.js';
 import { getInstance as getMapManager } from '../systems/MapManager.js';
 import { pickSpawnTile } from '../systems/SpawnPlacement.js';
+import { randomFairyRole } from '../systems/FairySystem.js';
 
 // @desc    Obtener todos los personajes del usuario
 // @route   GET /api/characters
@@ -124,6 +125,8 @@ export const createCharacter = async (req, res) => {
       userId: req.user.userId,
       name,
       class: charClass,
+      // Hada de los novatos: ataque, defensa o curación, al azar y para siempre
+      fairyRole: randomFairyRole(),
       appearance: appearance || {},
       position: {
         map: defaultMap,

@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { getExpForNextLevel } from '../config/experienceTable.js';
 import { CLASS_LEVEL_MODS, resolveClass } from '../config/classes.js';
 import { SPRITE_VERSIONS } from '../config/spriteVersions.js';
+import { FAIRY_ROLES } from '../systems/FairySystem.js';
 import { ensureSkillPoints, SKILL_POINTS_PER_LEVEL } from '../systems/SkillTraining.js';
 
 const characterSchema = new mongoose.Schema({
@@ -59,6 +60,9 @@ const characterSchema = new mongoose.Schema({
     default: null
   },
   
+  // Rol del hada de los novatos, sorteado al crear el personaje (systems/FairySystem.js). null = antiguo
+  fairyRole: { type: String, enum: [...FAIRY_ROLES, null], default: null },
+
   // Apariencia
   appearance: {
     body: { type: Number, default: 1, min: 1, max: 10 },

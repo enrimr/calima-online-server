@@ -7,6 +7,9 @@
  * Recoger objetos lo hace el cliente (los objetos del suelo los recoge el cliente); los montones del
  * servidor (ground_pickup) aceptan FAIRY_PICKUP_RANGE casillas si el jugador tiene hada.
  *
+ * Rol fijo por personaje (Character.fairyRole, sorteado al crearlo): 'attack' solo ataca, 'heal' solo
+ * cura y 'defense' protege (fairyShield: quita FAIRY_DEFENSE.ratio del daño de los monstruos). Las tres recogen.
+ *
  * Una ayuda por tick como mucho, con enfriamientos y valores bajos para no desequilibrar.
  * Al pasar de nivel 7 el hada se va: hasFairy() mira el nivel actual, así que deja de ayudar sola.
  */
@@ -18,6 +21,38 @@ export const FAIRY_HEAL = { threshold: 0.35, ratio: 0.2, min: 10, cooldownMs: 30
 export const FAIRY_ATTACK = { range: 4, hostileRange: 2, cooldownMs: 5000, lastAttackMs: 10000 };
 /** Pausa mínima entre dos ayudas cualesquiera (no cura y ataca a la vez) */
 export const FAIRY_ACTION_GAP_MS = 2000;
+
+export const FAIRY_ROLES = ['attack', 'defense', 'heal'];
+/** Defensa: quita un 30% del daño de cada golpe de monstruo (redondeado hacia arriba, mínimo 1 punto) */
+export const FAIRY_DEFENSE = { ratio: 0.3 };
+
+/** Sorteo equiprobable del rol (rand inyectable para los tests) */
+export function randomFairyRole(rand = Math.random) {
+  const i = Math.floor(rand() * FAIRY_ROLES.length);
+  return FAIRY_ROLES[Math.min(FAIRY_ROLES.length - 1, Math.max(0, i))];
+}
+
+export const isFairyRole = (r) => FAIRY_ROLES.includes(r);
+
+/** Personajes antiguos sin rol: se les sortea uno (y se marca para guardarlo). Devuelve el rol. */
+export function ensureFairyRole(character, rand = Math.random) {
+  if (!character) return null;
+  if (!isFairyRole(character.fairyRole)) {
+    character.fairyRole = randomFairyRole(rand);
+    character.markModified?.('fairyRole');
+  }
+  return character.fairyRole;
+}
+
+/** ¿Hace esta acción su hada? */
+export const fairyDoes = (player, role) => hasFairy(player) && player.fairyRole === role;
+
+/** Daño que llega tras la protección del hada de defensa (sin hada de defensa, el mismo) */
+export function fairyShield(player, damage) {
+  const d = Math.max(0, Math.floor(Number(damage) || 0));
+  if (d <= 0 || !fairyDoes(player, 'defense')) return d;
+  return d - Math.min(d, Math.max(1, Math.ceil(d * FAIRY_DEFENSE.ratio)));
+}
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -88,12 +123,12 @@ export class FairySystem {
     }
   }
 
-  /** Una ayuda como mucho: curar primero (si hace falta) y si no, atacar */
+  /** Una ayuda como mucho, según su rol: curar (heal) o atacar (attack). La defensa va en fairyShield */
   async help(socketId, player) {
     const now = this.now(), s = this.stateOf(socketId);
     if (now - s.lastAction < FAIRY_ACTION_GAP_MS) return null;
 
-    const heal = now - s.lastHeal >= FAIRY_HEAL.cooldownMs ? fairyHealAmount(player) : 0;
+    const heal = player.fairyRole === 'heal' && now - s.lastHeal >= FAIRY_HEAL.cooldownMs ? fairyHealAmount(player) : 0;
     if (heal > 0) {
       player.hp = Math.min(player.maxHp, player.hp + heal);
       s.lastHeal = s.lastAction = now;
@@ -102,7 +137,7 @@ export class FairySystem {
       return out;
     }
 
-    if (now - s.lastAttack < FAIRY_ATTACK.cooldownMs) return null;
+    if (player.fairyRole !== 'attack' || now - s.lastAttack < FAIRY_ATTACK.cooldownMs) return null;
     const targetId = chooseFairyTarget(socketId, player, this.npcManager.activeNPCs, now);
     if (!targetId) return null;
     const target = this.npcManager.activeNPCs.get(targetId);

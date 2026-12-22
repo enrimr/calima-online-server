@@ -12,6 +12,7 @@ import { EXTRA_MONSTER_TYPES, ANIMAL_TYPES, buildSpawnMaps, getMonsterLook, getL
 import { isHidden } from './Hiding.js';
 import { applyRest } from './RestedExp.js';
 import { nextPatrolStep } from './Patrol.js';
+import { fairyShield } from './FairySystem.js';
 
 class NPCManager {
   constructor(io) {
@@ -647,7 +648,9 @@ class NPCManager {
     const minHit = npcType.stats.minHit || 1;
     const maxHit = npcType.stats.maxHit || 5;
     const rawDamage = Math.floor(Math.random() * (maxHit - minHit + 1)) + minHit;
-    const damage = applyArmor(rawDamage, target.equipment, target.class);
+    const armored = applyArmor(rawDamage, target.equipment, target.class);
+    // Hada de defensa (novatos): para parte del golpe
+    const damage = fairyShield(target, armored);
     
     // El servidor lleva su propia vida del jugador (ver HealthValidator)
     if (typeof target.hp === 'number') target.hp = Math.max(0, target.hp - damage);
@@ -664,6 +667,7 @@ class NPCManager {
       instanceId,
       npcName: npcType.name,
       damage,
+      ...(armored > damage ? { fairyBlocked: armored - damage } : {}),
       timestamp: now
     });
     
@@ -707,7 +711,7 @@ class NPCManager {
       to: spot, windupMs: breath.windupMs
     });
     const strike = (data, t, hit) => {
-      const damage = hit ? applyArmor(breathDamage(npcType.npcTypeId, npcType.stats.minHit || 1, npcType.stats.maxHit || 5), t.equipment, t.class) : 0;
+      const damage = hit ? fairyShield(t, applyArmor(breathDamage(npcType.npcTypeId, npcType.stats.minHit || 1, npcType.stats.maxHit || 5), t.equipment, t.class)) : 0;
       if (hit && typeof t.hp === 'number') t.hp = Math.max(0, t.hp - damage);
       this.io.to(map).emit('npc_combat_action', {
         instanceId, npcName: npcType.name, targetSocketId: t.socketId || socketId, targetName: t.username,
