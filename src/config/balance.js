@@ -29,11 +29,11 @@ export const MONSTER_BALANCE = {
   10: { designLevel: 28, level: 28, hp: 870, minHit: 14, maxHit: 24, defense: 26, evasion: 14, experience: 2500, gold: 300, respawnTime: 60000, boss: true }, // Señor de la Guerra Orco
   13: { designLevel: 13, level: 13, hp: 230, minHit: 8,  maxHit: 13, defense: 8,  evasion: 22, experience: 210,  gold: 60,  respawnTime: 25000 }, // Monoloco (ágil: esquiva mucho)
   // Criaturas salvajes de los mapas (antes solo existían en local en el cliente web)
-  14: { designLevel: 1,  level: 2,  hp: 60,  minHit: 4,  maxHit: 7,  defense: 1,  evasion: 3,  experience: 15,  gold: 12,  respawnTime: 15000, wild: true }, // Slime
-  15: { designLevel: 7,  level: 7,  hp: 130, minHit: 5,  maxHit: 8,  defense: 4,  evasion: 18, experience: 70,  gold: 30,  respawnTime: 20000, wild: true }, // Murciélago (rápido, esquiva)
-  16: { designLevel: 11, level: 11, hp: 210, minHit: 8,  maxHit: 13, defense: 10, evasion: 6,  experience: 190, gold: 60,  respawnTime: 25000, wild: true }, // Oso Pardo
+  14: { designLevel: 1,  level: 2,  hp: 80,  minHit: 4,  maxHit: 7,  defense: 1,  evasion: 3,  experience: 15,  gold: 12,  respawnTime: 15000, wild: true }, // Slime
+  15: { designLevel: 7,  level: 7,  hp: 150, minHit: 5,  maxHit: 8,  defense: 4,  evasion: 18, experience: 70,  gold: 30,  respawnTime: 20000, wild: true }, // Murciélago (rápido, esquiva)
+  16: { designLevel: 11, level: 11, hp: 225, minHit: 8,  maxHit: 13, defense: 10, evasion: 6,  experience: 190, gold: 60,  respawnTime: 25000, wild: true }, // Oso Pardo
   17: { designLevel: 14, level: 14, hp: 260, minHit: 9,  maxHit: 14, defense: 12, evasion: 6,  experience: 250, gold: 70,  respawnTime: 30000, wild: true }, // Troll de las Cavernas
-  18: { designLevel: 16, level: 16, hp: 260, minHit: 8,  maxHit: 14, defense: 10, evasion: 16, experience: 250, gold: 60,  respawnTime: 30000, wild: true }, // Cabra Montesa
+  18: { designLevel: 16, level: 16, hp: 290, minHit: 8,  maxHit: 14, defense: 10, evasion: 16, experience: 250, gold: 60,  respawnTime: 30000, wild: true }, // Cabra Montesa
   19: { designLevel: 18, level: 18, hp: 310, minHit: 10, maxHit: 16, defense: 15, evasion: 8,  experience: 360, gold: 80,  respawnTime: 30000, wild: true }, // Troll
   20: { designLevel: 22, level: 22, hp: 380, minHit: 11, maxHit: 18, defense: 18, evasion: 10, experience: 480, gold: 90,  respawnTime: 35000, wild: true }, // Troll de Montaña
   21: { designLevel: 22, level: 23, hp: 370, minHit: 12, maxHit: 20, defense: 18, evasion: 8,  experience: 540, gold: 100, respawnTime: 40000, wild: true }, // Gigante de Montaña
