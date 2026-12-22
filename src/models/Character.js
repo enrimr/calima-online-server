@@ -62,6 +62,8 @@ const characterSchema = new mongoose.Schema({
   
   // Rol del hada de los novatos, sorteado al crear el personaje (systems/FairySystem.js). null = antiguo
   fairyRole: { type: String, enum: [...FAIRY_ROLES, null], default: null },
+  // Hada que tiene asignada en el poblado de las hadas (systems/FairyVillage.js). null = aún no ha ido
+  villageFairy: { type: Number, min: 0, default: null },
 
   // Apariencia
   appearance: {
