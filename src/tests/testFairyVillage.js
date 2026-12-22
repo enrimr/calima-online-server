@@ -57,4 +57,30 @@ assert.ok(glade.layers.base.flat().filter(v => v === 5).length >= 40, 'casas de 
 assert.ok(glade.portals.some(p => p.targetMap === 'elf_village'));
 assert.ok(elf.portals.some(p => p.targetMap === 'fairy_glade'));
 
+// También se entra andando: borde este de la aldea <-> borde oeste del claro, ambos alcanzables desde la llegada
+assert.strictEqual(elf.adjacentMaps.east, 'fairy_glade');
+assert.strictEqual(glade.adjacentMaps.west, 'elf_village');
+const WALK = new Set([0, 2, 8]);
+const reach = (m) => {
+    const b = m.layers.base, seen = new Set([`${m.playerSpawn.x},${m.playerSpawn.y}`]), q = [m.playerSpawn];
+    while (q.length) {
+        const { x, y } = q.pop();
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
+            if (b[ny]?.[nx] !== undefined && WALK.has(b[ny][nx]) && !seen.has(k)) { seen.add(k); q.push({ x: nx, y: ny }); }
+        }
+    }
+    return seen;
+};
+const elfReach = reach(elf), gladeReach = reach(glade);
+for (let y = 18; y <= 23; y++) {
+    assert.ok(elfReach.has(`59,${y}`) && elfReach.has(`58,${y}`), `salida este de la aldea en y=${y}`);
+    assert.ok(gladeReach.has(`0,${y}`) && gladeReach.has(`1,${y}`), `salida oeste del claro en y=${y}`);
+}
+const { getInstance: getMapManager } = await import('../systems/MapManager.js');
+const mm = getMapManager();
+await mm.loadAllMaps();
+assert.ok(mm.validateMapChange('elf_village', 59, 20, 'fairy_glade', 1, 20).valid, 'aldea -> claro andando');
+assert.ok(mm.validateMapChange('fairy_glade', 0, 20, 'elf_village', 58, 20).valid, 'claro -> aldea andando');
+
 console.log('✅ testFairyVillage OK');
