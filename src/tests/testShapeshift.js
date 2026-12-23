@@ -21,8 +21,8 @@ for (const [cls, s] of Object.entries(CLASS_START_STATS)) {
   assert.ok(classMaxStats('trampantojo', 30).maxHp < classMaxStats(cls, 30).maxHp, `menos vida a nivel 30 que ${cls}`);
   assert.strictEqual(classDamageTaken(cls), 1);
 }
-assert.strictEqual(classDamageTaken('shapeshifter'), 1.25);
-assert.strictEqual(applyArmor(20, {}, 'trampantojo'), 25);
+assert.strictEqual(classDamageTaken('shapeshifter'), 1.15);
+assert.strictEqual(applyArmor(20, {}, 'trampantojo'), 23);
 assert.strictEqual(applyArmor(20, {}, 'guerrero'), 20);
 assert.strictEqual(applyArmor(20, {}), 20, 'sin clase, como antes');
 

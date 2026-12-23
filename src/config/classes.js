@@ -38,14 +38,14 @@ export const CLASS_LEVEL_MODS = {
   druida:     { str: 1, dex: 1, int: 3, con: 1, cha: 2, hp: 8,  mana: 7 },
   trabajador: { str: 2, dex: 2, int: 1, con: 2, cha: 1, hp: 9,  mana: 3 },
   pirata:     { str: 2, dex: 2, int: 0, con: 2, cha: 1, hp: 9,  mana: 2 },
-  trampantojo: { str: 0, dex: 2, int: 2, con: 0, cha: 1, hp: 4,  mana: 5 }
+  trampantojo: { str: 0, dex: 2, int: 2, con: 1, cha: 1, hp: 7,  mana: 5 }
 };
 
 /**
- * Daño recibido según la clase (1 = normal). El Trampantojo recibe un 25% más:
+ * Daño recibido según la clase (1 = normal). El Trampantojo recibe un 15% más:
  * es la desventaja de poder transformarse.
  */
-export const CLASS_DAMAGE_TAKEN = { trampantojo: 1.25 };
+export const CLASS_DAMAGE_TAKEN = { trampantojo: 1.15 };
 
 /** Multiplicador de daño recibido de una clase */
 export function classDamageTaken(cls) {
