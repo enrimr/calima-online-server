@@ -83,4 +83,15 @@ await mm.loadAllMaps();
 assert.ok(mm.validateMapChange('elf_village', 59, 20, 'fairy_glade', 1, 20).valid, 'aldea -> claro andando');
 assert.ok(mm.validateMapChange('fairy_glade', 0, 20, 'elf_village', 58, 20).valid, 'claro -> aldea andando');
 
+// Casas como las de Ullathorpe: el servidor deja pisar el escalón, la puerta y el interior
+const doorCells = [];
+glade.layers.doors.forEach((row, y) => row.forEach((v, x) => { if (v) doorCells.push({ x, y }); }));
+assert.ok(doorCells.length >= 10, 'cada casa de hada tiene su puerta');
+for (const d of doorCells) {
+    assert.ok(mm.isWalkable('fairy_glade', d.x, d.y + 1), `escalón ${d.x},${d.y + 1}`);
+    assert.ok(mm.isWalkable('fairy_glade', d.x, d.y), `puerta ${d.x},${d.y}`);
+    assert.ok(mm.isWalkable('fairy_glade', d.x, d.y - 1), `entrada ${d.x},${d.y - 1}`);
+    assert.ok(!mm.isWalkable('fairy_glade', d.x - 1, d.y), `fachada junto a la puerta ${d.x - 1},${d.y}`);
+}
+
 console.log('✅ testFairyVillage OK');
