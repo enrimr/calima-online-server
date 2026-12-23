@@ -6,6 +6,9 @@ import { parseItemId, buildItemId, rollRarity, equipmentAffixes, baseItemId, AFF
 import { weaponBonus, armorReduction, MAX_ARMOR_REDUCTION } from '../config/balance.js';
 import NPCManagerModule from '../systems/NPCManager.js';
 
+// Fuera de temporada (en Navidad se añade la pieza navideña, ver testSeasonalLoot.js)
+const OFF = new Date(2026, 6, 1);
+
 // Todos los monstruos hostiles tienen detección y botín
 for (const t of EXTRA_MONSTER_TYPES) {
   assert.ok(MONSTER_LOOT[t.npcTypeId], `botín para ${t.name}`);
@@ -18,9 +21,9 @@ assert.strictEqual(getDetectionRange(999), DEFAULT_DETECTION_RANGE);
 assert.strictEqual(getDetectionRange(999, 5), 5);
 
 // rng = 0 => todo cae con la cantidad mínima; rng ~1 => nada
-const wolf = rollMonsterLoot(3, () => 0);
+const wolf = rollMonsterLoot(3, () => 0, OFF);
 assert.deepStrictEqual(wolf.map(i => i.itemId), ['PELT', 'FANG']);
-assert.deepStrictEqual(rollMonsterLoot(3, () => 0.999), []);
+assert.deepStrictEqual(rollMonsterLoot(3, () => 0.999, OFF), []);
 
 // dropNPCLoot: solo al socket del que remata
 const emitted = [];
@@ -28,7 +31,9 @@ const Mgr = NPCManagerModule.default || NPCManagerModule;
 const fake = Object.create(Mgr.prototype);
 fake.io = { to: (room) => ({ emit: (ev, data) => emitted.push({ room, ev, data }) }) };
 fake.activeNPCs = new Map([['i1', { instance: { position: { x: 1, y: 2, map: 'm' } }, npcType: { npcTypeId: 3, name: 'Lobo Salvaje' } }]]);
+process.env.SEASON = 'off'; // sin pieza navideña
 const items = await fake.dropNPCLoot('i1', 'sock-killer', () => 0);
+delete process.env.SEASON;
 assert.strictEqual(items.length, 2);
 assert.strictEqual(emitted.length, 1);
 assert.strictEqual(emitted[0].room, 'sock-killer');
@@ -62,10 +67,10 @@ assert.deepStrictEqual(await fake.dropNPCLoot('i1', null, () => 0), []);
   assert.strictEqual(armorReduction(eq), 8 + 4 + 3);
   assert.strictEqual(armorReduction({ a: 'ARMOR_PLATE_GOLD~L~def6', b: 'HELMET_GOLD~L~def6', c: 'SHIELD_IRON~L~def6' }), MAX_ARMOR_REDUCTION);
   // Botín: solo las armas/armaduras tiran rareza; una unidad por objeto
-  const drops = rollMonsterLoot(10, seq(0, 0.01, 0, 0.5, 0.9));
+  const drops = rollMonsterLoot(10, seq(0, 0.01, 0, 0.5, 0.9), OFF);
   assert(drops.length >= 1 && drops.every(d => d.amount === 1));
   assert(drops.some(d => d.rarity === 'legendary'), JSON.stringify(drops));
-  assert(rollMonsterLoot(3, () => 0).every(d => !d.itemId.includes('~')));
+  assert(rollMonsterLoot(3, () => 0, OFF).every(d => !d.itemId.includes('~')));
 }
 
 console.log('✅ testMonsterLoot OK');
