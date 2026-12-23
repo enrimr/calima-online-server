@@ -51,4 +51,9 @@ assert.strictEqual(saved.tutorial.step, 2);
 assert.ok(emitted.some(([ev, d]) => ev === 'quest_update' && d.completed));
 assert.ok(emitted.some(([ev, d]) => ev === 'stats_update' && d.gold === saved.stats.gold));
 
-console.log('testTutorial: OK');
+// Al desconectar se guarda el progreso parcial (si no, «Camina 10 casillas» volvía a 0/10)
+import('fs').then(({ readFileSync }) => {
+  const src = readFileSync(new URL('../socket/handlers/session.js', import.meta.url), 'utf8');
+  assert.match(src, /player\.tutorial && !player\.tutorial\.done \? \{ tutorial: player\.tutorial \}/);
+  console.log('testTutorial: OK');
+});

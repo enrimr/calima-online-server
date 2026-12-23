@@ -480,6 +480,9 @@ export default function registerSessionHandlers(socket, ctx) {
           'position.x': player.position.x,
           'position.y': player.position.y,
           'position.map': player.map,
+          // El progreso parcial de la misión solo vive en memoria: sin esto, al
+          // reconectar «Camina 10 casillas» volvía a 0/10
+          ...(player.tutorial && !player.tutorial.done ? { tutorial: player.tutorial } : {}),
           lastPlayed: new Date()
         });
 
