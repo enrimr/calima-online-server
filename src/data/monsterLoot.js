@@ -12,6 +12,7 @@
 
 import { WEAPON_BONUS, ARMOR_REDUCTION } from '../config/balance.js';
 import { rollRarity, parseItemId, RARITIES } from './itemRarity.js';
+import { rollSeasonalItem } from './seasonalLoot.js';
 
 /** Armas y armaduras (las que pueden salir con rareza) */
 export function isEquippable(itemId) {
@@ -70,9 +71,12 @@ export function getDetectionRange(npcTypeId, fallback) {
  * Tira el botín de un tipo de monstruo.
  * @returns {Array<{itemId: string, amount: number}>}
  */
-export function rollMonsterLoot(npcTypeId, rng = Math.random) {
+export function rollMonsterLoot(npcTypeId, rng = Math.random, date = new Date()) {
   const drops = [];
-  for (const e of MONSTER_LOOT[npcTypeId]?.loot || []) {
+  const loot = MONSTER_LOOT[npcTypeId]?.loot || [];
+  // Navidad: pieza de temporada (ver data/seasonalLoot.js), con su rareza como cualquier equipo
+  const seasonal = loot.length ? rollSeasonalItem(rng, date) : null;
+  for (const e of seasonal ? [...loot, L(seasonal, 1)] : loot) {
     if (rng() >= e.chance) continue;
     const amount = e.min + Math.floor(rng() * (e.max - e.min + 1));
     if (!isEquippable(e.item)) { drops.push({ itemId: e.item, amount }); continue; }
