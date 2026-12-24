@@ -77,4 +77,10 @@ assert.strictEqual(sanitizeShapeshiftState({ active: true, form: 'animal' }, { .
 assert.ok(SHAPESHIFT_ANIMALS.includes(sanitizeShapeshiftState({ active: true, form: 'animal' }, { ...tramp, map: 'no_existe' }, () => 0.5).animal), 'mapa sin animales: cualquiera');
 // Si cambia de mapa siendo un animal que allí no vive, se le asigna uno del mapa nuevo
 assert.strictEqual(sanitizeShapeshiftState({ active: true, form: 'animal' }, { ...tramp, map: 'dragon_isle', shapeshift: { form: 'animal', animal: 'cow' } }, () => 0).animal, 'lion');
+// 🪶 Alas: cualquier clase se convierte en pardela si lleva el objeto; sin él, nada
+const knight = { class: 'guerrero', map: 'fields_west' };
+assert.deepStrictEqual(sanitizeShapeshiftState({ active: true, form: 'animal', item: 'ALAS' }, knight, () => 0, { hasItem: true }), { form: 'animal', animal: 'pardela', item: 'ALAS' });
+assert.strictEqual(sanitizeShapeshiftState({ active: true, form: 'animal', item: 'ALAS' }, knight, () => 0, { hasItem: false }), null, 'sin alas en el inventario');
+assert.strictEqual(sanitizeShapeshiftState({ active: true, item: 'ALAS' }, { ...knight, isGhost: true }, () => 0, { hasItem: true }), null, 'fantasma');
+assert.ok(!SHAPESHIFT_ANIMALS.includes('pardela'), 'la pardela no sale al azar a los Trampantojos');
 console.log('✅ testShapeshift OK');
