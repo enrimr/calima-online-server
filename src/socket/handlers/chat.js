@@ -1,9 +1,17 @@
 // ===== CHAT: global, local, grupo y privado =====
 import { sanitizeChatMessage, CHAT_TYPES } from '../../systems/ChatSanitizer.js';
 import { hooks } from '../../mods/hooks.js';
+import { spellWordsMessage } from '../../systems/SpellRules.js';
 
 export default function registerChatHandlers(socket, ctx) {
   const { io, connectedPlayers, partySystem, tutorialEvent } = ctx;
+
+  // Palabras mágicas al lanzar un hechizo: a los demás jugadores del mapa (las ven sobre el lanzador)
+  socket.on('spell_words', (data) => {
+    const player = connectedPlayers.get(socket.id);
+    const msg = spellWordsMessage(player, socket.id, data);
+    if (msg && player.map) socket.to(player.map).emit('spell_words', msg);
+  });
 
   // Chat - Manejo completo de mensajes (Global, Local, Group, Private)
   socket.on('chat_message', (data) => {

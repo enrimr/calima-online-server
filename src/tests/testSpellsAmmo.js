@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { knowsSpell, mergeReportedSpells, checkCast, markCast, chargeSpell, STARTER_SPELLS } from '../systems/SpellRules.js';
+import { spellWordsMessage, SPELL_WORDS_INTERVAL_MS, knowsSpell, mergeReportedSpells, checkCast, markCast, chargeSpell, STARTER_SPELLS } from '../systems/SpellRules.js';
 import { useArrow, settleArrows, availableArrows, removeArrows, takePendingArrows, AMMO_GRACE_MS } from '../systems/Ammo.js';
 import { attackRange, outOfAttackRange } from '../systems/AttackRange.js';
 
@@ -23,6 +23,15 @@ assert.ok(m.changed);
 m = mergeReportedSpells({ stored: [{ spellId: 'FIREBALL', slot: 1 }], reported: [], inventoryBefore: [], inventoryAfter: [] });
 assert.deepEqual(m.spells.map(s => s.spellId), ['FIREBALL']);
 assert.ok(!m.changed);
+
+// --- Palabras mágicas (spell_words) ---
+const caster = {};
+assert.deepEqual(spellWordsMessage(caster, 's1', { spellId: 'HEAL_WOUNDS' }, 1000), { socketId: 's1', spellId: 'HEAL_WOUNDS' });
+assert.equal(spellWordsMessage(caster, 's1', { spellId: 'FIREBALL' }, 1100), null, 'anti-spam');
+assert.ok(spellWordsMessage(caster, 's1', { spellId: 'FIREBALL' }, 1000 + SPELL_WORDS_INTERVAL_MS));
+assert.equal(spellWordsMessage({}, 's1', { spellId: 'hola a todos' }), null, 'nunca texto libre');
+assert.equal(spellWordsMessage({}, 's1', { spellId: 'constructor' }), null);
+assert.equal(spellWordsMessage(null, 's1', { spellId: 'FIREBALL' }), null);
 
 // --- Enfriamiento ---
 const p = { characterId: 'c1' };
