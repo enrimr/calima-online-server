@@ -33,6 +33,22 @@ export function withStarterSpells(spells) {
 // Se acepta el lanzamiento si ha pasado este porcentaje del enfriamiento (latencia)
 export const COOLDOWN_SLACK = 0.8;
 
+// Palabras mágicas (spell_words): como mucho una cada este intervalo por jugador (anti-spam)
+export const SPELL_WORDS_INTERVAL_MS = 400;
+
+/**
+ * Valida un aviso de palabras mágicas. Solo se reenvía el id de un hechizo conocido del juego
+ * (nunca texto libre); el cliente saca de él las palabras y el color.
+ * @returns {{socketId, spellId}|null} mensaje a difundir al mapa o null si se descarta
+ */
+export function spellWordsMessage(player, socketId, data, now = Date.now()) {
+  const spellId = data?.spellId;
+  if (!player || typeof spellId !== 'string' || !Object.hasOwn(SPELL_RULES, spellId)) return null;
+  if (now - (player.lastSpellWordsAt || 0) < SPELL_WORDS_INTERVAL_MS) return null;
+  player.lastSpellWordsAt = now;
+  return { socketId, spellId };
+}
+
 const BOOK_PREFIX = 'SPELLBOOK_';
 export const spellBookFor = spellId => BOOK_PREFIX + spellId;
 
