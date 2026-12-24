@@ -53,9 +53,10 @@ export const HORSE_TAME_BASE_SKILL = 30;
  * Factor de raza sobre la skill mínima (appearance.race): 1 humano, 2 enano, 3 criatura,
  * 4 tritón, 5 gallotia. Las criaturas tienen afinidad con las bestias; a los enanos les cuesta más
  * con los caballos; el tritón, criatura del mar, se entiende peor con ellos; el gallotia, lagarto
- * de las islas, algo mejor.
+ * de las islas, algo mejor; 6 elfo, en armonía con la naturaleza, mejor; 7 orco, bruto, peor;
+ * 8 drago, gente-árbol que no se mueve con soltura, bastante peor.
  */
-export const HORSE_RACE_FACTOR = { 1: 1, 2: 1.25, 3: 0.75, 4: 1.15, 5: 0.9 };
+export const HORSE_RACE_FACTOR = { 1: 1, 2: 1.25, 3: 0.75, 4: 1.15, 5: 0.9, 6: 0.85, 7: 1.2, 8: 1.3 };
 
 /**
  * Clases que no pueden domar nada (claves del web, CLASS_SKILL_MODS): pirata, trampantojo,

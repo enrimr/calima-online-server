@@ -57,6 +57,11 @@
         "price": 2
       },
       {
+        "itemType": "ALAS",
+        "quantity": 3,
+        "price": 600
+      },
+      {
         "itemType": "CARPENTER_SAW",
         "quantity": 10,
         "price": 150

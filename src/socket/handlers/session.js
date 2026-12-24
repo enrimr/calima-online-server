@@ -9,7 +9,7 @@ import { addBoatItem, hasAnyVessel } from '../../systems/Boat.js';
 import { sanitizeWorkState } from '../../systems/WorkState.js';
 import { sanitizeMeditationState } from '../../systems/MeditationState.js';
 import { sanitizePoseState, poseAfterMove, sanitizeSwing, POSE_ITEMS, POSE_MISSING, poseItemsFor } from '../../systems/PoseState.js';
-import { sanitizeShapeshiftState, shapeshiftAfterMove } from '../../systems/ShapeshiftState.js';
+import { sanitizeShapeshiftState, shapeshiftAfterMove, shapeshiftItem } from '../../systems/ShapeshiftState.js';
 import { resolveOverlap } from '../../systems/SpawnPlacement.js';
 import { evictStaleSessions, isCurrentSession } from '../../systems/SessionTakeover.js';
 import { takePendingArrows, removeArrows } from '../../systems/Ammo.js';
@@ -106,7 +106,7 @@ export default function registerSessionHandlers(socket, ctx) {
       savedPosition.y = freeTile.y;
 
       // Mapear race de número a string para el cliente
-      const raceMap = { 1: 'human', 2: 'dwarf', 3: 'creature', 4: 'triton', 5: 'gallotia' };
+      const raceMap = { 1: 'human', 2: 'dwarf', 3: 'creature', 4: 'triton', 5: 'gallotia', 6: 'elf', 7: 'orc', 8: 'drago' };
       const raceString = character.appearance?.race ? raceMap[character.appearance.race] : 'human';
 
       // Guardar información del jugador conectado con apariencia, equipamiento, stats y estado
@@ -394,10 +394,22 @@ export default function registerSessionHandlers(socket, ctx) {
   });
 
   // 🎭 Trampantojo transformado en un animal al azar, árbol o piedra: los demás lo ven con esa forma
-  socket.on('shapeshift_state', (data) => {
+  // 🪶 También las Alas (objeto ALAS): cualquiera que las lleve se convierte en pardela
+  socket.on('shapeshift_state', async (data) => {
     const player = connectedPlayers.get(socket.id);
     if (!player || !player.map) return;
-    const shapeshift = sanitizeShapeshiftState(data, player);
+    const item = shapeshiftItem(data);
+    let hasItem = false;
+    if (item) {
+      try {
+        const character = await Character.findById(player.characterId).select('inventory').lean();
+        hasItem = !!character?.inventory?.some(i => String(i?.itemId || '').split('~')[0].toUpperCase() === item && (i.quantity ?? 1) > 0);
+      } catch { hasItem = false; }
+      if (connectedPlayers.get(socket.id) !== player) return;
+    }
+    const shapeshift = sanitizeShapeshiftState(data, player, Math.random, { hasItem });
+    // Pidió las Alas sin llevarlas: se le avisa para que vuelva a su forma también en su pantalla
+    if (item && !shapeshift) socket.emit('shapeshift_result', { socketId: socket.id, active: false, item, reason: 'no_item' });
     if (!shapeshift && !player.shapeshift) return;
     player.shapeshift = shapeshift;
     if (shapeshift?.animal) player.lastShapeshiftAnimal = shapeshift.animal;

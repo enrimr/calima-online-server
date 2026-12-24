@@ -408,6 +408,18 @@
     "sellPrice": 50,
     "description": "Pez raro que restaura 50 HP (vende: 50 oro)"
   },
+  "ALAS": {
+    "name": "Alas",
+    "icon": "🪶",
+    "stackable": false,
+    "maxStack": 1,
+    "sprite": "wool",
+    "type": "consumable",
+    "effect": "transform",
+    "reusable": true,
+    "sellPrice": 150,
+    "description": "Alas de pardela: úsalas para transformarte en pardela, el ave marina de Canarias; úsalas otra vez para volver a tu forma (vende: 150 oro)"
+  },
   "GOFIO": {
     "name": "Gofio",
     "icon": "🌾",
@@ -916,6 +928,68 @@
     "manaBonus": 10,
     "description": "Diadema de plata élfica (+5 defensa, +10 mana máximo)"
   },
+  "SANTA_SUIT": {
+    "name": "Traje de Papá Noel",
+    "icon": "🎅",
+    "stackable": false,
+    "maxStack": 1,
+    "sprite": "armorRobeLightBlue",
+    "type": "armor",
+    "slot": "body",
+    "defense": 12,
+    "manaBonus": 10,
+    "seasonal": "christmas",
+    "description": "Traje rojo con ribetes de armiño y cinturón con hebilla dorada. Objeto de Navidad (+12 defensa, +10 mana máximo)"
+  },
+  "SANTA_HAT": {
+    "name": "Gorro de Papá Noel",
+    "icon": "🎅",
+    "stackable": false,
+    "maxStack": 1,
+    "sprite": "helmetLight",
+    "type": "armor",
+    "slot": "head",
+    "defense": 5,
+    "manaBonus": 5,
+    "seasonal": "christmas",
+    "description": "Gorro rojo con borla blanca. Objeto de Navidad (+5 defensa, +5 mana máximo)"
+  },
+  "ELF_TUNIC": {
+    "name": "Túnica de Elfo Navideño",
+    "icon": "🧝",
+    "stackable": false,
+    "maxStack": 1,
+    "sprite": "armorLeather",
+    "type": "armor",
+    "slot": "body",
+    "defense": 14,
+    "seasonal": "christmas",
+    "description": "Túnica verde de los ayudantes del taller, con cinturón rojo. Objeto de Navidad (+14 defensa)"
+  },
+  "ELF_HAT": {
+    "name": "Gorro de Elfo",
+    "icon": "🧝",
+    "stackable": false,
+    "maxStack": 1,
+    "sprite": "helmetLight",
+    "type": "armor",
+    "slot": "head",
+    "defense": 6,
+    "seasonal": "christmas",
+    "description": "Gorro verde puntiagudo con cascabel. Objeto de Navidad (+6 defensa)"
+  },
+  "CANDY_CANE": {
+    "name": "Bastón de Caramelo",
+    "icon": "🍬",
+    "stackable": false,
+    "maxStack": 1,
+    "sprite": "sword",
+    "type": "weapon",
+    "slot": "weapon",
+    "damage": 18,
+    "seasonal": "christmas",
+    "description": "Maza de caramelo de menta, dura como el hierro y pegajosa. Objeto de Navidad (+18 daño de ataque)"
+  },
   "TEZEZE_MAHO": {
     "name": "Tezeze de Acebuche",
     "icon": "🪵",
@@ -1176,67 +1250,5 @@
     "defense": 18,
     "civilization": "francos",
     "description": "Escudo redondo de tilo con umbo de hierro en el centro, como los de los guerreros francos (+18 defensa)"
-  },
-  "SANTA_SUIT": {
-    "name": "Traje de Papá Noel",
-    "icon": "🎅",
-    "stackable": false,
-    "maxStack": 1,
-    "sprite": "armorRobeLightBlue",
-    "type": "armor",
-    "slot": "body",
-    "defense": 12,
-    "manaBonus": 10,
-    "seasonal": "christmas",
-    "description": "Traje rojo con ribetes de armiño y cinturón con hebilla dorada. Objeto de Navidad (+12 defensa, +10 mana máximo)"
-  },
-  "SANTA_HAT": {
-    "name": "Gorro de Papá Noel",
-    "icon": "🎅",
-    "stackable": false,
-    "maxStack": 1,
-    "sprite": "helmetLight",
-    "type": "armor",
-    "slot": "head",
-    "defense": 5,
-    "manaBonus": 5,
-    "seasonal": "christmas",
-    "description": "Gorro rojo con borla blanca. Objeto de Navidad (+5 defensa, +5 mana máximo)"
-  },
-  "ELF_TUNIC": {
-    "name": "Túnica de Elfo Navideño",
-    "icon": "🧝",
-    "stackable": false,
-    "maxStack": 1,
-    "sprite": "armorLeather",
-    "type": "armor",
-    "slot": "body",
-    "defense": 14,
-    "seasonal": "christmas",
-    "description": "Túnica verde de los ayudantes del taller, con cinturón rojo. Objeto de Navidad (+14 defensa)"
-  },
-  "ELF_HAT": {
-    "name": "Gorro de Elfo",
-    "icon": "🧝",
-    "stackable": false,
-    "maxStack": 1,
-    "sprite": "helmetLight",
-    "type": "armor",
-    "slot": "head",
-    "defense": 6,
-    "seasonal": "christmas",
-    "description": "Gorro verde puntiagudo con cascabel. Objeto de Navidad (+6 defensa)"
-  },
-  "CANDY_CANE": {
-    "name": "Bastón de Caramelo",
-    "icon": "🍬",
-    "stackable": false,
-    "maxStack": 1,
-    "sprite": "sword",
-    "type": "weapon",
-    "slot": "weapon",
-    "damage": 18,
-    "seasonal": "christmas",
-    "description": "Maza de caramelo de menta, dura como el hierro y pegajosa. Objeto de Navidad (+18 daño de ataque)"
   }
 }

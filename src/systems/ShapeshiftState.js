@@ -48,6 +48,18 @@ export function pickShapeshiftAnimal(rng = Math.random, previous = null, candida
   return pool[i];
 }
 
+/**
+ * 🪶 Objetos que transforman a cualquier jugador (no solo a los Trampantojos) en un animal fijo:
+ * las Alas lo convierten en pardela, el ave marina canaria. Solo animal (no andan como árbol o piedra).
+ */
+export const ITEM_FORMS = { ALAS: 'pardela' };
+
+/** ¿Pide la transformación de un objeto? (devuelve el id del objeto o null) */
+export function shapeshiftItem(data) {
+  const item = String(data?.item || '').toUpperCase();
+  return data?.active === true && ITEM_FORMS[item] ? item : null;
+}
+
 /** ¿Puede transformarse esta clase? (clave del servidor o alias del cliente) */
 export function canShapeshift(cls) {
   const c = String(cls || '').toLowerCase();
@@ -58,11 +70,17 @@ export function canShapeshift(cls) {
  * Valida lo que manda el cliente en 'shapeshift_state' ({ active, form }).
  * Si pide forma animal ('animal'; 'wolf' en clientes antiguos), el servidor elige el animal al azar;
  * entre los de su mapa; si ya era un animal de ese mapa se queda con él (p. ej. al reconectar).
+ * Con `data.item` ('ALAS') la forma la da el objeto, si `hasItem` (lo lleva en el inventario).
  * @param {Object|null} current - forma actual del jugador ({ form, animal })
  * @returns {{form:string, animal?:string}|null} null si vuelve a su forma normal, la forma no existe o no puede transformarse
  */
-export function sanitizeShapeshiftState(data, player = {}, rng = Math.random) {
+export function sanitizeShapeshiftState(data, player = {}, rng = Math.random, { hasItem = false } = {}) {
   if (!data || data.active !== true) return null;
+  const item = shapeshiftItem(data);
+  if (item) { // Alas: pardela para cualquiera que lleve el objeto (lo comprueba session.js en el inventario)
+    if (!hasItem || player.isGhost || player.isAlive === false) return null;
+    return { form: 'animal', animal: ITEM_FORMS[item], item };
+  }
   if (!canShapeshift(player.class) || player.isGhost || player.isAlive === false) return null;
   let form = String(data.form || '');
   if (form === 'wolf') form = 'animal';
