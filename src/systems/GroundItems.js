@@ -82,6 +82,11 @@ export class GroundItems {
   }
 }
 
+/** ¿Lo ha tirado (ground_drop) este personaje? El botín de monstruos y lo que suelta un muerto no cuenta */
+export function isThrownBy(d, characterId) {
+  return !!d?.thrownBy && characterId != null && d.thrownBy === String(characterId);
+}
+
 /** Lo que ven los clientes */
 export function publicDrop(d) {
   return { dropId: d.dropId, itemId: d.itemId, qty: d.qty, map: d.map, x: d.x, y: d.y, at: d.at };

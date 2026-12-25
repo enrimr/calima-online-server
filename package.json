@@ -73,7 +73,8 @@
     "test:sessiontakeover": "node src/tests/testSessionTakeover.js",
     "test:sea": "node src/tests/testSeaCreatures.js",
     "test:groundloot": "node src/tests/testMonsterGroundLoot.js",
-    "test:golddrops": "node src/tests/testGoldDrops.js"
+    "test:golddrops": "node src/tests/testGoldDrops.js",
+    "test:fairyowndrops": "node src/tests/testFairyOwnDrops.js"
   },
   "keywords": [
     "mmorpg",

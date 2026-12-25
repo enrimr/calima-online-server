@@ -136,7 +136,7 @@ import registerCharacterHandlers from './socket/handlers/character.js';
 import registerCombatHandlers from './socket/handlers/combat.js';
 import registerEconomyHandlers from './socket/handlers/economy.js';
 import registerFairyVillageHandlers from './socket/handlers/fairyVillage.js';
-import { GroundItems, publicDrop } from './systems/GroundItems.js';
+import { GroundItems, publicDrop, isThrownBy } from './systems/GroundItems.js';
 import { startNeighborView } from './systems/NeighborView.js';
 import { collectNewDeaths, processDeath, DEATH_CHECK_MS } from './systems/PlayerDeath.js';
 import registerPartyTradeHandlers from './socket/handlers/partyTrade.js';
@@ -521,7 +521,10 @@ const neighborView = startNeighborView({
   itemsInMap: (id) => groundItems.list(id)
 });
 function sendGroundState(socket, map) {
-  socket.emit('ground_items', { map, items: groundItems.list(map) });
+  // Los que tiró él van marcados (mine): su hada no los recoge
+  const me = connectedPlayers.get(socket.id)?.characterId;
+  const items = groundItems.list(map, { raw: true }).map((d) => (isThrownBy(d, me) ? { ...publicDrop(d), mine: true } : publicDrop(d)));
+  socket.emit('ground_items', { map, items });
   neighborView.sendTo(socket, map);
 }
 // Los caducados desaparecen para todos los del mapa
