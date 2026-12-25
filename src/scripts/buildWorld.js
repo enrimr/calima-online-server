@@ -49,6 +49,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { BONFIRES } from '../data/bonfires.js';
+import { QUEST_GIVERS, SIDE_QUESTS } from '../data/sideQuests.js';
 import { applyCanaryFlora } from '../data/canaryFlora.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1054,6 +1055,32 @@ function placeBonfires(out) {
   }
 }
 
+/**
+ * Dadores de misiones secundarias (data/sideQuests.js): NPC `quest_giver` colocado igual que las
+ * hogueras, con la lista de misiones que ofrece.
+ */
+function placeQuestGivers(out) {
+  for (const g of QUEST_GIVERS) {
+    const map = out[g.map];
+    if (!map) throw new Error(`Dador ${g.id}: no existe el mapa ${g.map}`);
+    const reach = reachableFrom(map.layers.base, map.playerSpawn);
+    const others = map.npcs.filter(n => n.id !== g.id);
+    const taken = [...map.portals, ...others, map.playerSpawn];
+    const free = (x, y) => x >= 3 && y >= 3 && x <= W - 4 && y <= H - 4 && reach.has(`${x},${y}`)
+      && taken.every(p => Math.abs(p.x - x) + Math.abs(p.y - y) > 2);
+    let best = null;
+    for (let r = 0; r < Math.max(W, H) && !best; r++) {
+      for (let dy = -r; dy <= r && !best; dy++) for (let dx = -r; dx <= r && !best; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        if (free(g.near[0] + dx, g.near[1] + dy)) best = { x: g.near[0] + dx, y: g.near[1] + dy };
+      }
+    }
+    if (!best) throw new Error(`Dador ${g.id}: no hay sitio en ${g.map}`);
+    const quests = SIDE_QUESTS.filter(q => q.giverId === g.id).map(q => q.id);
+    map.npcs = [...others, { type: 'quest_giver', id: g.id, x: best.x, y: best.y, name: g.name, quests }];
+  }
+}
+
 function serialize(map) {
   // Compact rows so each grid line stays readable in diffs
   const json = JSON.stringify(map, (k, v) => (Array.isArray(v) && v.length === W && typeof v[0] === 'number' ? `@@${v.join(',')}@@` : v), 2);
@@ -1065,6 +1092,7 @@ function main() {
   for (const [id, def] of Object.entries(WORLD)) out[id] = buildMap(id, def);
   openSharedEdges(out);
   placeBonfires(out);
+  placeQuestGivers(out);
   for (const [id, map] of Object.entries(out)) applyCanaryFlora(id, map.layers.base);
   const dirs = [MAPS_DIR, ...process.argv.slice(2).map(p => path.resolve(p))];
   for (const dir of dirs) {

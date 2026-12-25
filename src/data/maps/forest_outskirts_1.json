@@ -186,6 +186,16 @@
       "x": 31,
       "y": 19,
       "name": "Hoguera del Sendero"
+    },
+    {
+      "type": "quest_giver",
+      "id": "quest_giver_guayre",
+      "x": 26,
+      "y": 22,
+      "name": "Leñador Guayre",
+      "quests": [
+        "sq_outskirts_wolves"
+      ]
     }
   ],
   "adjacentMaps": {

@@ -299,6 +299,16 @@
       "dialogue": {
         "greeting": "Bienvenido al templo de Ullathorpe. ¿Necesitas resucitar?"
       }
+    },
+    {
+      "type": "quest_giver",
+      "id": "quest_giver_candelaria",
+      "x": 26,
+      "y": 16,
+      "name": "Abuela Candelaria",
+      "quests": [
+        "sq_goblin_ears"
+      ]
     }
   ],
   "playerSpawn": {

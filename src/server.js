@@ -125,6 +125,7 @@ import { loadBranding } from './config/branding.js';
 import { hooks } from './mods/hooks.js';
 import { PvpEvent } from './systems/PvpEvent.js';
 import { recordTutorialEvent } from './systems/Tutorial.js';
+import { recordSideQuestKill } from './systems/SideQuests.js';
 import { reconcileInventory, newLedger, grantCredits } from './systems/ItemLedger.js';
 import { SkillAccrual, PET_HIT_TAMING_EXP, PET_HURT_TAMING_EXP } from './systems/SkillTraining.js';
 import { MerchantStock, gainSkillExp } from './systems/Economy.js';
@@ -139,6 +140,7 @@ import { GroundItems, publicDrop } from './systems/GroundItems.js';
 import { collectNewDeaths, processDeath, DEATH_CHECK_MS } from './systems/PlayerDeath.js';
 import registerPartyTradeHandlers from './socket/handlers/partyTrade.js';
 import registerBankHandlers from './socket/handlers/bank.js';
+import registerQuestHandlers from './socket/handlers/quests.js';
 import { ResourceNodeIndex } from './systems/ResourceNodes.js';
 import { FairySystem, FAIRY_TICK_MS } from './systems/FairySystem.js';
 import { PetSystem } from './systems/PetSystem.js';
@@ -287,7 +289,13 @@ function tutorialEvent(socketId, event, amount = 1) {
   return recordTutorialEvent({ io, Character, player, socketId }, event, amount)
     .catch(err => console.error('Error en tutorial:', err));
 }
-npcManager.onNPCKillReward = (socketId) => tutorialEvent(socketId, 'kill');
+npcManager.onNPCKillReward = (socketId, npcTypeId) => {
+  tutorialEvent(socketId, 'kill');
+  // Misiones secundarias de los NPC dadores (systems/SideQuests.js)
+  const player = connectedPlayers.get(socketId);
+  recordSideQuestKill({ io, Character, player, socketId }, npcTypeId)
+    .catch(err => console.error('Error en misiones secundarias:', err));
+};
 
 // ===== GRUPOS, COMERCIO Y BANCO =====
 const emitTo = (sid, ev, data) => io.to(sid).emit(ev, data);
@@ -561,7 +569,8 @@ const handlerGroups = [
   registerEconomyHandlers,    // embarcaciones, herrería, tiendas, fabricación, recolección
   registerPartyTradeHandlers, // grupos y comercio entre jugadores
   registerBankHandlers,       // banco
-  registerFairyVillageHandlers // poblado de las hadas
+  registerFairyVillageHandlers, // poblado de las hadas
+  registerQuestHandlers        // misiones secundarias de los NPC dadores
 ];
 
 io.on('connection', (socket) => {

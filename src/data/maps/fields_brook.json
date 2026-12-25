@@ -186,6 +186,16 @@
       "x": 26,
       "y": 18,
       "name": "Hoguera del Arroyo"
+    },
+    {
+      "type": "quest_giver",
+      "id": "quest_giver_benito",
+      "x": 22,
+      "y": 14,
+      "name": "Pastor Benito",
+      "quests": [
+        "sq_brook_slimes"
+      ]
     }
   ],
   "adjacentMaps": {
