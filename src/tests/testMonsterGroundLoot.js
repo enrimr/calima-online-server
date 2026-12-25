@@ -30,19 +30,19 @@ let looted = false;
 mgr.onLoot = () => { looted = true; };
 mgr.activeNPCs = new Map([['w1', { instance: { position: { x: 5, y: 7, map: 'bosque' } }, npcType: { npcTypeId: 3, name: 'Lobo Salvaje' } }]]);
 const items = await mgr.dropNPCLoot('w1', 'sock-killer', () => 0);
-assert.deepStrictEqual(items.map(i => i.itemId), ['PELT', 'FANG']);
+assert.deepStrictEqual(items.map(i => i.itemId), ['PELT', 'FANG', 'GOLD'], 'con rng 0 también suelta oro extra');
 assert.strictEqual(looted, false, 'ya no se acredita al inventario');
 const ground = mgr.groundItems.list('bosque');
-assert.strictEqual(ground.length, 2);
+assert.strictEqual(ground.length, 3);
 assert.ok(ground.every(d => Math.abs(d.x - 5) <= 1 && Math.abs(d.y - 7) <= 1));
 assert.deepStrictEqual([ground[0].itemId, ground[0].x, ground[0].y], ['PELT', 5, 7]);
 const added = emitted.filter(e => e.ev === 'ground_item_added');
-assert.strictEqual(added.length, 2);
+assert.strictEqual(added.length, 3);
 assert.ok(added.every(e => e.room === 'bosque'));
 const notice = emitted.find(e => e.ev === 'npc_loot_dropped');
 assert.strictEqual(notice.room, 'sock-killer');
 assert.strictEqual(notice.data.onGround, true);
-assert.strictEqual(notice.data.drops.length, 2);
+assert.strictEqual(notice.data.drops.length, 3);
 
 // Recoger: pasa al inventario y se quita del suelo
 const pelt = ground.find(d => d.itemId === 'PELT');
