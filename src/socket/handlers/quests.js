@@ -1,10 +1,10 @@
 // ===== MISIONES SECUNDARIAS: aceptar y cobrar junto al NPC dador. Ver systems/SideQuests.js =====
 import {
   acceptSideQuest, turnInSideQuest, getSideQuest, findNearbyQuestGiver,
-  grantSideQuestReward, sideQuestsSnapshot
+  grantSideQuestReward, sideQuestsSnapshot, consumeQuestItems
 } from '../../systems/SideQuests.js';
 
-export default function registerQuestHandlers(socket, { characterAction, mapManager, syncInventory }) {
+export default function registerQuestHandlers(socket, { characterAction, mapManager, syncInventory, acceptReportedInventory }) {
   const fail = (questId, reason) => socket.emit('side_quest_result', { success: false, questId, reason });
 
   // Hay que estar junto al dador de esa misión
@@ -27,14 +27,24 @@ export default function registerQuestHandlers(socket, { characterAction, mapMana
     character.markModified('sideQuests');
     return () => {
       socket.emit('side_quest_result', { success: true, action: 'accepted', questId: quest.id, name: quest.name });
-      socket.emit('side_quests_update', sideQuestsSnapshot(r.state));
+      socket.emit('side_quests_update', sideQuestsSnapshot(r.state, character.inventory));
     };
   }, { before: nearGiver, onError: () => fail(null, 'Error del servidor') }));
 
-  socket.on('side_quest_turn_in', characterAction('side_quest_turn_in', async ({ player, character, pre: quest }) => {
-    const r = turnInSideQuest(player.sideQuests, quest.id);
-    if (!r.ok) return fail(quest.id, r.reason);
-    const { exp, lostItems } = grantSideQuestReward(character, quest.reward);
+  socket.on('side_quest_turn_in', characterAction('side_quest_turn_in', async ({ player, character, data, pre: quest }) => {
+    const collect = quest.objective.event === 'collect';
+    // Misión de reunir objetos: se parte del inventario más reciente que reporta el cliente (como tame_npc)
+    if (collect && acceptReportedInventory) acceptReportedInventory(socket, player, character, data?.inventory);
+    const r = turnInSideQuest(player.sideQuests, quest.id, character.inventory, character.equipment);
+    if (!r.ok) {
+      if (collect) syncInventory(socket.id, character);
+      return fail(quest.id, r.reason);
+    }
+    if (collect) {
+      consumeQuestItems(character.inventory, quest.objective.itemId, quest.objective.count);
+      character.markModified('inventory');
+    }
+    const { exp, lostItems, skillPoints } = grantSideQuestReward(character, quest.reward);
     // En memoria antes de guardar: un segundo «cobrar» seguido ya ve la misión cobrada
     player.sideQuests = r.state;
     character.sideQuests = r.state;
@@ -64,12 +74,14 @@ export default function registerQuestHandlers(socket, { characterAction, mapMana
         experience: exp.currentExp, expForNext: exp.expForNext,
         gold: character.stats.gold, level: exp.currentLevel
       });
-      if (quest.reward.items?.length) syncInventory(socket.id, character);
+      if (quest.reward.items?.length || collect) syncInventory(socket.id, character);
       socket.emit('side_quest_result', {
         success: true, action: 'completed', questId: quest.id, name: quest.name,
-        reward: quest.reward, lostItems
+        reward: quest.reward, lostItems,
+        ...(quest.reward.skillPoints ? { skillPoints } : {}),
+        ...(collect ? { consumed: { itemId: quest.objective.itemId, quantity: quest.objective.count } } : {})
       });
-      socket.emit('side_quests_update', sideQuestsSnapshot(r.state));
+      socket.emit('side_quests_update', sideQuestsSnapshot(r.state, character.inventory));
     };
   }, { before: nearGiver, onError: () => fail(null, 'Error del servidor') }));
 }

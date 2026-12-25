@@ -194,7 +194,8 @@
       "y": 22,
       "name": "Leñador Guayre",
       "quests": [
-        "sq_outskirts_wolves"
+        "sq_outskirts_wolves",
+        "sq_wolf_pelts"
       ]
     }
   ],

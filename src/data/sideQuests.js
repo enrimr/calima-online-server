@@ -8,7 +8,10 @@
  *
  * objective.event 'kill': derrotar `count` monstruos cuyo npcTypeId esté en `npcTypeIds`
  * (vacío = cualquiera). Ver data/onlineSpawns.js para los ids (1 goblin, 3 lobo, 14 babosa...).
- * reward: { gold, experience, items: [{ itemId, quantity }] } (itemId = ITEM_TYPES de la web).
+ * objective.event 'collect': reunir `count` unidades de `itemId` en el inventario. El progreso sale
+ * del inventario (no se guarda) y al canjear la misión se consumen esas unidades.
+ * reward: { gold, experience, skillPoints, items: [{ itemId, quantity }] } (itemId = ITEM_TYPES de la web).
+ * skillPoints: puntos de habilidad sin gastar (los mismos que da subir de nivel).
  * repeatable: si es true, tras cobrarla vuelve a estar disponible.
  */
 export const QUEST_GIVERS = [
@@ -53,5 +56,17 @@ export const SIDE_QUESTS = [
     doneText: 'Ya puedo talar tranquilo. Si vuelven, sabré a quién llamar.',
     objective: { event: 'kill', npcTypeIds: [3, 5], count: 4, label: 'Lobos derrotados' },
     reward: { gold: 150, experience: 100, items: [{ itemId: 'POTION_RED', quantity: 2 }] }
+  },
+  {
+    id: 'sq_wolf_pelts',
+    giverId: 'quest_giver_guayre',
+    name: 'Pieles para el invierno',
+    intro: 'El invierno en la cumbre es duro y mi choza está llena de rendijas. Si me traes cinco pieles de lobo, te enseñaré los trucos que aprendí en el monte.',
+    description: 'Reúne 5 pieles (las sueltan los lobos de las afueras del bosque) y llévaselas a Guayre.',
+    readyText: '¡Cinco pieles buenas! Dámelas y te cuento lo que sé del monte.',
+    activeText: 'Los lobos de entre los pinos dejan buenas pieles. Tráeme cinco.',
+    doneText: 'Ya tengo la choza bien abrigada. Que te aprovechen esos trucos.',
+    objective: { event: 'collect', itemId: 'PELT', count: 5, label: 'Pieles reunidas' },
+    reward: { gold: 20, skillPoints: 3 }
   }
 ];
