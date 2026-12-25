@@ -59,6 +59,7 @@
     "test:ledger": "node src/tests/testItemLedger.js",
     "test:economy": "node src/tests/testEconomy.js",
     "test:attackrange": "node src/tests/testAttackRange.js",
+    "test:crossborder": "node src/tests/testCrossBorderInteraction.js",
     "test:attacktype": "node src/tests/testAttackType.js",
     "test:spells": "node src/tests/testSpellsAmmo.js",
     "test:pvpevent": "node src/tests/testPvpEvent.js",
