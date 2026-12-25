@@ -1582,6 +1582,11 @@ class NPCManager {
   }
 
   async getNPCsInMap(mapId) {
+    return this.npcsInMapSync(mapId);
+  }
+
+  /** NPCs vivos del mapa (síncrono: lo usa la vista de mapas contiguos en cada tick) */
+  npcsInMapSync(mapId) {
     const npcsInMap = [];
     
     for (const [instanceId, npcData] of this.activeNPCs) {

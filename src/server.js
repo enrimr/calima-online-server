@@ -137,6 +137,7 @@ import registerCombatHandlers from './socket/handlers/combat.js';
 import registerEconomyHandlers from './socket/handlers/economy.js';
 import registerFairyVillageHandlers from './socket/handlers/fairyVillage.js';
 import { GroundItems, publicDrop } from './systems/GroundItems.js';
+import { startNeighborView } from './systems/NeighborView.js';
 import { collectNewDeaths, processDeath, DEATH_CHECK_MS } from './systems/PlayerDeath.js';
 import registerPartyTradeHandlers from './socket/handlers/partyTrade.js';
 import registerBankHandlers from './socket/handlers/bank.js';
@@ -511,8 +512,17 @@ function sendDoorsState(socket, map) {
 const groundItems = new GroundItems();
 // El botín de los monstruos cae al suelo (NPCManager.dropNPCLoot); se recoge con ground_pickup
 npcManager.groundItems = groundItems;
+// Mundo continuo: lo que hay junto al borde en los mapas contiguos (solo para verlo)
+const neighborView = startNeighborView({
+  io, connectedPlayers,
+  getMap: (id) => mapManager.getMap(id),
+  playersInMap: (id) => getPlayersInMap(id),
+  npcsInMap: (id) => npcManager.npcsInMapSync(id),
+  itemsInMap: (id) => groundItems.list(id)
+});
 function sendGroundState(socket, map) {
   socket.emit('ground_items', { map, items: groundItems.list(map) });
+  neighborView.sendTo(socket, map);
 }
 // Los caducados desaparecen para todos los del mapa
 setInterval(() => {
