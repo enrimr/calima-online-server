@@ -126,7 +126,7 @@ import { hooks } from './mods/hooks.js';
 import { PvpEvent } from './systems/PvpEvent.js';
 import { recordTutorialEvent } from './systems/Tutorial.js';
 import { recordSideQuestKill } from './systems/SideQuests.js';
-import { reconcileInventory, newLedger, grantCredits } from './systems/ItemLedger.js';
+import { reconcileInventory, newLedger } from './systems/ItemLedger.js';
 import { SkillAccrual, PET_HIT_TAMING_EXP, PET_HURT_TAMING_EXP } from './systems/SkillTraining.js';
 import { MerchantStock, gainSkillExp } from './systems/Economy.js';
 import { createCharacterAction, createSocketQueue } from './socket/characterAction.js';
@@ -360,8 +360,6 @@ function flushSkillAccrual(socketId, player = connectedPlayers.get(socketId)) {
 petSystem.onPetCombat = (ownerSocketId, hit) => accrueSkill(ownerSocketId, 'TAMING', hit ? PET_HIT_TAMING_EXP : PET_HURT_TAMING_EXP);
 
 const ledgerOf = player => (player.itemLedger ||= newLedger());
-// El botín que rueda el servidor es lo único que el cliente puede añadirse "gratis" (ver ItemLedger)
-npcManager.onLoot = (sid, items) => { const p = connectedPlayers.get(sid); if (p) grantCredits(ledgerOf(p), items); };
 
 /**
  * Inventario que reporta el cliente: se aceptan bajadas, pero cada objeto nuevo tiene que ser un crédito
@@ -511,6 +509,8 @@ function sendDoorsState(socket, map) {
 
 // Objetos tirados al suelo, compartidos por todo el mapa
 const groundItems = new GroundItems();
+// El botín de los monstruos cae al suelo (NPCManager.dropNPCLoot); se recoge con ground_pickup
+npcManager.groundItems = groundItems;
 function sendGroundState(socket, map) {
   socket.emit('ground_items', { map, items: groundItems.list(map) });
 }
