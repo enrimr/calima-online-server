@@ -1046,7 +1046,7 @@ class NPCManager {
       });
       console.log(`    ✅ Evento npc_reward enviado`);
       // Progreso de la misión de bienvenida (lo conecta server.js)
-      if (this.onNPCKillReward) this.onNPCKillReward(reward.playerId);
+      if (this.onNPCKillReward) this.onNPCKillReward(reward.playerId, npcType.npcTypeId);
       
       console.log(`💰 ${reward.playerName} recibió ${reward.experience} EXP y ${reward.gold} oro (killer: ${reward.wasKiller})`);
     }

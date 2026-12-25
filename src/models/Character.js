@@ -226,6 +226,9 @@ const characterSchema = new mongoose.Schema({
     distanceTraveled: { type: Number, default: 0 }
   },
   
+  // Misiones secundarias de los NPC dadores (ver systems/SideQuests.js): { [questId]: { status, progress, completions } }
+  sideQuests: { type: mongoose.Schema.Types.Mixed, default: {} },
+
   // Misión de bienvenida «Primeros pasos» (ver systems/Tutorial.js)
   tutorial: {
     step: { type: Number, default: 0 },

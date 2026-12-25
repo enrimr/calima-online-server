@@ -2,6 +2,7 @@
 import { withStarterSpells } from '../../systems/SpellRules.js';
 import { hooks } from '../../mods/hooks.js';
 import { GAME_CONFIG } from '../../config/gameConfig.js';
+import { normalizeSideQuests, sideQuestsSnapshot } from '../../systems/SideQuests.js';
 import { TUTORIAL_QUEST, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from '../../systems/Tutorial.js';
 import { ensureFairyRole } from '../../systems/FairySystem.js';
 import { ensureSkillPoints, SAIL_SKILL_EXP } from '../../systems/SkillTraining.js';
@@ -135,6 +136,7 @@ export default function registerSessionHandlers(socket, ctx) {
       };
 
       playerData.tutorial = normalizeTutorialState(character.tutorial);
+      playerData.sideQuests = normalizeSideQuests(character.sideQuests);
       // Personajes veteranos (anteriores a la misión) no la empiezan
       if (playerData.tutorial.step === 0 && playerData.tutorial.progress === 0 && (character.stats.level || 1) >= 5) {
         playerData.tutorial = { step: TUTORIAL_QUEST.steps.length, progress: 0, done: true };
@@ -188,6 +190,7 @@ export default function registerSessionHandlers(socket, ctx) {
       // Notificar al jugador que se unió exitosamente
       socket.emit('game_joined', gameJoinedData);
       socket.emit('quest_update', tutorialSnapshot(playerData.tutorial));
+      socket.emit('side_quests_update', sideQuestsSnapshot(playerData.sideQuests));
       socket.emit('rest_update', { restExp: rest.restExp, restCap: rest.cap, gained: rest.gained });
       if (pvpEvent.isActive()) socket.emit('pvp_event', pvpEvent.status());
       // Skills guardadas: las sube solo el servidor, la web copia estas
