@@ -86,3 +86,24 @@ export class GroundItems {
 export function publicDrop(d) {
   return { dropId: d.dropId, itemId: d.itemId, qty: d.qty, map: d.map, x: d.x, y: d.y, at: d.at };
 }
+
+/**
+ * Reparte el botín de un monstruo por el suelo: el primer objeto en la casilla donde murió y el resto
+ * en casillas pisables de alrededor (radio 1; si no hay, en la misma casilla).
+ * @returns {Array<{itemId, qty, map, x, y}>}
+ */
+export function scatterLoot({ items, map, x, y, isWalkable = () => true, rnd = Math.random }) {
+  const out = [];
+  for (const it of items || []) {
+    const qty = Math.floor(Number(it?.amount ?? it?.qty ?? it?.quantity) || 0);
+    if (!it?.itemId || qty <= 0) continue;
+    let px = x, py = y;
+    if (out.length > 0) {
+      const dx = Math.floor(rnd() * 3) - 1;
+      const dy = Math.floor(rnd() * 3) - 1;
+      if (isWalkable(map, x + dx, y + dy)) { px = x + dx; py = y + dy; }
+    }
+    out.push({ itemId: it.itemId, qty, map, x: px, y: py });
+  }
+  return out;
+}

@@ -209,3 +209,19 @@ export async function recordSideQuestKill({ io, Character, player, socketId }, n
   }
   return result;
 }
+
+/**
+ * Al recoger `itemId` del suelo: datos de side_quests_update si avanza alguna misión 'collect' en curso
+ * (progreso contado con el inventario de después), o null si no afecta a ninguna.
+ */
+export function collectPickupUpdate(state, itemId, inventory) {
+  const s = normalizeSideQuests(state);
+  const hit = SIDE_QUESTS.filter(q => isCollect(q) && q.objective.itemId === itemId && questStatus(s, q.id) === 'active');
+  if (!hit.length) return null;
+  const snap = sideQuestsSnapshot(s, inventory);
+  return {
+    ...snap,
+    progressed: hit.map(q => q.id),
+    ready: hit.filter(q => snap.quests.find(x => x.id === q.id)?.status === 'ready').map(q => q.id)
+  };
+}

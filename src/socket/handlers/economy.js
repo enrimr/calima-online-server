@@ -4,6 +4,7 @@
 import { shopBuy, shopSell, shopsNear, craftItem, gatherAttempt, GatherNodes, tradingExp } from '../../systems/Economy.js';
 import { smithCraft, gainSmithingExp, dropSmelted, pickupSmelted } from '../../systems/Smithing.js';
 import { publicDrop } from '../../systems/GroundItems.js';
+import { collectPickupUpdate } from '../../systems/SideQuests.js';
 import { hasFairy, FAIRY_PICKUP_RANGE } from '../../systems/FairySystem.js';
 import { consumeWood, checkVesselRequirements, addBoatItem, hasAnyVessel, isVessel, VESSELS, BOAT_ITEM } from '../../systems/Boat.js';
 
@@ -223,6 +224,9 @@ export default function registerEconomyHandlers(socket, ctx) {
       lockInventory(player);
       socket.emit('ground_picked', { dropId, itemId: drop.itemId, qty: drop.qty, inventory: r.inventory });
       socket.to(drop.map).emit('ground_item_removed', { dropId, map: drop.map, by: socket.id });
+      // Misiones de coleccionar (p. ej. pieles del Leñador): cuenta lo recogido del suelo
+      const quests = player.sideQuests ? collectPickupUpdate(player.sideQuests, drop.itemId, r.inventory) : null;
+      if (quests) socket.emit('side_quests_update', quests);
     };
   }, {
     onError: () => { if (claimed) groundItems.restore(claimed); claimed = null; }

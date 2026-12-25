@@ -7,6 +7,7 @@ import { MONSTER_BALANCE, applyMonsterBalance, applyArmor, DRAGON_BREATH, canBre
 import { v4 as uuidv4 } from 'uuid';
 import { equipmentAffixes } from '../data/itemRarity.js';
 import { getDetectionRange, rollMonsterLoot, CHASE_LEASH_EXTRA } from '../data/monsterLoot.js';
+import { scatterLoot, publicDrop } from './GroundItems.js';
 import { NPC_TYPES } from '../content/ContentRegistry.js';
 import { EXTRA_MONSTER_TYPES, ANIMAL_TYPES, buildSpawnMaps, getMonsterLook, getLookVariant, isSpawnedType, isAquaticType } from '../data/onlineSpawns.js';
 import { isHidden } from './Hiding.js';
@@ -1072,8 +1073,9 @@ class NPCManager {
   }
 
   /**
-   * Botín del monstruo (tabla de data/monsterLoot.js). Va solo al socket de quien lo remató:
-   * el cliente lo mete en su inventario (el inventario lo reporta el cliente con update_stats).
+   * Botín del monstruo (tabla de data/monsterLoot.js). Cae al suelo del mapa donde murió (GroundItems):
+   * se avisa a todo el mapa (ground_item_added) y quien quiera lo recoge con ground_pickup, que lo mete en
+   * el inventario del servidor. A quien lo remató se le manda además npc_loot_dropped para el aviso del chat.
    */
   async dropNPCLoot(instanceId, killerId = null, rng = Math.random) {
     const npcData = this.activeNPCs.get(instanceId);
@@ -1081,14 +1083,31 @@ class NPCManager {
     const { instance, npcType } = npcData;
     const items = rollMonsterLoot(npcType.npcTypeId, rng);
     if (items.length === 0) return items;
-    this.onLoot?.(killerId, items);
+    const pos = instance.position || {};
+    const map = pos.map;
+    const drops = [];
+    if (this.groundItems) {
+      const placed = scatterLoot({
+        items, map, x: Math.round(Number(pos.x) || 0), y: Math.round(Number(pos.y) || 0), rnd: rng,
+        isWalkable: (m, x, y) => (this.mapManager?.isWalkable ? this.mapManager.isWalkable(m, x, y) : true)
+      });
+      for (const d of placed) {
+        const { drop, evicted } = this.groundItems.add(d, null);
+        for (const old of evicted) this.io.to(old.map).emit('ground_item_removed', { dropId: old.dropId, map: old.map });
+        const pub = publicDrop(drop);
+        drops.push(pub);
+        this.io.to(map).emit('ground_item_added', pub);
+      }
+    }
     this.io.to(killerId).emit('npc_loot_dropped', {
       instanceId,
       npcName: npcType.name,
       position: instance.position,
-      items
+      items,
+      onGround: true,
+      drops
     });
-    console.log(`📦 ${npcType.name} dropeó: ${items.map(i => `${i.amount}x ${i.itemId}`).join(', ')}`);
+    console.log(`📦 ${npcType.name} dejó en el suelo: ${items.map(i => `${i.amount}x ${i.itemId}`).join(', ')}`);
     return items;
   }
 
