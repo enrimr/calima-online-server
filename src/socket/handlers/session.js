@@ -190,7 +190,7 @@ export default function registerSessionHandlers(socket, ctx) {
       // Notificar al jugador que se unió exitosamente
       socket.emit('game_joined', gameJoinedData);
       socket.emit('quest_update', tutorialSnapshot(playerData.tutorial));
-      socket.emit('side_quests_update', sideQuestsSnapshot(playerData.sideQuests));
+      socket.emit('side_quests_update', sideQuestsSnapshot(playerData.sideQuests, character.inventory));
       socket.emit('rest_update', { restExp: rest.restExp, restCap: rest.cap, gained: rest.gained });
       if (pvpEvent.isActive()) socket.emit('pvp_event', pvpEvent.status());
       // Skills guardadas: las sube solo el servidor, la web copia estas

@@ -5,7 +5,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import {
   acceptSideQuest, applySideQuestKill, turnInSideQuest, normalizeSideQuests, questStatus,
-  findNearbyQuestGiver, grantSideQuestReward, sideQuestsSnapshot, recordSideQuestKill
+  findNearbyQuestGiver, grantSideQuestReward, sideQuestsSnapshot, recordSideQuestKill,
+  collectProgress, consumeQuestItems, getSideQuest
 } from '../systems/SideQuests.js';
 import { SIDE_QUESTS, QUEST_GIVERS } from '../data/sideQuests.js';
 import { WALKABLE } from '../scripts/buildWorld.js';
@@ -24,6 +25,10 @@ for (const g of QUEST_GIVERS) {
 for (const q of SIDE_QUESTS) {
   assert.ok(QUEST_GIVERS.some(g => g.id === q.giverId), `${q.id}: dador inexistente`);
   assert.ok(q.objective.count > 0 && q.reward.gold > 0);
+  if (q.objective.event === 'collect') {
+    assert.ok(Object.values(MONSTER_LOOT).some(m => m.loot.some(l => l.item === q.objective.itemId)), `${q.id}: ${q.objective.itemId} se consigue`);
+    continue;
+  }
   for (const id of q.objective.npcTypeIds) assert.ok(id === 14 || MONSTER_LOOT[id], `${q.id}: monstruo ${id}`);
 }
 
@@ -85,5 +90,88 @@ assert.strictEqual(player.sideQuests.sq_outskirts_wolves.progress, 1);
 assert.strictEqual(emitted[0][0], 'side_quests_update');
 assert.deepStrictEqual(emitted[0][1].progressed, ['sq_outskirts_wolves']);
 assert.ok(saved[0].$set.sideQuests);
+
+// Misión de coleccionar (sq_wolf_pelts): 5 pieles, se canjean por puntos de habilidad
+const C = 'sq_wolf_pelts';
+const cq = getSideQuest(C);
+assert.strictEqual(cq.objective.event, 'collect');
+assert.ok(cq.reward.skillPoints > 0);
+const inv = (n) => (n ? [{ slot: 1, itemId: 'POTION_RED', quantity: 1 }, { slot: 2, itemId: 'PELT', quantity: n }] : []);
+let cs = {};
+assert.strictEqual(turnInSideQuest(cs, C, inv(9)).ok, false, 'no se canjea sin aceptar');
+cs = acceptSideQuest(cs, C).state;
+assert.strictEqual(questStatus(cs, C), 'active');
+assert.strictEqual(applySideQuestKill(cs, 3).state[C].progress, 0, 'matar no cuenta para coleccionar');
+assert.strictEqual(collectProgress(cq, inv(3)), 3, 'el progreso son las pieles del inventario');
+assert.strictEqual(collectProgress(cq, inv(12)), 5, 'sin pasar del objetivo');
+let snapC = sideQuestsSnapshot(cs, inv(3)).quests.find(q => q.id === C);
+assert.deepStrictEqual([snapC.status, snapC.progress, snapC.objective, snapC.itemId], ['active', 3, 'collect', 'PELT']);
+snapC = sideQuestsSnapshot(cs, inv(5)).quests.find(q => q.id === C);
+assert.deepStrictEqual([snapC.status, snapC.progress], ['ready', 5], 'con todo reunido sale lista para canjear');
+r = turnInSideQuest(cs, C, inv(4));
+assert.strictEqual(r.ok, false, 'no se canjea sin la cantidad');
+assert.ok(r.reason.includes('4/5'));
+assert.strictEqual(turnInSideQuest(cs, C, null).ok, false);
+assert.strictEqual(questStatus(normalizeSideQuests({ [C]: { status: 'ready', progress: 5 } }), C), 'active', 'ready no se guarda en las de coleccionar');
+const held = inv(7);
+r = turnInSideQuest(cs, C, held);
+assert.ok(r.ok); cs = r.state;
+assert.ok(consumeQuestItems(held, 'PELT', 5));
+assert.strictEqual(held.find(i => i.itemId === 'PELT').quantity, 2, 'se consumen solo las pedidas');
+const exact = inv(5);
+assert.ok(consumeQuestItems(exact, 'PELT', 5));
+assert.ok(!exact.some(i => i.itemId === 'PELT'), 'la pila vacía desaparece');
+assert.strictEqual(consumeQuestItems(inv(2), 'PELT', 5), false);
+assert.strictEqual(questStatus(cs, C), 'done');
+assert.strictEqual(turnInSideQuest(cs, C, inv(9)).ok, false, 'no se canjea dos veces');
+assert.strictEqual(acceptSideQuest(cs, C).ok, false, 'no se repite');
+// Puntos de habilidad: se suman a los que ya tenía (o a los iniciales si nunca se calcularon)
+const sp = { stats: { gold: 0, level: 1 }, skillPoints: 2, inventory: [], addExperience: () => ({ gained: 0, levelUps: [] }) };
+assert.strictEqual(grantSideQuestReward(sp, cq.reward).skillPoints, 2 + cq.reward.skillPoints);
+assert.strictEqual(sp.skillPoints, 2 + cq.reward.skillPoints);
+assert.strictEqual(sp.stats.gold, cq.reward.gold);
+const sp0 = { stats: { gold: 0, level: 1 }, skillPoints: null, skills: {}, inventory: [], addExperience: () => ({ gained: 0, levelUps: [] }) };
+grantSideQuestReward(sp0, cq.reward);
+assert.strictEqual(sp0.skillPoints, cq.reward.skillPoints);
+assert.strictEqual(grantSideQuestReward({ ...sp, skillPoints: 4 }, { gold: 1 }).skillPoints, 4, 'sin skillPoints no cambia');
+
+// Handler: canjear consume las pieles, da los puntos y avisa
+const handlers = {}; const out = [];
+const sock = { id: 's9', on: (ev, fn) => { handlers[ev] = fn; }, emit: (ev, d) => out.push([ev, d]) };
+const guayre = { type: 'quest_giver', id: 'quest_giver_guayre', x: 5, y: 5 };
+const hPlayer = { map: 'forest_outskirts_1', position: { x: 5, y: 6 }, sideQuests: acceptSideQuest({}, C).state };
+const hChar = { stats: { gold: 0, level: 1 }, skillPoints: 1, inventory: inv(3), equipment: {}, sideQuests: {},
+  markModified() {}, addExperience: () => ({ gained: 0, levelUps: [], currentLevel: 1, currentExp: 0, expForNext: 100 }) };
+const synced = [];
+const { default: registerQuestHandlers } = await import('../socket/handlers/quests.js');
+registerQuestHandlers(sock, {
+  mapManager: { getMapNPCs: () => [guayre] },
+  syncInventory: (sid, c) => synced.push(c.inventory.map(i => ({ ...i }))),
+  acceptReportedInventory: (s2, p, c, reported) => { if (Array.isArray(reported)) c.inventory = reported.map(i => ({ ...i })); },
+  characterAction: (name, fn, { before }) => async (data) => {
+    const pre = before(hPlayer, data);
+    if (!pre) return;
+    const after = await fn({ player: hPlayer, character: hChar, data, pre });
+    if (typeof after === 'function') after();
+  }
+});
+await handlers.side_quest_turn_in({ questId: C });
+assert.strictEqual(out.at(-1)[1].success, false, 'con 3 pieles no se canjea');
+assert.strictEqual(hChar.skillPoints, 1);
+assert.strictEqual(questStatus(hPlayer.sideQuests, C), 'active');
+await handlers.side_quest_turn_in({ questId: C, inventory: inv(6) });
+const res = out.find(([ev, d]) => ev === 'side_quest_result' && d.success);
+assert.ok(res, 'canjeada con el inventario que reporta el cliente');
+assert.strictEqual(res[1].skillPoints, 1 + cq.reward.skillPoints);
+assert.deepStrictEqual(res[1].consumed, { itemId: 'PELT', quantity: 5 });
+assert.strictEqual(hChar.skillPoints, 1 + cq.reward.skillPoints);
+assert.strictEqual(hChar.inventory.find(i => i.itemId === 'PELT').quantity, 1);
+assert.strictEqual(synced.at(-1).find(i => i.itemId === 'PELT').quantity, 1, 'se manda el inventario nuevo');
+assert.strictEqual(questStatus(hPlayer.sideQuests, C), 'done');
+assert.strictEqual(out.at(-1)[0], 'side_quests_update');
+out.length = 0;
+await handlers.side_quest_turn_in({ questId: C, inventory: inv(9) });
+assert.strictEqual(out.at(-1)[1].success, false, 'no se canjea dos veces');
+assert.strictEqual(hChar.skillPoints, 1 + cq.reward.skillPoints);
 
 console.log('✅ testSideQuests OK');
