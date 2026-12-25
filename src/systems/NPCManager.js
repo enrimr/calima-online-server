@@ -6,7 +6,8 @@ import { applyClassModifier } from '../config/experienceTable.js';
 import { MONSTER_BALANCE, applyMonsterBalance, applyArmor, DRAGON_BREATH, canBreathe, breathDamage, breathAbility } from '../config/balance.js';
 import { v4 as uuidv4 } from 'uuid';
 import { equipmentAffixes } from '../data/itemRarity.js';
-import { getDetectionRange, rollMonsterLoot, CHASE_LEASH_EXTRA } from '../data/monsterLoot.js';
+import { getDetectionRange, rollMonsterLoot, CHASE_LEASH_EXTRA, MONSTER_LOOT } from '../data/monsterLoot.js';
+import { rollBonusGold, GOLD_ITEM } from './GoldDrops.js';
 import { scatterLoot, publicDrop } from './GroundItems.js';
 import { NPC_TYPES } from '../content/ContentRegistry.js';
 import { EXTRA_MONSTER_TYPES, ANIMAL_TYPES, buildSpawnMaps, getMonsterLook, getLookVariant, isSpawnedType, isAquaticType } from '../data/onlineSpawns.js';
@@ -1082,6 +1083,11 @@ class NPCManager {
     if (!npcData || !killerId) return [];
     const { instance, npcType } = npcData;
     const items = rollMonsterLoot(npcType.npcTypeId, rng);
+    // Oro extra (solo monstruos con tabla de botín): más probable y más oro cuanto más nivel
+    if (MONSTER_LOOT[npcType.npcTypeId]) {
+      const gold = rollBonusGold(npcType, rng);
+      if (gold > 0) items.push({ itemId: GOLD_ITEM, amount: gold });
+    }
     if (items.length === 0) return items;
     const pos = instance.position || {};
     const map = pos.map;
