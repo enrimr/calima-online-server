@@ -1,8 +1,9 @@
 /**
  * NeighborView.js
  * Mundo continuo: lo que hay en los mapas contiguos junto al borde (jugadores, monstruos/NPCs
- * y objetos del suelo) para que los clientes lo pinten al otro lado. Solo para verlo: no se
- * puede interactuar con ello.
+ * y objetos del suelo) para que los clientes lo pinten al otro lado. También se puede interactuar
+ * con ello (atacar, hablar, recoger): `positionFrom` pasa la posición real de la entidad a las
+ * coordenadas del mapa de quien actúa y así se aplican las mismas reglas de distancia.
  *
  * Las posiciones se envían ya en coordenadas del mapa que lo recibe, con la misma geometría
  * que la regla de llegada de los cambios de mapa (EDGE_OVERLAP = 2: al pisar la fila 0 se
@@ -52,6 +53,29 @@ export function neighborOffsets(mapId, getMap) {
   // Un mapa no se ve a sí mismo ni dos veces (mapas en bucle)
   const seen = new Set([mapId]);
   return out.filter(o => !seen.has(o.mapId) && seen.add(o.mapId));
+}
+
+/**
+ * Desplazamiento para pasar coordenadas de `otherMap` a las de `mapId`: {dx:0,dy:0} si es el mismo
+ * mapa, el del vecino si son contiguos (también en diagonal) y null si no se ven.
+ */
+export function mapOffset(mapId, otherMap, getMap) {
+  if (mapId == null || otherMap == null) return null;
+  if (String(mapId) === String(otherMap)) return { dx: 0, dy: 0 };
+  const o = neighborOffsets(mapId, getMap).find(n => n.mapId === otherMap);
+  return o ? { dx: o.dx, dy: o.dy } : null;
+}
+
+/**
+ * Posición `pos` (del mapa `posMap`) en coordenadas del mapa `fromMap`, con `map: fromMap` para
+ * las comprobaciones de rango. null si los mapas no son el mismo ni contiguos.
+ */
+export function positionFrom(fromMap, pos, posMap, getMap) {
+  if (!pos) return null;
+  const x = Number(pos.x), y = Number(pos.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const off = mapOffset(fromMap, posMap, getMap);
+  return off ? { x: x + off.dx, y: y + off.dy, map: fromMap } : null;
 }
 
 /** ¿Se ve la casilla (en coordenadas del mapa actual) desde dentro, junto al borde? */

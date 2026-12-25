@@ -13,6 +13,7 @@ import { chargeSpell, refundSpell } from '../../systems/SpellRules.js';
 import { applyPlayerDamage, defenderFromMemory } from '../../systems/PlayerDamage.js';
 import { useArrow } from '../../systems/Ammo.js';
 import { isHidden } from '../../systems/Hiding.js';
+import { positionFrom } from '../../systems/NeighborView.js';
 
 // Cadencia mínima entre golpes PvP: el cliente espera 1,5 s; el servidor rechaza ráfagas (margen para la latencia)
 const PVP_ATTACK_MIN_INTERVAL_MS = 700;
@@ -71,8 +72,10 @@ export default function registerCombatHandlers(socket, ctx) {
       
       console.log(`Defensor: ${defender.username} en (${defender.position.x}, ${defender.position.y})`);
 
-      // Validar que están en el mismo mapa
-      if (attacker.map !== defender.map) {
+      // Mismo mapa o mapa contiguo (mundo continuo: se ve y se ataca a través del borde)
+      const getMap = (id) => mapManager?.getMap(id);
+      const defenderPos = positionFrom(attacker.map, defender.position, defender.map, getMap);
+      if (!defenderPos) {
         console.error('❌ Jugadores en mapas diferentes');
         socket.emit('player_attack_result', {
           success: false,
@@ -114,11 +117,17 @@ export default function registerCombatHandlers(socket, ctx) {
       attacker.lastPvpAttackAt = nowMs;
 
       // Ciudades = zona segura para todos, salvo evento «todos contra todos» activo
-      const pvpRule = pvpAllowed({
-        mapId: attacker.map,
-        isSafeZone: !!(attacker.map && mapManager?.isSafeZone(attacker.map)),
+      const pvpRuleFor = (mapId) => pvpAllowed({
+        mapId,
+        isSafeZone: !!(mapId && mapManager?.isSafeZone(mapId)),
         event: pvpEvent
       });
+      // A través del borde valen las reglas de los dos mapas (no se pega a quien está en una ciudad)
+      let pvpRule = pvpRuleFor(attacker.map);
+      if (pvpRule.allowed && defender.map !== attacker.map) {
+        const other = pvpRuleFor(defender.map);
+        if (!other.allowed) pvpRule = other;
+      }
       if (!pvpRule.allowed) {
         socket.emit('player_attack_result', { success: false, reason: pvpRule.reason, safeZone: true });
         return;
@@ -136,8 +145,7 @@ export default function registerCombatHandlers(socket, ctx) {
 
       // Validar rango de ataque (a distancia solo con arco equipado según el servidor)
       const pvpWt = playerAttackType(attacker, data);
-      if (defender.map !== attacker.map ||
-          outOfAttackRange(xy(attacker.position), xy(defender.position), pvpWt, 0, attacker.equipment?.weapon)) {
+      if (outOfAttackRange(xy(attacker.position), xy(defenderPos), pvpWt, 0, attacker.equipment?.weapon)) {
         socket.emit('player_attack_result', {
           success: false,
           reason: 'Objetivo fuera de rango'
@@ -267,14 +275,17 @@ export default function registerCombatHandlers(socket, ctx) {
 
       // Broadcast a espectadores en el mismo mapa
       console.log(`📤 Broadcasting combat_action a espectadores en ${attacker.map}`);
-      socket.to(attacker.map).emit('combat_action', {
+      const combatAction = {
         attackerSocketId: socket.id,
         attackerUsername: attacker.username,
         targetSocketId: targetSocketId,
         targetUsername: defender.username,
         damage: finalDamage,
         attackType: pvpWt
-      });
+      };
+      socket.to(attacker.map).emit('combat_action', combatAction);
+      // A través del borde: también lo ven los del mapa del defensor
+      if (defender.map !== attacker.map) socket.to(defender.map).emit('combat_action', combatAction);
 
       console.log(`✅ ⚔️ PvP COMPLETADO: ${attacker.username} atacó a ${defender.username} (${finalDamage} daño, HP: ${oldHp}→${defender.hp})`);
       console.log(`===================================\n`);
@@ -333,7 +344,9 @@ export default function registerCombatHandlers(socket, ctx) {
       console.log(`Tipo de arma: ${weaponType}`);
 
       // Rango desde la posición del servidor (los guardias lo validan en GuardSystem)
-      const npcPos = npcManager.activeNPCs.get(instanceId)?.instance?.position;
+      // (en un mapa contiguo: su posición pasada a las coordenadas del mapa del atacante)
+      const rawNpcPos = npcManager.activeNPCs.get(instanceId)?.instance?.position;
+      const npcPos = rawNpcPos && (positionFrom(attacker.map, rawNpcPos, rawNpcPos.map, (id) => mapManager?.getMap(id)) || rawNpcPos);
       const npcWt = playerAttackType(attacker, data);
       if (!isGuard && npcPos && outOfAttackRange({ ...attacker.position, map: attacker.map }, npcPos, npcWt, 1, attacker.equipment?.weapon)) {
         socket.emit('attack_npc_result', { success: false, instanceId, outOfRange: true, reason: 'Objetivo fuera de rango', message: 'Objetivo fuera de rango' });

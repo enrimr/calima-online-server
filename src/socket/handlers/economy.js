@@ -7,6 +7,7 @@ import { publicDrop } from '../../systems/GroundItems.js';
 import { dropGold, pickupGold, isGoldDrop, GOLD_ITEM } from '../../systems/GoldDrops.js';
 import { collectPickupUpdate } from '../../systems/SideQuests.js';
 import { hasFairy, FAIRY_PICKUP_RANGE } from '../../systems/FairySystem.js';
+import { positionFrom } from '../../systems/NeighborView.js';
 import { consumeWood, checkVesselRequirements, addBoatItem, hasAnyVessel, isVessel, VESSELS, BOAT_ITEM } from '../../systems/Boat.js';
 
 export default function registerEconomyHandlers(socket, ctx) {
@@ -227,13 +228,21 @@ export default function registerEconomyHandlers(socket, ctx) {
     const dropId = String(data.dropId || '');
     if (player.isGhost) return socket.emit('ground_pickup_failed', { dropId, reason: 'ghost', inventory: character.inventory });
     const drop = groundItems.get(dropId);
+    // Mundo continuo: un montón de un mapa contiguo se mide desde el mapa del jugador (mismo alcance)
+    const at = drop && drop.map !== player.map ? positionFrom(player.map, drop, drop.map, (id) => mapManager.getMap(id)) : null;
+    const reach = at ? { ...drop, x: at.x, y: at.y, map: player.map } : drop;
+    // Que desaparezca para todos: los de su mapa y, si se recoge desde el otro lado, los del mapa del jugador
+    const announceRemoved = () => {
+      socket.to(drop.map).emit('ground_item_removed', { dropId, map: drop.map, by: socket.id });
+      if (at) socket.to(player.map).emit('ground_item_removed', { dropId, map: drop.map, by: socket.id });
+    };
     // Inventario más reciente del cliente (sin objetos inventados), como en smith_craft
     acceptReportedInventory(socket, player, character, data.inventory);
     // El hada de los novatos (nivel ≤ 7) trae lo que está a unas casillas
     const range = data.fairy && hasFairy(player) ? FAIRY_PICKUP_RANGE : undefined;
     // Oro: se suma al oro del servidor (no ocupa hueco en el inventario)
     if (isGoldDrop(drop)) {
-      const g = pickupGold({ gold: character.stats.gold, drop, pos: player.position, map: player.map, range });
+      const g = pickupGold({ gold: character.stats.gold, drop: reach, pos: player.position, map: player.map, range });
       if (!g.ok) return socket.emit('ground_pickup_failed', { dropId, reason: g.reason, gold: g.gold, inventory: character.inventory });
       claimed = groundItems.take(dropId);
       character.stats.gold = g.gold;
@@ -242,10 +251,10 @@ export default function registerEconomyHandlers(socket, ctx) {
         claimed = null;
         lockInventory(player);
         socket.emit('ground_picked', { dropId, itemId: drop.itemId, qty: drop.qty, gold: g.gold, inventory: character.inventory });
-        socket.to(drop.map).emit('ground_item_removed', { dropId, map: drop.map, by: socket.id });
+        announceRemoved();
       };
     }
-    const r = pickupSmelted({ inventory: character.inventory, drop, pos: player.position, map: player.map, range });
+    const r = pickupSmelted({ inventory: character.inventory, drop: reach, pos: player.position, map: player.map, range });
     if (!r.ok) return socket.emit('ground_pickup_failed', { dropId, reason: r.reason, inventory: r.inventory });
     // Se quita ya: otro jugador que lo pida mientras se guarda recibe 'unknown'
     claimed = groundItems.take(dropId);
@@ -255,7 +264,7 @@ export default function registerEconomyHandlers(socket, ctx) {
       claimed = null;
       lockInventory(player);
       socket.emit('ground_picked', { dropId, itemId: drop.itemId, qty: drop.qty, inventory: r.inventory });
-      socket.to(drop.map).emit('ground_item_removed', { dropId, map: drop.map, by: socket.id });
+      announceRemoved();
       // Misiones de coleccionar (p. ej. pieles del Leñador): cuenta lo recogido del suelo
       const quests = player.sideQuests ? collectPickupUpdate(player.sideQuests, drop.itemId, r.inventory) : null;
       if (quests) socket.emit('side_quests_update', quests);
