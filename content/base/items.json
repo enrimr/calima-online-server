@@ -413,7 +413,7 @@
     "icon": "🪶",
     "stackable": false,
     "maxStack": 1,
-    "sprite": "wool",
+    "sprite": "wings",
     "type": "consumable",
     "effect": "transform",
     "reusable": true,
