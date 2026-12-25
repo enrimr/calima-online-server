@@ -3,7 +3,7 @@
 // y copia el inventario que le devuelve.
 import { shopBuy, shopSell, shopsNear, craftItem, gatherAttempt, GatherNodes, tradingExp } from '../../systems/Economy.js';
 import { smithCraft, gainSmithingExp, dropSmelted, pickupSmelted } from '../../systems/Smithing.js';
-import { publicDrop } from '../../systems/GroundItems.js';
+import { publicDrop, isThrownBy } from '../../systems/GroundItems.js';
 import { dropGold, pickupGold, isGoldDrop, GOLD_ITEM } from '../../systems/GoldDrops.js';
 import { collectPickupUpdate } from '../../systems/SideQuests.js';
 import { hasFairy, FAIRY_PICKUP_RANGE } from '../../systems/FairySystem.js';
@@ -201,9 +201,10 @@ export default function registerEconomyHandlers(socket, ctx) {
       character.markModified('stats');
       return () => {
         const { drop, evicted } = groundItems.add(g.drop, owner);
+      drop.thrownBy = owner; // el hada de quien lo tira no lo recoge
         lockInventory(player); // que un update_stats con el oro de antes no lo devuelva
         const pub = publicDrop(drop);
-        socket.emit('ground_dropped', { ...pub, gold: g.gold, inventory: character.inventory });
+        socket.emit('ground_dropped', { ...pub, mine: true, gold: g.gold, inventory: character.inventory });
         socket.to(drop.map).emit('ground_item_added', pub);
         for (const old of evicted) io.to(old.map).emit('ground_item_removed', { dropId: old.dropId, map: old.map });
         console.log(`💰 ${player.username} tiró ${g.drop.qty} de oro en ${drop.map} (${drop.x},${drop.y})`);
@@ -215,9 +216,10 @@ export default function registerEconomyHandlers(socket, ctx) {
     character.markModified('inventory');
     return () => {
       const { drop, evicted } = groundItems.add(r.drop, owner);
+      drop.thrownBy = owner;
       lockInventory(player);
       const pub = publicDrop(drop);
-      socket.emit('ground_dropped', { ...pub, inventory: r.inventory });
+      socket.emit('ground_dropped', { ...pub, mine: true, inventory: r.inventory });
       socket.to(drop.map).emit('ground_item_added', pub);
       for (const old of evicted) io.to(old.map).emit('ground_item_removed', { dropId: old.dropId, map: old.map });
     };
@@ -240,6 +242,10 @@ export default function registerEconomyHandlers(socket, ctx) {
     acceptReportedInventory(socket, player, character, data.inventory);
     // El hada de los novatos (nivel ≤ 7) trae lo que está a unas casillas
     const range = data.fairy && hasFairy(player) ? FAIRY_PICKUP_RANGE : undefined;
+    // ...pero no lo que ha tirado el propio jugador (aunque esté al otro lado del borde); a mano sí
+    if (data.fairy && isThrownBy(drop, player.characterId)) {
+      return socket.emit('ground_pickup_failed', { dropId, reason: 'own_drop', gold: character.stats.gold, inventory: character.inventory });
+    }
     // Oro: se suma al oro del servidor (no ocupa hueco en el inventario)
     if (isGoldDrop(drop)) {
       const g = pickupGold({ gold: character.stats.gold, drop: reach, pos: player.position, map: player.map, range });
