@@ -21,7 +21,7 @@ export const CLASS_START_STATS = {
   pirata:     { strength: 17, dexterity: 18, intelligence: 11, constitution: 17, charisma: 14, maxHp: 110, maxMana: 35,  minDamage: 2, maxDamage: 5 },
   // Se transforman en animal, árbol o piedra: a cambio son la clase más frágil (poca vida, poca defensa)
   trampantojo: { strength: 10, dexterity: 16, intelligence: 16, constitution: 8, charisma: 14, maxHp: 55, maxMana: 70, minDamage: 1, maxDamage: 3 },
-  // Cuida a los animales: no le atacan, los cura y los fortalece (systems/AnimalCare.js). Pega poco.
+  // Cuida a los animales: los animales le detectan más tarde y le pegan menos, los cura y los fortalece (systems/AnimalCare.js). Pega poco.
   pastor:     { strength: 12, dexterity: 14, intelligence: 18, constitution: 15, charisma: 20, maxHp: 95, maxMana: 100, minDamage: 1, maxDamage: 3 }
 };
 
