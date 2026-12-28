@@ -10,6 +10,7 @@ import { playerMeleeDamage, spellDamage, applyNpcDefense, weaponBonus } from '..
 import { equipmentAffixes } from '../../data/itemRarity.js';
 import { outOfAttackRange, xy, resolveAttackType, attackRange, ATTACK_RANGE } from '../../systems/AttackRange.js';
 import { chargeSpell, refundSpell } from '../../systems/SpellRules.js';
+import { isAnimalSpell, isAnimalCarer } from '../../systems/AnimalCare.js';
 import { applyPlayerDamage, defenderFromMemory } from '../../systems/PlayerDamage.js';
 import { useArrow } from '../../systems/Ammo.js';
 import { isHidden } from '../../systems/Hiding.js';
@@ -481,6 +482,24 @@ export default function registerCombatHandlers(socket, ctx) {
       const id = String(data && data.instanceId);
       const spellId = data && data.spellId;
       const caster = connectedPlayers.get(socket.id);
+      // 🐑 Hechizos del Pastor sobre animales (systems/AnimalCare.js): no revelan ni son ataques
+      if (caster && isAnimalSpell(spellId)) {
+        if (!isAnimalCarer(caster)) {
+          socket.emit('animal_care_result', { success: false, instanceId: id, spellId, message: 'Solo un Pastor sabe hacer eso' });
+          return;
+        }
+        const charge = await chargeSpell(Character, caster, spellId);
+        if (!charge.ok) {
+          socket.emit('animal_care_result', { success: false, instanceId: id, spellId, message: charge.reason, spellRejected: spellId,
+            ...(charge.mana !== undefined ? { mana: charge.mana } : {}) });
+          return;
+        }
+        const result = await npcManager.tendAnimal(id, caster, spellId);
+        if (!result.success) await refundSpell(Character, caster, spellId);
+        socket.emit('animal_care_result', { ...result, instanceId: id, spellId, message: result.reason,
+          ...(result.success ? { mana: charge.mana } : {}) });
+        return;
+      }
       if (caster) revealPlayer(socket.id, 'attack');
       if (!caster || !STATUS_SPELLS[spellId]) {
         socket.emit('attack_npc_result', { success: false, instanceId: id, message: 'Hechizo desconocido' });

@@ -29,7 +29,7 @@ test('matriz completa: monstruo x arma/hechizo x nivel', () => {
   const goblin = r.matrix[1];
   assert(goblin.SWORD_IRON[0].hits <= goblin.fists[0].hits);
   assert(goblin.SWORD[2].hits <= goblin.SWORD[0].hits);
-  assert.strictEqual(r.classes.length, 14);
+  assert.strictEqual(r.classes.length, 15);
 });
 
 test('veredictos', () => {

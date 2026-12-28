@@ -10,6 +10,7 @@ import { getDetectionRange, rollMonsterLoot, CHASE_LEASH_EXTRA, MONSTER_LOOT } f
 import { rollBonusGold, GOLD_ITEM } from './GoldDrops.js';
 import { scatterLoot, publicDrop } from './GroundItems.js';
 import { NPC_TYPES } from '../content/ContentRegistry.js';
+import { npcIgnoresPlayer, isAnimalType, empoweredStats, animalHealAmount, MAX_BONUS_LEVELS, HEAL_ANIMAL, EMPOWER_ANIMAL } from './AnimalCare.js';
 import { EXTRA_MONSTER_TYPES, ANIMAL_TYPES, buildSpawnMaps, getMonsterLook, getLookVariant, isSpawnedType, isAquaticType } from '../data/onlineSpawns.js';
 import { isHidden } from './Hiding.js';
 import { applyRest } from './RestedExp.js';
@@ -538,6 +539,8 @@ class NPCManager {
       }
       // 🥷 A un jugador oculto no lo ven
       if (player.isHidden) continue;
+      // 🐑 Los animales no atacan al Pastor
+      if (npcIgnoresPlayer(npcType, player)) continue;
       
       const dx = player.position.x - x;
       const dy = player.position.y - y;
@@ -604,7 +607,7 @@ class NPCManager {
     }
     
     // Verificar que el objetivo sigue vivo (NO atacar fantasmas/muertos)
-    if (target.isGhost || !target.isAlive || target.hp <= 0 || isHidden(target)) {
+    if (target.isGhost || !target.isAlive || target.hp <= 0 || isHidden(target) || npcIgnoresPlayer(npcType, target)) {
       console.log(`👻 NPC ${npcType.name} deja de perseguir a ${target.username} (ahora es fantasma)`);
       
       // Resetear objetivo
@@ -647,9 +650,8 @@ class NPCManager {
       return;
     }
     
-    // Calcular daño
-    const minHit = npcType.stats.minHit || 1;
-    const maxHit = npcType.stats.maxHit || 5;
+    // Calcular daño (con los niveles extra del Pastor si los tiene)
+    const { minHit, maxHit } = this.hitRange(npcData);
     const rawDamage = Math.floor(Math.random() * (maxHit - minHit + 1)) + minHit;
     const armored = applyArmor(rawDamage, target.equipment, target.class);
     // Hada de defensa (novatos): para parte del golpe
@@ -769,13 +771,71 @@ class NPCManager {
     const now = Date.now();
     if (npcData.lastAttack && now - npcData.lastAttack < 2000) return;
     npcData.lastAttack = now;
-    const minHit = npcType.stats.minHit || 1;
-    const maxHit = Math.max(minHit, npcType.stats.maxHit || 5);
+    const { minHit, maxHit } = this.hitRange(npcData);
     const damage = Math.floor(Math.random() * (maxHit - minHit + 1)) + minHit;
     this.io.to(instance.position.map).emit('npc_combat_action', {
       instanceId, npcName: npcType.name, targetInstanceId: instance.target.id, damage
     });
     if (this.petSystem) await this.petSystem.damagePet(instance.target.id, damage, npcType.name);
+  }
+
+  /** Golpe mínimo y máximo del NPC (con los niveles que le haya subido un Pastor) */
+  hitRange(npcData) {
+    return empoweredStats(npcData.npcType.stats, npcData.bonusLevel || 0);
+  }
+
+  /** Nivel del NPC (base + los que le haya subido un Pastor) */
+  npcLevel(npcData) {
+    return (npcData.npcType.stats.level || 1) + (npcData.bonusLevel || 0);
+  }
+
+  /**
+   * 🐑 Hechizos del Pastor sobre un animal: HEAL_ANIMAL cura y EMPOWER_ANIMAL le sube un nivel
+   * (más vida máxima y más golpe, hasta MAX_BONUS_LEVELS; se pierde al morir el animal).
+   * @returns {{ success: boolean, reason?: string, healed?: number, level?: number }}
+   */
+  async tendAnimal(instanceId, caster, spellId) {
+    const npcData = this.activeNPCs.get(instanceId);
+    if (!npcData || !npcData.instance.state.isAlive) return { success: false, reason: 'NPC no encontrado' };
+    const { instance, npcType } = npcData;
+    if (npcData.isPet) return { success: false, reason: 'Las mascotas se cuidan en el establo' };
+    if (!isAnimalType(npcType)) return { success: false, reason: 'Solo funciona con animales' };
+    const pos = caster.position || {};
+    if (caster.map && String(caster.map) !== String(instance.position.map)) return { success: false, reason: 'Objetivo fuera de rango' };
+    if (Math.abs((pos.x ?? 0) - instance.position.x) + Math.abs((pos.y ?? 0) - instance.position.y) > 6) {
+      return { success: false, reason: 'Objetivo fuera de rango' };
+    }
+    const oldHp = instance.state.hp;
+    let healed = 0;
+    if (spellId === HEAL_ANIMAL) {
+      if (oldHp >= instance.state.maxHp) return { success: false, reason: 'Ese animal ya está sano' };
+      instance.state.hp = Math.min(instance.state.maxHp, oldHp + animalHealAmount(caster.level));
+    } else if (spellId === EMPOWER_ANIMAL) {
+      const bonus = npcData.bonusLevel || 0;
+      if (bonus >= MAX_BONUS_LEVELS) return { success: false, reason: 'Ese animal ya está al máximo de fuerza' };
+      npcData.bonusLevel = bonus + 1;
+      instance.state.bonusLevel = npcData.bonusLevel;
+      const stats = empoweredStats(npcType.stats, npcData.bonusLevel);
+      // Sube la vida máxima y le cura lo que gana
+      instance.state.hp = Math.min(stats.maxHp, oldHp + (stats.maxHp - instance.state.maxHp));
+      instance.state.maxHp = stats.maxHp;
+    } else {
+      return { success: false, reason: 'Hechizo desconocido' };
+    }
+    healed = instance.state.hp - oldHp;
+    this.persistSoon(instance);
+    const level = this.npcLevel(npcData);
+    this.io.to(instance.position.map).emit('npc_hp_changed', {
+      instanceId, hp: instance.state.hp, maxHp: instance.state.maxHp, damage: 0, healed,
+      attackerName: caster.username, level
+    });
+    if (spellId === EMPOWER_ANIMAL) {
+      this.io.to(instance.position.map).emit('npc_empowered', {
+        instanceId, level, bonusLevel: npcData.bonusLevel, hp: instance.state.hp, maxHp: instance.state.maxHp,
+        by: caster.username
+      });
+    }
+    return { success: true, healed, level, bonusLevel: npcData.bonusLevel || 0, name: npcType.name };
   }
 
   isParalyzed(npcData) {
@@ -945,7 +1005,10 @@ class NPCManager {
       instance.respawnAt = new Date(Date.now() + npcType.spawnConfig.respawnTime);
     } else {
       // Si es hostil y no estaba en combate, establecer al atacante como objetivo
-      if (npcType.behavior.hostile && instance.target.type === 'none') {
+      const carer = foeType === 'player' && npcIgnoresPlayer(npcType, this.getPlayer(foeId));
+      if (carer) {
+        // 🐑 Un animal no se revuelve contra el Pastor
+      } else if (npcType.behavior.hostile && instance.target.type === 'none') {
         instance.target.type = foeType;
         instance.target.id = foeId;
         instance.state.isInCombat = true;
@@ -1166,6 +1229,7 @@ class NPCManager {
       instance.state.isAlive = true;
       instance.state.hp = npcType.stats.maxHp;
       instance.state.maxHp = npcType.stats.maxHp;
+      instance.state.bonusLevel = 0; // Reaparece sin los niveles del Pastor
       instance.state.isInCombat = false;
       instance.target.type = 'none';
       instance.target.id = null;
@@ -1570,11 +1634,13 @@ class NPCManager {
       stats: {
         hp: instance.state.hp,
         maxHp: instance.state.maxHp,
-        level: npcType.stats.level
+        level: this.npcLevel(npcData)
       },
       behavior: npcType.behavior,
       isAlive: true
     };
+    if (isAnimalType(npcType)) payload.isAnimal = true;
+    if (npcData.bonusLevel) payload.bonusLevel = npcData.bonusLevel;
     if (npcData.isPet) {
       payload.petOf = { characterId: npcData.ownerCharId, socketId: npcData.ownerSocketId, name: npcData.ownerName };
     }

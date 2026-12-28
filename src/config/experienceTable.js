@@ -150,7 +150,8 @@ export const CLASS_EXP_MODIFIERS = {
   druida: 0.95,     // Ganan menos por sus habilidades
   trabajador: 1.1,  // Ganan más por ser de soporte
   pirata: 1.0,      // Estándar
-  trampantojo: 1.0  // Estándar (ya pagan su ventaja con poca vida)
+  trampantojo: 1.0, // Estándar (ya pagan su ventaja con poca vida)
+  pastor: 1.0       // Estándar
 };
 
 /**

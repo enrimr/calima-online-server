@@ -151,7 +151,7 @@ export const createCharacter = async (req, res) => {
       inventory: startingInventory(resolveClass(charClass), GAME_CONFIG.inventory.initialItems),
       equipment: startingEquipment(resolveClass(charClass)),
       // Todos empiezan sabiendo los hechizos iniciales (SpellRules.js), también el mago
-      spells: withStarterSpells([])
+      spells: withStarterSpells([], charClass)
     });
 
     console.log(`✅ Personaje creado: ${character.name} (${charClass}) en ${character.position.map} (${character.position.x}, ${character.position.y})`);

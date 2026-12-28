@@ -12,6 +12,7 @@
     "test:status": "node src/tests/testStatusEffects.js",
     "test:guards": "node src/tests/testGuards.js",
     "test:pets": "node src/tests/testPets.js",
+    "test:animalcare": "node src/tests/testAnimalCare.js",
     "test:fairy": "node src/tests/testFairy.js",
     "test:fairyrole": "node src/tests/testFairyRole.js",
     "test:fairyvillage": "node src/tests/testFairyVillage.js",

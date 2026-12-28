@@ -68,6 +68,10 @@ export const CLASS_STARTING_KITS = {
   trampantojo: {
     equipment: { weapon: 'SWORD' },
     items: { POTION_RED: 8 }
+  },
+  pastor: {
+    equipment: { armor: 'ROBE_MAGE' },
+    items: { POTION_BLUE: 6, POTION_RED: 3 }
   }
 };
 

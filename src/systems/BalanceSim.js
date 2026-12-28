@@ -55,7 +55,8 @@ export const CLASS_PLAYSTYLE = {
   druida:     { style: 'caster', heals: true },
   bardo:      { style: 'caster', heals: true },
   // Frágil a propósito (poca vida y +25% de daño): el simulador no usa la transformación para huir
-  trampantojo: { style: 'melee', fragile: true }
+  trampantojo: { style: 'melee', fragile: true },
+  pastor:     { style: 'caster', heals: true }
 };
 export const SIM_CLASSES = Object.keys(CLASS_PLAYSTYLE);
 
