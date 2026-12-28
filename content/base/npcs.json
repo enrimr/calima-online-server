@@ -438,6 +438,21 @@
         "price": 700
       },
       {
+        "itemType": "SPELLBOOK_ANTIDOTE",
+        "quantity": 5,
+        "price": 250
+      },
+      {
+        "itemType": "SPELLBOOK_HEAL_ANIMAL",
+        "quantity": 3,
+        "price": 400
+      },
+      {
+        "itemType": "SPELLBOOK_EMPOWER_ANIMAL",
+        "quantity": 2,
+        "price": 1000
+      },
+      {
         "itemType": "SCROLL_LIGHTNING",
         "quantity": 10,
         "price": 150
@@ -471,6 +486,17 @@
         "price": 15
       }
     ]
+  },
+  "quest_giver": {
+    "name": "Dador de misiones",
+    "type": "quest_giver",
+    "sprite": "npc_quest_giver",
+    "dialogue": {
+      "greeting": "Hola, forastero. ¿Tienes un momento?",
+      "nothing": "Por ahora no necesito nada más. ¡Gracias por tu ayuda!",
+      "offline": "Vuelve cuando estés conectado al mundo: entonces te contaré mi problema.",
+      "farewell": "¡Buen viaje!"
+    }
   },
   "recruiter_kingdom": {
     "name": "Capitán Rodrigo",

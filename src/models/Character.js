@@ -184,6 +184,9 @@ const characterSchema = new mongoose.Schema({
     spellId: { type: String, required: true },
     slot: { type: Number, required: true, min: 1, max: 10 }
   }],
+  // true: los hechizos solo se obtienen comprando su libro (personajes nuevos, o antiguos ya
+  // migrados al entrar con los hechizos que antes se regalaban guardados en `spells`)
+  spellsPurchaseOnly: { type: Boolean, default: false },
   
   // Estado del personaje
   state: {

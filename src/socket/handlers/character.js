@@ -121,11 +121,11 @@ export default function registerCharacterHandlers(socket, ctx) {
     }
 
     // Hechizos: el cliente no decide la lista. Solo se añade uno nuevo si en este mismo reporte
-    // se ha gastado su libro (SPELLBOOK_X); los iniciales los tiene todo el mundo (SpellRules.js)
+    // se ha gastado su libro (SPELLBOOK_X): no hay hechizos gratis (SpellRules.js)
     if (Array.isArray(data.spells)) {
       const merged = mergeReportedSpells({
         stored: character.spells, reported: data.spells,
-        inventoryBefore, inventoryAfter: character.inventory
+        inventoryBefore, inventoryAfter: character.inventory, cls: character.class
       });
       if (merged.changed) { character.spells = merged.spells; character.markModified('spells'); }
       if (merged.learned.length) console.log(`📖 [${player.username}] aprende: ${merged.learned.join(', ')}`);

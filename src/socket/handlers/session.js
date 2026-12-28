@@ -1,5 +1,5 @@
 // ===== SESIÓN: entrar al juego, moverse, puertas, trabajo visible, misión de bienvenida y desconexión =====
-import { withStarterSpells } from '../../systems/SpellRules.js';
+import { migrateLegacySpells } from '../../systems/SpellRules.js';
 import { hooks } from '../../mods/hooks.js';
 import { GAME_CONFIG } from '../../config/gameConfig.js';
 import { normalizeSideQuests, sideQuestsSnapshot } from '../../systems/SideQuests.js';
@@ -83,6 +83,9 @@ export default function registerSessionHandlers(socket, ctx) {
         expForNext: character.getExpForNextLevel(), level: character.stats.level
       });
       character.restExp = rest.restExp;
+      // Personajes antiguos (antes de que los hechizos solo se compraran): se les guardan los que
+      // antes se regalaban para que no pierdan ninguno. Los nuevos empiezan sin hechizos.
+      if (migrateLegacySpells(character)) character.markModified('spells');
       // Marcar personaje como online
       character.state.isOnline = true;
       await character.save();
@@ -167,10 +170,6 @@ export default function registerSessionHandlers(socket, ctx) {
       // Obtener lista de NPCs en el mapa
       const npcsInMap = await npcManager.getNPCsInMap(playerData.map);
       console.log(`📋 [${socket.id}] NPCs en el mapa ${playerData.map}: ${npcsInMap.length}`);
-
-      // Personajes creados antes de guardar los hechizos iniciales: se los mostramos igual (el servidor ya los conoce)
-      const spellList = withStarterSpells(character.spells, character.class);
-      if (spellList.length !== (character.spells || []).length) character.spells = spellList;
 
       // Preparar datos para game_joined
       const gameJoinedData = {
