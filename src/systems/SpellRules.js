@@ -1,15 +1,15 @@
 /**
  * Reglas de hechizos del modo online (el servidor decide, el cliente solo propone).
  *
- *  - Hechizos conocidos: los iniciales (todos los personajes del web los tienen) más los
- *    guardados en character.spells. El cliente ya no puede escribir la lista: solo se añade un
- *    hechizo nuevo si en el mismo update_stats desaparece del inventario su libro (SPELLBOOK_X).
+ *  - Hechizos conocidos: solo los guardados en character.spells. Los personajes nuevos empiezan
+ *    sin ninguno: se aprenden comprando y usando su libro. El cliente no puede escribir la lista:
+ *    solo se añade un hechizo si en el mismo update_stats desaparece del inventario su libro (SPELLBOOK_X).
  *  - Maná: se descuenta en el servidor (de forma atómica en la BD) al lanzar.
  *  - Enfriamiento por hechizo (con margen por latencia).
  *
  * Valores de js/systems/SpellTypes.js del web (maná y enfriamiento en ms).
  */
-import { classSpells } from './AnimalCare.js';
+import { classSpells, ANIMAL_CARER_CLASS } from './AnimalCare.js';
 
 export const SPELL_RULES = {
   MAGIC_ARROW: { mana: 10, cooldown: 2000 },
@@ -25,12 +25,14 @@ export const SPELL_RULES = {
   EMPOWER_ANIMAL: { mana: 40, cooldown: 20000 }
 };
 
-// Hechizos con los que empieza todo personaje (initMagicSystem del web)
+// Hechizos que antes se regalaban al crear personaje. Ya no se dan a los nuevos: solo se usan para
+// conservárselos a los personajes antiguos que no los tenían guardados (ver legacySpellList)
 export const STARTER_SPELLS = ['MAGIC_ARROW', 'HEAL_WOUNDS', 'ANTIDOTE'];
 export const MAX_SPELLS = 10;
 
 /**
- * Lista guardada con los hechizos iniciales delante si faltan ([{spellId, slot}]).
+ * Solo para personajes antiguos (sin spellsPurchaseOnly): la lista guardada con los hechizos que
+ * antes se regalaban delante si faltan ([{spellId, slot}]), para que no pierdan ninguno.
  * Con `cls`, también los propios de la clase (el Pastor: Curar y Fortalecer Animal).
  */
 export function withStarterSpells(spells, cls) {
@@ -39,6 +41,18 @@ export function withStarterSpells(spells, cls) {
   const ids = [...starters.filter(id => !list.includes(id)), ...list].slice(0, MAX_SPELLS);
   return ids.map((spellId, i) => ({ spellId, slot: i + 1 }));
 }
+/**
+ * Al entrar en partida: un personaje antiguo (sin spellsPurchaseOnly) guarda los hechizos que
+ * antes se regalaban, para no perder ninguno, y pasa a aprenderlos solo comprando.
+ * Los nuevos ya tienen spellsPurchaseOnly y no reciben nada. Devuelve true si ha cambiado.
+ */
+export function migrateLegacySpells(character) {
+  if (!character || character.spellsPurchaseOnly) return false;
+  character.spells = withStarterSpells(character.spells, character.class);
+  character.spellsPurchaseOnly = true;
+  return true;
+}
+
 // Se acepta el lanzamiento si ha pasado este porcentaje del enfriamiento (latencia)
 export const COOLDOWN_SLACK = 0.8;
 
@@ -58,6 +72,9 @@ export function spellWordsMessage(player, socketId, data, now = Date.now()) {
   return { socketId, spellId };
 }
 
+// Hechizos que solo puede aprender una clase (los del Pastor)
+const isClassOnlySpell = id => classSpells(ANIMAL_CARER_CLASS).includes(id);
+
 const BOOK_PREFIX = 'SPELLBOOK_';
 export const spellBookFor = spellId => BOOK_PREFIX + spellId;
 
@@ -70,7 +87,7 @@ export function storedSpellIds(spells) {
 
 export function knowsSpell(spells, spellId) {
   if (!SPELL_RULES[spellId]) return false;
-  return STARTER_SPELLS.includes(spellId) || storedSpellIds(spells).includes(spellId);
+  return storedSpellIds(spells).includes(spellId);
 }
 
 const countOf = (inv, id) => (Array.isArray(inv) ? inv : [])
@@ -79,18 +96,18 @@ const countOf = (inv, id) => (Array.isArray(inv) ? inv : [])
 
 /**
  * Hechizos a guardar tras un update_stats.
- * Se conservan los guardados; de los reportados solo se añaden los iniciales y aquellos cuyo
- * libro se ha gastado (había más en el inventario guardado que en el aceptado).
+ * Se conservan los guardados; de los reportados solo se añaden aquellos cuyo libro se ha gastado
+ * (había más en el inventario guardado que en el aceptado). Los de clase (Pastor) solo para su clase.
  * @returns {{ spells: [{spellId, slot}], learned: string[], rejected: string[], changed: boolean }}
  */
-export function mergeReportedSpells({ stored, reported, inventoryBefore, inventoryAfter }) {
+export function mergeReportedSpells({ stored, reported, inventoryBefore, inventoryAfter, cls }) {
   const ids = [...new Set(storedSpellIds(stored))];
   const learned = [], rejected = [];
   const booksUsed = {};
   for (const id of (Array.isArray(reported) ? reported : []).map(idOf)) {
     if (!SPELL_RULES[id] || ids.includes(id)) continue;
     if (ids.length >= MAX_SPELLS) { rejected.push(id); continue; }
-    if (STARTER_SPELLS.includes(id)) { ids.push(id); continue; }
+    if (isClassOnlySpell(id) && !classSpells(cls).includes(id)) { rejected.push(id); continue; }
     const book = spellBookFor(id);
     const spent = countOf(inventoryBefore, book) - countOf(inventoryAfter, book) - (booksUsed[book] || 0);
     if (spent > 0) {

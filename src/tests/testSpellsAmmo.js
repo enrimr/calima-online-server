@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { spellWordsMessage, SPELL_WORDS_INTERVAL_MS, knowsSpell, mergeReportedSpells, checkCast, markCast, chargeSpell, STARTER_SPELLS } from '../systems/SpellRules.js';
+import { spellWordsMessage, SPELL_WORDS_INTERVAL_MS, knowsSpell, mergeReportedSpells, migrateLegacySpells, checkCast, markCast, chargeSpell, STARTER_SPELLS } from '../systems/SpellRules.js';
 import { useArrow, settleArrows, availableArrows, removeArrows, takePendingArrows, AMMO_GRACE_MS } from '../systems/Ammo.js';
 import { attackRange, outOfAttackRange } from '../systems/AttackRange.js';
 
 // --- Hechizos conocidos ---
-assert.ok(knowsSpell([], 'MAGIC_ARROW'), 'los iniciales se conocen siempre');
+// Sin hechizos gratis: con el libro vacío no se conoce ninguno
+for (const id of STARTER_SPELLS) assert.ok(!knowsSpell([], id), `${id} no se conoce sin comprarlo`);
 assert.ok(!knowsSpell([], 'LIGHTNING'), 'Rayo no se conoce sin aprenderlo');
 assert.ok(knowsSpell([{ spellId: 'FIREBALL', slot: 1 }], 'FIREBALL'));
 assert.ok(!knowsSpell([{ spellId: 'NOPE', slot: 1 }], 'NOPE'));
@@ -14,11 +15,24 @@ const inv = [{ slot: 0, itemId: 'SPELLBOOK_FIREBALL', quantity: 1 }];
 let m = mergeReportedSpells({ stored: [], reported: [{ spellId: 'LIGHTNING' }, { spellId: 'FIREBALL' }], inventoryBefore: inv, inventoryAfter: inv });
 assert.deepEqual(m.rejected, ['LIGHTNING', 'FIREBALL']);
 assert.equal(m.spells.length, 0);
-// Gastando el libro sí se aprende (y los iniciales se aceptan)
+// Gastando el libro sí se aprende; los que antes se regalaban ya no se aceptan sin libro
 m = mergeReportedSpells({ stored: [], reported: [{ spellId: 'MAGIC_ARROW' }, { spellId: 'FIREBALL' }], inventoryBefore: inv, inventoryAfter: [] });
 assert.deepEqual(m.learned, ['FIREBALL']);
-assert.deepEqual(m.spells.map(s => s.spellId), ['MAGIC_ARROW', 'FIREBALL']);
+assert.deepEqual(m.rejected, ['MAGIC_ARROW']);
+assert.deepEqual(m.spells.map(s => s.spellId), ['FIREBALL']);
 assert.ok(m.changed);
+assert.ok(knowsSpell(m.spells, 'FIREBALL'), 'tras comprarlo y leerlo se puede lanzar');
+// Personaje nuevo (libro vacío) compra Flecha mágica, la aprende y la puede lanzar
+const arrowBook = [{ slot: 0, itemId: 'SPELLBOOK_MAGIC_ARROW', quantity: 1 }];
+m = mergeReportedSpells({ stored: [], reported: [{ spellId: 'MAGIC_ARROW' }], inventoryBefore: arrowBook, inventoryAfter: [] });
+assert.deepEqual(m.spells, [{ spellId: 'MAGIC_ARROW', slot: 1 }]);
+assert.ok(checkCast({}, m.spells, 'MAGIC_ARROW', 1000).ok);
+// Los hechizos del Pastor solo los aprende el Pastor
+const animalBook = [{ slot: 0, itemId: 'SPELLBOOK_HEAL_ANIMAL', quantity: 1 }];
+m = mergeReportedSpells({ stored: [], reported: [{ spellId: 'HEAL_ANIMAL' }], inventoryBefore: animalBook, inventoryAfter: [], cls: 'guerrero' });
+assert.deepEqual(m.rejected, ['HEAL_ANIMAL']);
+m = mergeReportedSpells({ stored: [], reported: [{ spellId: 'HEAL_ANIMAL' }], inventoryBefore: animalBook, inventoryAfter: [], cls: 'pastor' });
+assert.deepEqual(m.learned, ['HEAL_ANIMAL']);
 // El cliente no puede borrar hechizos aprendidos
 m = mergeReportedSpells({ stored: [{ spellId: 'FIREBALL', slot: 1 }], reported: [], inventoryBefore: [], inventoryAfter: [] });
 assert.deepEqual(m.spells.map(s => s.spellId), ['FIREBALL']);
@@ -35,10 +49,12 @@ assert.equal(spellWordsMessage(null, 's1', { spellId: 'FIREBALL' }), null);
 
 // --- Enfriamiento ---
 const p = { characterId: 'c1' };
-assert.ok(checkCast(p, [], 'MAGIC_ARROW', 1000).ok);
+const known = [{ spellId: 'MAGIC_ARROW', slot: 1 }];
+assert.equal(checkCast(p, [], 'MAGIC_ARROW', 1000).reason, 'No conoces ese hechizo', 'sin comprarlo no se lanza');
+assert.ok(checkCast(p, known, 'MAGIC_ARROW', 1000).ok);
 markCast(p, 'MAGIC_ARROW', 1000);
-assert.equal(checkCast(p, [], 'MAGIC_ARROW', 1500).ok, false);
-assert.ok(checkCast(p, [], 'MAGIC_ARROW', 3000).ok);
+assert.equal(checkCast(p, known, 'MAGIC_ARROW', 1500).ok, false);
+assert.ok(checkCast(p, known, 'MAGIC_ARROW', 3000).ok);
 assert.equal(checkCast(p, [], 'LIGHTNING', 3000).reason, 'No conoces ese hechizo');
 
 // --- Maná (modelo falso con la misma consulta condicional que Mongo) ---
@@ -54,7 +70,7 @@ function fakeCharacter(doc) {
     }
   };
 }
-const C = fakeCharacter({ spells: [], stats: { mana: 15 } });
+const C = fakeCharacter({ spells: [{ spellId: 'MAGIC_ARROW', slot: 1 }, { spellId: 'HEAL_WOUNDS', slot: 2 }], stats: { mana: 15 } });
 const pl = { characterId: 'c1' };
 let r = await chargeSpell(C, pl, 'MAGIC_ARROW', 0);
 assert.ok(r.ok && C.doc.stats.mana === 5, 'descuenta el maná');
@@ -98,7 +114,23 @@ assert.ok(STARTER_SPELLS.includes('ANTIDOTE'));
 
 console.log('✅ testSpellsAmmo OK');
 
-// Hechizos iniciales guardados (el mago ya no empieza con la lista vacía)
+// Personajes antiguos: conservan los hechizos que antes se regalaban; los nuevos no reciben nada
+{
+  const assert = (await import('assert')).default;
+  const legacy = { class: 'pastor', spells: [{ spellId: 'FIREBALL', slot: 1 }] };
+  assert.ok(migrateLegacySpells(legacy));
+  assert.deepStrictEqual(legacy.spells.map(s => s.spellId), ['MAGIC_ARROW', 'HEAL_WOUNDS', 'ANTIDOTE', 'HEAL_ANIMAL', 'EMPOWER_ANIMAL', 'FIREBALL']);
+  assert.ok(legacy.spellsPurchaseOnly);
+  assert.ok(!migrateLegacySpells(legacy), 'solo una vez');
+  for (const cls of ['mago', 'guerrero', 'pastor', 'clerigo']) {
+    const fresh = { class: cls, spells: [], spellsPurchaseOnly: true }; // como en createCharacter
+    assert.ok(!migrateLegacySpells(fresh));
+    assert.deepStrictEqual(fresh.spells, [], `${cls}: empieza sin hechizos`);
+  }
+  console.log('✅ Hechizos solo comprados OK');
+}
+
+// Lista de los personajes antiguos (withStarterSpells)
 {
   const { withStarterSpells } = await import('../systems/SpellRules.js');
   const assert = (await import('assert')).default;

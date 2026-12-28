@@ -19,7 +19,7 @@ assert.ok(startingKit('pastor'));
 assert.ok(isAnimalCarer({ class: 'pastor' }) && isAnimalCarer({ class: 'shepherd' }));
 for (const c of ['guerrero', 'druida', 'cazador', 'warrior', '', undefined, 'nada']) assert.ok(!isAnimalCarer({ class: c }), String(c));
 
-// Hechizos: solo el pastor empieza con ellos
+// Hechizos que conserva un personaje antiguo: los del pastor solo para el pastor (los nuevos empiezan sin ninguno)
 const ids = (cls) => withStarterSpells([], cls).map(s => s.spellId);
 assert.deepStrictEqual(ids('pastor'), ['MAGIC_ARROW', 'HEAL_WOUNDS', 'ANTIDOTE', 'HEAL_ANIMAL', 'EMPOWER_ANIMAL']);
 assert.deepStrictEqual(ids('guerrero'), ['MAGIC_ARROW', 'HEAL_WOUNDS', 'ANTIDOTE']);
