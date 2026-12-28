@@ -169,7 +169,7 @@ export default function registerSessionHandlers(socket, ctx) {
       console.log(`📋 [${socket.id}] NPCs en el mapa ${playerData.map}: ${npcsInMap.length}`);
 
       // Personajes creados antes de guardar los hechizos iniciales: se los mostramos igual (el servidor ya los conoce)
-      const spellList = withStarterSpells(character.spells);
+      const spellList = withStarterSpells(character.spells, character.class);
       if (spellList.length !== (character.spells || []).length) character.spells = spellList;
 
       // Preparar datos para game_joined

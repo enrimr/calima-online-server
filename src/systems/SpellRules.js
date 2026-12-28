@@ -9,6 +9,8 @@
  *
  * Valores de js/systems/SpellTypes.js del web (maná y enfriamiento en ms).
  */
+import { classSpells } from './AnimalCare.js';
+
 export const SPELL_RULES = {
   MAGIC_ARROW: { mana: 10, cooldown: 2000 },
   FIREBALL:    { mana: 20, cooldown: 3000 },
@@ -17,17 +19,24 @@ export const SPELL_RULES = {
   PARALYZE:    { mana: 25, cooldown: 10000 },
   POISON:      { mana: 22, cooldown: 8000 },
   STRENGTHEN:  { mana: 18, cooldown: 15000 },
-  ANTIDOTE:    { mana: 12, cooldown: 5000 }
+  ANTIDOTE:    { mana: 12, cooldown: 5000 },
+  // Solo del Pastor (systems/AnimalCare.js)
+  HEAL_ANIMAL:    { mana: 12, cooldown: 2500 },
+  EMPOWER_ANIMAL: { mana: 40, cooldown: 20000 }
 };
 
 // Hechizos con los que empieza todo personaje (initMagicSystem del web)
 export const STARTER_SPELLS = ['MAGIC_ARROW', 'HEAL_WOUNDS', 'ANTIDOTE'];
 export const MAX_SPELLS = 10;
 
-/** Lista guardada con los hechizos iniciales delante si faltan ([{spellId, slot}]) */
-export function withStarterSpells(spells) {
+/**
+ * Lista guardada con los hechizos iniciales delante si faltan ([{spellId, slot}]).
+ * Con `cls`, también los propios de la clase (el Pastor: Curar y Fortalecer Animal).
+ */
+export function withStarterSpells(spells, cls) {
   const list = (Array.isArray(spells) ? spells : []).filter(s => SPELL_RULES[idOf(s)]).map(s => idOf(s));
-  const ids = [...STARTER_SPELLS.filter(id => !list.includes(id)), ...list].slice(0, MAX_SPELLS);
+  const starters = [...STARTER_SPELLS, ...classSpells(cls)];
+  const ids = [...starters.filter(id => !list.includes(id)), ...list].slice(0, MAX_SPELLS);
   return ids.map((spellId, i) => ({ spellId, slot: i + 1 }));
 }
 // Se acepta el lanzamiento si ha pasado este porcentaje del enfriamiento (latencia)

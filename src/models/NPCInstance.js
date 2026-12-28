@@ -45,7 +45,9 @@ const npcInstanceSchema = new mongoose.Schema({
     isMoving: { type: Boolean, default: false },
     isInCombat: { type: Boolean, default: false },
     isPoisoned: { type: Boolean, default: false },
-    isParalyzed: { type: Boolean, default: false }
+    isParalyzed: { type: Boolean, default: false },
+    // Niveles extra que le ha subido un Pastor (systems/AnimalCare.js)
+    bonusLevel: { type: Number, default: 0 }
   },
   
   // Target actual (si está en combate)

@@ -20,7 +20,9 @@ export const CLASS_START_STATS = {
   trabajador: { strength: 18, dexterity: 16, intelligence: 13, constitution: 18, charisma: 13, maxHp: 105, maxMana: 30,  minDamage: 2, maxDamage: 4 },
   pirata:     { strength: 17, dexterity: 18, intelligence: 11, constitution: 17, charisma: 14, maxHp: 110, maxMana: 35,  minDamage: 2, maxDamage: 5 },
   // Se transforman en animal, árbol o piedra: a cambio son la clase más frágil (poca vida, poca defensa)
-  trampantojo: { strength: 10, dexterity: 16, intelligence: 16, constitution: 8, charisma: 14, maxHp: 55, maxMana: 70, minDamage: 1, maxDamage: 3 }
+  trampantojo: { strength: 10, dexterity: 16, intelligence: 16, constitution: 8, charisma: 14, maxHp: 55, maxMana: 70, minDamage: 1, maxDamage: 3 },
+  // Cuida a los animales: no le atacan, los cura y los fortalece (systems/AnimalCare.js). Pega poco.
+  pastor:     { strength: 12, dexterity: 14, intelligence: 18, constitution: 15, charisma: 20, maxHp: 95, maxMana: 100, minDamage: 1, maxDamage: 3 }
 };
 
 /** Subida por nivel. hp/mana: ganancia base, a la que se suma con/10 e int/10. */
@@ -38,7 +40,8 @@ export const CLASS_LEVEL_MODS = {
   druida:     { str: 1, dex: 1, int: 3, con: 1, cha: 2, hp: 8,  mana: 7 },
   trabajador: { str: 2, dex: 2, int: 1, con: 2, cha: 1, hp: 9,  mana: 3 },
   pirata:     { str: 2, dex: 2, int: 0, con: 2, cha: 1, hp: 9,  mana: 2 },
-  trampantojo: { str: 0, dex: 2, int: 2, con: 0, cha: 1, hp: 4,  mana: 5 }
+  trampantojo: { str: 0, dex: 2, int: 2, con: 0, cha: 1, hp: 4,  mana: 5 },
+  pastor:     { str: 0, dex: 1, int: 2, con: 2, cha: 3, hp: 8,  mana: 7 }
 };
 
 /**
@@ -56,7 +59,7 @@ export function classDamageTaken(cls) {
 export const CLASS_ALIASES = {
   warrior: 'guerrero', mage: 'mago', archer: 'arquero', cleric: 'clerigo', thief: 'ladron', bard: 'bardo',
   assassin: 'asesino', bandit: 'bandido', hunter: 'cazador', druid: 'druida', worker: 'trabajador', pirate: 'pirata',
-  shapeshifter: 'trampantojo'
+  shapeshifter: 'trampantojo', shepherd: 'pastor'
 };
 
 /** Clave en español de una clase (desconocida -> guerrero). */
