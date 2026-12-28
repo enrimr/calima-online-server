@@ -1,7 +1,11 @@
 /**
  * Pastor: la clase que cuida a los animales.
  *
- *  - Los animales no le atacan nunca (ni la fauna que devuelve el golpe ni las bestias hostiles).
+ *  - Los animales SÍ le atacan, pero con ventaja para el pastor («Calma animal»):
+ *      · le detectan a la mitad de distancia (ANIMAL_DETECTION_FACTOR = 0.5), así que se
+ *        vuelven hostiles más tarde y es más fácil pasar a su lado;
+ *      · le hacen un 30% menos de daño (ANIMAL_DAMAGE_REDUCTION = 0.3, mínimo 1 si el golpe
+ *        hacía daño), antes de armadura.
  *  - Hechizo «Curar Animal» (HEAL_ANIMAL): cura vida a un animal.
  *  - Hechizo «Fortalecer Animal» (EMPOWER_ANIMAL): sube un nivel al animal (hasta +5 sobre su
  *    nivel base), con más vida máxima y más golpe. Dura mientras el animal viva (al morir
@@ -34,9 +38,25 @@ export function isAnimalCarer(player) {
   return resolveClass(cls) === ANIMAL_CARER_CLASS;
 }
 
-/** ¿Puede este NPC atacar a este jugador? (los animales nunca atacan al pastor) */
-export function npcIgnoresPlayer(npcType, player) {
+/** Fracción de la distancia de detección con la que un animal nota al pastor */
+export const ANIMAL_DETECTION_FACTOR = 0.5;
+/** Daño que se ahorra el pastor en los golpes de animales */
+export const ANIMAL_DAMAGE_REDUCTION = 0.3;
+
+/** ¿Tiene este jugador la ventaja del pastor frente a este NPC? */
+export function hasAnimalCalm(npcType, player) {
   return isAnimalType(npcType) && isAnimalCarer(player);
+}
+
+/** Distancia a la que este NPC detecta a este jugador (la mitad si es un animal y él pastor) */
+export function detectionRangeFor(npcType, player, range) {
+  return hasAnimalCalm(npcType, player) ? range * ANIMAL_DETECTION_FACTOR : range;
+}
+
+/** Golpe de un NPC a un jugador: un 30% menos si es un animal contra el pastor (mínimo 1) */
+export function animalDamageFor(npcType, player, damage) {
+  if (!hasAnimalCalm(npcType, player) || !(damage > 0)) return damage;
+  return Math.max(1, Math.round(damage * (1 - ANIMAL_DAMAGE_REDUCTION)));
 }
 
 /** Hechizos de la clase (también en SpellRules.SPELL_RULES) */

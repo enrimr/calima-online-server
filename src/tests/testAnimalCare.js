@@ -5,10 +5,11 @@
 import assert from 'assert';
 import NPCManager from '../systems/NPCManager.js';
 import { ANIMAL_TYPES, EXTRA_MONSTER_TYPES, BASE_MONSTER_TYPES } from '../data/onlineSpawns.js';
-import { isAnimalType, isAnimalCarer, npcIgnoresPlayer, classSpells, empoweredStats, MAX_BONUS_LEVELS } from '../systems/AnimalCare.js';
+import { isAnimalType, isAnimalCarer, hasAnimalCalm, detectionRangeFor, animalDamageFor, ANIMAL_DAMAGE_REDUCTION, classSpells, empoweredStats, MAX_BONUS_LEVELS } from '../systems/AnimalCare.js';
 import { withStarterSpells, SPELL_RULES } from '../systems/SpellRules.js';
 import { resolveClass, CLASS_START_STATS, CLASS_LEVEL_MODS } from '../config/classes.js';
 import { startingKit } from '../config/startingKits.js';
+import { getDetectionRange } from '../data/monsterLoot.js';
 
 // Clase
 assert.strictEqual(resolveClass('pastor'), 'pastor');
@@ -57,23 +58,45 @@ let players = [pastor];
 mgr.getPlayersInMap = () => players;
 mgr.getPlayer = (sid) => players.find(p => p.socketId === sid) || null;
 mgr.attackTarget = async () => {};
+// El lobo SÍ ataca al pastor si está cerca
 await mgr.findAndAttackNearbyPlayers('w1');
-assert.strictEqual(wolfInst.target.type, 'none', 'el lobo ignora al pastor');
-assert.ok(npcIgnoresPlayer(wolf, pastor) && !npcIgnoresPlayer(wolf, warrior));
-players = [pastor, warrior];
+assert.strictEqual(wolfInst.target.id, 'sp', 'el lobo ataca al pastor cercano');
+assert.ok(hasAnimalCalm(wolf, pastor) && !hasAnimalCalm(wolf, warrior));
+// Ventaja: le detecta a la mitad de distancia
+assert.strictEqual(detectionRangeFor(wolf, pastor, 8), 4);
+assert.strictEqual(detectionRangeFor(wolf, warrior, 8), 8);
+const range = getDetectionRange(wolf.npcTypeId, wolf.behavior.chaseRange);
+const midDist = Math.floor(range * 0.5) + 1;
+assert.ok(midDist <= range, 'distancia de prueba dentro del rango normal');
+wolfInst.target = { type: 'none', id: null };
+pastor.position = { x: 10 + midDist, y: 10 };
 await mgr.findAndAttackNearbyPlayers('w1');
-assert.strictEqual(wolfInst.target.id, 'sw', 'el lobo sigue atacando al guerrero');
+assert.strictEqual(wolfInst.target.type, 'none', 'a media distancia el lobo aún no nota al pastor');
+warrior.position = { x: 10 + midDist, y: 10 };
+players = [warrior];
+await mgr.findAndAttackNearbyPlayers('w1');
+assert.strictEqual(wolfInst.target.id, 'sw', 'al guerrero sí lo detecta a esa distancia');
+pastor.position = { x: 11, y: 10 }; warrior.position = { x: 11, y: 10 };
+// Ventaja: 30% menos de daño (mínimo 1)
+assert.strictEqual(ANIMAL_DAMAGE_REDUCTION, 0.3);
+assert.strictEqual(animalDamageFor(wolf, pastor, 10), 7);
+assert.strictEqual(animalDamageFor(wolf, pastor, 1), 1);
+assert.strictEqual(animalDamageFor(wolf, warrior, 10), 10);
 
-// Aunque el pastor le pegue, no se revuelve contra él
+// Si el pastor le pega, el lobo se revuelve contra él
+players = [pastor, warrior];
 wolfInst.target = { type: 'none', id: null };
 await mgr.damageNPC('w1', 'sp', 'Pepa', 1);
-assert.strictEqual(wolfInst.target.type, 'none');
-// Y si ya lo tuviera de objetivo (p. ej. reconexión), lo suelta
+assert.strictEqual(wolfInst.target.id, 'sp');
+// Y le ataca de verdad: le hace daño (reducido)
 delete mgr.attackTarget;
-wolfInst.target = { type: 'player', id: 'sp' };
+const hpBefore = pastor.hp;
 await mgr.attackTarget('w1');
-assert.strictEqual(wolfInst.target.type, 'none');
-assert.ok(!emitted.some(e => e.ev === 'npc_attacked_player' && e.room === 'sp'));
+const hit = emitted.find(e => e.ev === 'npc_attacked_player' && e.room === 'sp');
+assert.ok(hit, 'el lobo golpea al pastor');
+assert.ok(pastor.hp < hpBefore && hit.data.damage >= 1, 'el pastor recibe daño');
+pastor.hp = 100;
+wolfInst.target = { type: 'none', id: null };
 
 // Curar un animal
 const cow = ANIMAL_TYPES.find(t => t.npcTypeId === 29);

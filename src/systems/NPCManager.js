@@ -10,7 +10,7 @@ import { getDetectionRange, rollMonsterLoot, CHASE_LEASH_EXTRA, MONSTER_LOOT } f
 import { rollBonusGold, GOLD_ITEM } from './GoldDrops.js';
 import { scatterLoot, publicDrop } from './GroundItems.js';
 import { NPC_TYPES } from '../content/ContentRegistry.js';
-import { npcIgnoresPlayer, isAnimalType, empoweredStats, animalHealAmount, MAX_BONUS_LEVELS, HEAL_ANIMAL, EMPOWER_ANIMAL } from './AnimalCare.js';
+import { detectionRangeFor, animalDamageFor, isAnimalType, empoweredStats, animalHealAmount, MAX_BONUS_LEVELS, HEAL_ANIMAL, EMPOWER_ANIMAL } from './AnimalCare.js';
 import { EXTRA_MONSTER_TYPES, ANIMAL_TYPES, buildSpawnMaps, getMonsterLook, getLookVariant, isSpawnedType, isAquaticType } from '../data/onlineSpawns.js';
 import { isHidden } from './Hiding.js';
 import { applyRest } from './RestedExp.js';
@@ -539,14 +539,13 @@ class NPCManager {
       }
       // 🥷 A un jugador oculto no lo ven
       if (player.isHidden) continue;
-      // 🐑 Los animales no atacan al Pastor
-      if (npcIgnoresPlayer(npcType, player)) continue;
       
       const dx = player.position.x - x;
       const dy = player.position.y - y;
       const distance = Math.sqrt(dx * dx + dy * dy);
       
-      if (distance <= chaseRange && distance < closestDistance) {
+      // 🐑 Los animales detectan al Pastor a la mitad de distancia (systems/AnimalCare.js)
+      if (distance <= detectionRangeFor(npcType, player, chaseRange) && distance < closestDistance) {
         closestDistance = distance;
         closestPlayer = player;
       }
@@ -607,7 +606,7 @@ class NPCManager {
     }
     
     // Verificar que el objetivo sigue vivo (NO atacar fantasmas/muertos)
-    if (target.isGhost || !target.isAlive || target.hp <= 0 || isHidden(target) || npcIgnoresPlayer(npcType, target)) {
+    if (target.isGhost || !target.isAlive || target.hp <= 0 || isHidden(target)) {
       console.log(`👻 NPC ${npcType.name} deja de perseguir a ${target.username} (ahora es fantasma)`);
       
       // Resetear objetivo
@@ -652,7 +651,8 @@ class NPCManager {
     
     // Calcular daño (con los niveles extra del Pastor si los tiene)
     const { minHit, maxHit } = this.hitRange(npcData);
-    const rawDamage = Math.floor(Math.random() * (maxHit - minHit + 1)) + minHit;
+    // 🐑 Los animales le pegan un 30% menos al Pastor (systems/AnimalCare.js)
+    const rawDamage = animalDamageFor(npcType, target, Math.floor(Math.random() * (maxHit - minHit + 1)) + minHit);
     const armored = applyArmor(rawDamage, target.equipment, target.class);
     // Hada de defensa (novatos): para parte del golpe
     const damage = fairyShield(target, armored);
@@ -1005,10 +1005,7 @@ class NPCManager {
       instance.respawnAt = new Date(Date.now() + npcType.spawnConfig.respawnTime);
     } else {
       // Si es hostil y no estaba en combate, establecer al atacante como objetivo
-      const carer = foeType === 'player' && npcIgnoresPlayer(npcType, this.getPlayer(foeId));
-      if (carer) {
-        // 🐑 Un animal no se revuelve contra el Pastor
-      } else if (npcType.behavior.hostile && instance.target.type === 'none') {
+      if (npcType.behavior.hostile && instance.target.type === 'none') {
         instance.target.type = foeType;
         instance.target.id = foeId;
         instance.state.isInCombat = true;
