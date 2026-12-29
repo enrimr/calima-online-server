@@ -2,6 +2,7 @@
 import { migrateLegacySpells } from '../../systems/SpellRules.js';
 import { hooks } from '../../mods/hooks.js';
 import { GAME_CONFIG } from '../../config/gameConfig.js';
+import { clientBalanceConfig } from '../../config/balanceConfig.js';
 import { normalizeSideQuests, sideQuestsSnapshot } from '../../systems/SideQuests.js';
 import { TUTORIAL_QUEST, normalizeTutorialState, tutorialSnapshot, CLIENT_TUTORIAL_ACTIONS } from '../../systems/Tutorial.js';
 import { ensureFairyRole } from '../../systems/FairySystem.js';
@@ -178,7 +179,9 @@ export default function registerSessionHandlers(socket, ctx) {
         npcs: npcsInMap,
         startPosition: savedPosition,
         // Versión de los mapas del servidor: si no coincide con la del cliente, debe resincronizar
-        mapsVersion: mapManager.mapsVersion
+        mapsVersion: mapManager.mapsVersion,
+        // Balanceo vigente (BD): restricciones de equipo/hechizos por clase, razas, daño
+        balanceConfig: clientBalanceConfig()
       };
 
       console.log(`📤 [${socket.id}] Enviando game_joined a ${playerData.username}...`);

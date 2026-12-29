@@ -127,7 +127,7 @@ export const WEAPON_BONUS = {
   // Navidad (objetos de temporada, data/seasonalLoot.js)
   CANDY_CANE: 7
 };
-export const DEFAULT_WEAPON_BONUS = 3;
+export let DEFAULT_WEAPON_BONUS = 3;
 
 /** Reducción de daño recibido (%) por pieza equipada. Se suman y se limitan a MAX_ARMOR_REDUCTION. */
 export const ARMOR_REDUCTION = {
@@ -143,7 +143,7 @@ export const ARMOR_REDUCTION = {
   // Navidad
   SANTA_SUIT: 6, SANTA_HAT: 3, ELF_TUNIC: 7, ELF_HAT: 3
 };
-export const MAX_ARMOR_REDUCTION = 45;
+export let MAX_ARMOR_REDUCTION = 45;
 
 export function weaponBonus(weaponId) {
   if (!weaponId) return 0;
@@ -154,11 +154,29 @@ export function weaponBonus(weaponId) {
  * Bonus de daño por atributo: floor((valor - 15) / 3). 15 es el atributo «neutro» (0);
  * sin dato se toma 15 (sin bonus). Fuerza 92 -> +25, Inteligencia 94 -> +26, Fuerza 12 -> -1.
  */
-export const ATTRIBUTE_NEUTRAL = 15;
+export let ATTRIBUTE_NEUTRAL = 15;
+/** Puntos de atributo por cada +1 de daño (el 3 de la fórmula). */
+export let ATTRIBUTE_DIVISOR = 3;
 export function attributeBonus(value) {
   const v = Number(value);
-  return Math.floor(((Number.isFinite(v) ? v : ATTRIBUTE_NEUTRAL) - ATTRIBUTE_NEUTRAL) / 3);
+  return Math.floor(((Number.isFinite(v) ? v : ATTRIBUTE_NEUTRAL) - ATTRIBUTE_NEUTRAL) / ATTRIBUTE_DIVISOR);
 }
+
+/**
+ * Valores sueltos (no tablas) que puede cambiar la configuración de balanceo en BD
+ * (config/balanceConfig.js). Las tablas se cambian en su sitio, así que los imports ven siempre el valor vigente.
+ */
+export function setBalanceScalars({ defaultWeaponBonus, maxArmorReduction, attributeNeutral, attributeDivisor } = {}) {
+  const num = (v, fallback, min = -Infinity) => (Number.isFinite(v) && v >= min ? v : fallback);
+  DEFAULT_WEAPON_BONUS = num(defaultWeaponBonus, DEFAULT_WEAPON_BONUS);
+  MAX_ARMOR_REDUCTION = num(maxArmorReduction, MAX_ARMOR_REDUCTION, 0);
+  ATTRIBUTE_NEUTRAL = num(attributeNeutral, ATTRIBUTE_NEUTRAL);
+  ATTRIBUTE_DIVISOR = num(attributeDivisor, ATTRIBUTE_DIVISOR, 0.0001);
+}
+export const balanceScalars = () => ({
+  defaultWeaponBonus: DEFAULT_WEAPON_BONUS, maxArmorReduction: MAX_ARMOR_REDUCTION,
+  attributeNeutral: ATTRIBUTE_NEUTRAL, attributeDivisor: ATTRIBUTE_DIVISOR
+});
 
 /**
  * Bonus de atributo de un ataque: cuerpo a cuerpo usa la Fuerza, las flechas la Agilidad
