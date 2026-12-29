@@ -1,6 +1,7 @@
 // ===== PERSONAJE: estado que reporta el cliente, puntos de habilidad, mascota y facción =====
 import { validateReportedStats, isDead } from '../../systems/HealthValidator.js';
 import { mergeReportedSpells } from '../../systems/SpellRules.js';
+import { filterEquipmentForClass } from '../../config/classes.js';
 import { settleArrows } from '../../systems/Ammo.js';
 import { spendSkillPoint, tameAttemptExp } from '../../systems/SkillTraining.js';
 import { isTameable, tameChance, TAME_RANGE, isWildHorse, horseTameSkill, horseTameChance, canClassTame, isWildSeahorse, isTritonRace, seahorseTameSkill } from '../../systems/Professions.js';
@@ -114,7 +115,14 @@ export default function registerCharacterHandlers(socket, ctx) {
     }
 
     // Actualizar equipamiento
+    // (armadura pesada solo para las clases que pueden llevarla: config/classes.js canUseHeavyArmor)
     if (equipment) {
+      const allowed = filterEquipmentForClass(character.class, equipment);
+      if (allowed.removed.length) {
+        console.warn(`⚠️ [${player.username}] su clase no puede equipar: ${allowed.removed.join(', ')}`);
+        Object.assign(equipment, allowed.equipment);
+        socket.emit('equipment_rejected', { items: allowed.removed, reason: 'Tu clase no puede llevar armadura pesada' });
+      }
       Object.assign(character.equipment, equipment);
       // El daño de los NPCs usa la armadura del jugador en memoria
       player.equipment = { ...(player.equipment || {}), ...equipment };

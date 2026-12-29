@@ -37,6 +37,14 @@ export async function applyPlayerDamage(Character, characterId, damage) {
  * nivel en NPCManager y la vida con cada golpe. Antes cada ataque releía al defensor de la BD.
  * @param {object} player entrada de connectedPlayers
  */
+function plainEquipment(eq) {
+  if (!eq || typeof eq !== 'object') return {};
+  const obj = typeof eq.toObject === 'function' ? eq.toObject() : eq;
+  const out = {};
+  for (const [slot, id] of Object.entries(obj)) if (slot !== '_id') out[slot] = id ?? null;
+  return out;
+}
+
 export function defenderFromMemory(player) {
   return {
     stats: {
@@ -44,7 +52,9 @@ export function defenderFromMemory(player) {
       hp: Number(player?.hp) || 0,
       maxHp: Number(player?.maxHp) || 100
     },
-    equipment: { shield: player?.equipment?.shield ?? null },
+    // Todo el equipo (lo usa applyArmor) y la clase (daño recibido según la clase)
+    equipment: plainEquipment(player?.equipment),
+    class: player?.class ?? null,
     criminalStatus: Number(player?.criminalStatus) || 0
   };
 }

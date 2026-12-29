@@ -2,7 +2,8 @@
  * Simulador de partidas para ajustar el equilibrio (config/balance.js, config/experienceTable.js).
  *
  * Reproduce las reglas del servidor:
- *  - el jugador pega cada 1,5 s (CONFIG.COMBAT.ATTACK_COOLDOWN del web) con playerMeleeDamage;
+ *  - el jugador pega cada 1,5 s (CONFIG.COMBAT.ATTACK_COOLDOWN del web) con playerMeleeDamage / spellDamage
+ *    y el bonus de atributo de su clase y nivel (Fuerza, Agilidad con arco, Inteligencia en hechizos);
  *  - el golpe del jugador pasa por la esquiva y la defensa del monstruo (applyNpcDefense);
  *  - el NPC pega cada 1 s (NPCManager.COMBAT_CHECK_INTERVAL), reducido por la armadura (applyArmor);
  *  - la vida no se regenera sola: se cura con pociones rojas (o al subir de nivel);
@@ -10,7 +11,7 @@
  *  - cada clase juega según su estilo (CLASS_PLAYSTYLE): cuerpo a cuerpo, arco o hechizos.
  */
 import { MONSTER_BALANCE, playerMeleeDamage, applyArmor, applyNpcDefense, SHOP_REFERENCE, SPELL_BALANCE, spellDamage, DRAGON_BREATH, breathDamage } from '../config/balance.js';
-import { classMaxStats, resolveClass } from '../config/classes.js';
+import { classMaxStats, resolveClass, canUseSpell } from '../config/classes.js';
 import { getExpForNextLevel } from '../config/experienceTable.js';
 import { startingKit } from '../config/startingKits.js';
 
@@ -78,8 +79,9 @@ function shoppingList(cls) {
  * Un combate.
  * @returns {{ won: boolean, damageTaken: number, seconds: number, manaUsed: number, arrows: number, hits: number }}
  */
-export function fight({ level, hp, weapon = null, equipment = {}, typeId, rand, cls = 'guerrero', mana = 0, spells = ['MAGIC_ARROW'] }) {
+export function fight({ level, hp, weapon = null, equipment = {}, typeId, rand, cls = 'guerrero', mana = 0, spells = ['MAGIC_ARROW'], stats = classMaxStats(cls, level) }) {
   const m = MONSTER_BALANCE[typeId];
+  spells = spells.filter(id => canUseSpell(cls, id)); // Bola de fuego / Rayo: solo clases mágicas
   const style = CLASS_PLAYSTYLE[resolveClass(cls)]?.style || 'melee';
   const atRange = style !== 'melee';
   let npcHp = m.hp, t = 0, taken = 0, manaLeft = mana, arrows = 0, hits = 0;
@@ -97,9 +99,9 @@ export function fight({ level, hp, weapon = null, equipment = {}, typeId, rand, 
           if (s.min === undefined || s.mana > manaLeft || (ready[id] || 0) > t) continue;
           if (!best || s.min + s.max > SPELL_BALANCE[best].min + SPELL_BALANCE[best].max) best = id;
         }
-        if (best) { dmg = spellDamage(best, level, rand); magic = true; manaLeft -= SPELL_BALANCE[best].mana; ready[best] = t + SPELL_BALANCE[best].cooldown; }
+        if (best) { dmg = spellDamage(best, level, rand, stats); magic = true; manaLeft -= SPELL_BALANCE[best].mana; ready[best] = t + SPELL_BALANCE[best].cooldown; }
       }
-      if (dmg === null) { dmg = playerMeleeDamage(level, weapon, rand); if (style === 'ranged') arrows++; }
+      if (dmg === null) { dmg = playerMeleeDamage(level, weapon, rand, stats, { ranged: style === 'ranged' }); if (style === 'ranged') arrows++; }
       const mStats = { defense: m.defense, magicDefense: Math.floor(m.defense / 2), evasion: m.evasion };
       npcHp -= applyNpcDefense(dmg, mStats, { level, magic, rand }).damage; hits++; nextPlayer += PLAYER_ATTACK_EVERY;
     } else {
@@ -121,10 +123,11 @@ export function fight({ level, hp, weapon = null, equipment = {}, typeId, rand, 
 /** Media de n combates a vida y maná llenos. */
 export function fightStats({ level, typeId, weapon = null, equipment = {}, n = 500, seed = 7, cls = 'guerrero', spells }) {
   const rand = rng(seed);
-  const { maxHp, maxMana } = classMaxStats(cls, level);
+  const stats = classMaxStats(cls, level);
+  const { maxHp, maxMana } = stats;
   let wins = 0, lost = 0, secs = 0, hits = 0;
   for (let i = 0; i < n; i++) {
-    const r = fight({ level, hp: maxHp, weapon, equipment, typeId, rand, cls, mana: maxMana, spells });
+    const r = fight({ level, hp: maxHp, weapon, equipment, typeId, rand, cls, mana: maxMana, spells, stats });
     if (r.won) wins++;
     lost += Math.min(r.damageTaken, maxHp); secs += r.seconds; hits += r.hits;
   }
@@ -173,7 +176,7 @@ export function simulateRun({ targetLevel = 28, seed = 42, startGold = 100, cls 
   while (p.level < targetLevel && s.kills < 100000) {
     const typeId = zoneMonsterFor(p.level);
     const m = MONSTER_BALANCE[typeId];
-    const r = fight({ level: p.level, hp: p.hp, weapon: p.weapon, equipment: p.equipment, typeId, rand, cls, mana: p.mana, spells: p.spells });
+    const r = fight({ level: p.level, hp: p.hp, weapon: p.weapon, equipment: p.equipment, typeId, rand, cls, mana: p.mana, spells: p.spells, stats: p });
     s.seconds += r.seconds + WALK_SECONDS_PER_KILL;
     p.hp -= r.damageTaken; p.mana -= r.manaUsed;
     const freeArrows = Math.min(arrowStock, r.arrows); arrowStock -= freeArrows;

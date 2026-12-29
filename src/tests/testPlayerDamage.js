@@ -69,17 +69,18 @@ function fakeCharacter(hp) {
 // Combate PvP: el defensor sale de memoria (connectedPlayers), sin leer la BD
 {
   const d = defenderFromMemory({
-    level: 7, hp: 40, maxHp: 120, criminalStatus: 60,
+    level: 7, hp: 40, maxHp: 120, criminalStatus: 60, class: 'mago',
     equipment: { shield: 'WOODEN_SHIELD', weapon: 'SWORD' }
   });
   assert.deepStrictEqual(d, {
     stats: { level: 7, hp: 40, maxHp: 120 },
-    equipment: { shield: 'WOODEN_SHIELD' },
+    equipment: { shield: 'WOODEN_SHIELD', weapon: 'SWORD' },
+    class: 'mago',
     criminalStatus: 60
   });
   // Jugador con datos incompletos: valores por defecto, sin romper
   const e = defenderFromMemory({});
-  assert.deepStrictEqual(e, { stats: { level: 1, hp: 0, maxHp: 100 }, equipment: { shield: null }, criminalStatus: 0 });
+  assert.deepStrictEqual(e, { stats: { level: 1, hp: 0, maxHp: 100 }, equipment: {}, class: null, criminalStatus: 0 });
 }
 
 console.log('✅ testPlayerDamage: OK');
