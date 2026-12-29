@@ -1,3 +1,4 @@
+import { baseItemId } from '../data/itemRarity.js';
 /**
  * Clases (profesiones): stats iniciales y crecimiento por nivel.
  * Fuente única para characterController (creación), Character.levelUp y el simulador (systems/BalanceSim.js).
@@ -68,15 +69,75 @@ export function resolveClass(cls) {
   return CLASS_ALIASES[cls] || 'guerrero';
 }
 
-/** Vida y maná máximos a un nivel, replicando Character.levelUp. */
+/** Vida y maná máximos y atributos de daño a un nivel, replicando Character.levelUp. */
 export function classMaxStats(cls, level) {
   const key = resolveClass(cls);
   const s = CLASS_START_STATS[key], m = CLASS_LEVEL_MODS[key];
   let hp = s.maxHp, mana = s.maxMana, con = s.constitution, int = s.intelligence;
+  let str = s.strength, dex = s.dexterity;
   for (let l = 2; l <= level; l++) {
     con = Math.min(99, con + m.con); int = Math.min(99, int + m.int);
+    str = Math.min(99, str + m.str); dex = Math.min(99, dex + m.dex);
     hp += m.hp + Math.floor(con / 10);
     mana += m.mana + Math.floor(int / 10);
   }
-  return { maxHp: hp, maxMana: mana };
+  // Atributos de daño (config/balance.js attackAttributeBonus)
+  return { maxHp: hp, maxMana: mana, strength: str, dexterity: dex, intelligence: int };
+}
+
+/**
+ * Restricciones de equipo y magia por clase: canUseHeavyArmor / canUseMagic de js/systems/Classes.js
+ * del web (copiados aquí porque el servidor no importa el código del cliente; mantener iguales).
+ */
+export const CLASS_ABILITIES = {
+  guerrero:    { canUseHeavyArmor: true,  canUseMagic: false },
+  mago:        { canUseHeavyArmor: false, canUseMagic: true },
+  clerigo:     { canUseHeavyArmor: false, canUseMagic: true },
+  paladin:     { canUseHeavyArmor: true,  canUseMagic: true },
+  asesino:     { canUseHeavyArmor: false, canUseMagic: false },
+  ladron:      { canUseHeavyArmor: false, canUseMagic: false },
+  bandido:     { canUseHeavyArmor: true,  canUseMagic: false },
+  cazador:     { canUseHeavyArmor: false, canUseMagic: false },
+  arquero:     { canUseHeavyArmor: false, canUseMagic: false },
+  druida:      { canUseHeavyArmor: false, canUseMagic: true },
+  bardo:       { canUseHeavyArmor: false, canUseMagic: true },
+  trabajador:  { canUseHeavyArmor: false, canUseMagic: false },
+  pirata:      { canUseHeavyArmor: false, canUseMagic: false },
+  trampantojo: { canUseHeavyArmor: false, canUseMagic: false },
+  pastor:      { canUseHeavyArmor: false, canUseMagic: true }
+};
+
+/** Armadura pesada (placas, yelmos completos y escudo de hierro): la misma lista que usa BalanceSim. */
+export const HEAVY_ARMOR = ['HELMET_FULL', 'SHIELD_IRON', 'ARMOR_PLATE', 'HELMET_GOLD', 'ARMOR_PLATE_GOLD'];
+
+/** Hechizos de daño avanzados: solo para las clases mágicas (canUseMagic). */
+export const MAGIC_ONLY_SPELLS = ['FIREBALL', 'LIGHTNING'];
+
+const abilitiesOf = cls => CLASS_ABILITIES[resolveClass(cls)] || CLASS_ABILITIES.guerrero;
+export const canUseHeavyArmor = cls => abilitiesOf(cls).canUseHeavyArmor;
+export const canUseMagic = cls => abilitiesOf(cls).canUseMagic;
+
+/** ¿Puede la clase equipar el objeto? (los ids con rareza cuentan como su objeto base) */
+export function canEquipItem(cls, itemId) {
+  if (!itemId || typeof itemId !== 'string') return true;
+  const base = baseItemId(itemId);
+  return !HEAVY_ARMOR.includes(base) || canUseHeavyArmor(cls);
+}
+
+/** ¿Puede la clase aprender/lanzar el hechizo? */
+export function canUseSpell(cls, spellId) {
+  return !MAGIC_ONLY_SPELLS.includes(spellId) || canUseMagic(cls);
+}
+
+/**
+ * Quita del equipo reportado lo que la clase no puede llevar (slot -> null).
+ * @returns {{ equipment: object, removed: string[] }}
+ */
+export function filterEquipmentForClass(cls, equipment) {
+  if (!equipment || typeof equipment !== 'object') return { equipment, removed: [] };
+  const out = { ...equipment }, removed = [];
+  for (const [slot, id] of Object.entries(out)) {
+    if (!canEquipItem(cls, id)) { out[slot] = null; removed.push(id); }
+  }
+  return { equipment: out, removed };
 }

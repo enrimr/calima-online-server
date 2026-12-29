@@ -49,7 +49,8 @@ test('Isla del Dragón: el león es muy duro pero vencible a su nivel con buen e
 test('el jefe es duro pero vencible con buen equipo', () => {
   const r = fightStats({ level: 28, typeId: 10, weapon: 'SWORD_IRON', equipment: { shield: 'SHIELD', helmet: 'HELMET_LEATHER', armor: 'ARMOR_LEATHER' } });
   assert.strictEqual(r.winRate, 1);
-  assert(r.hpLossPct >= 35 && r.hpLossPct <= 80, `${r.hpLossPct}`);
+  // Con la Fuerza en el daño (guerrero nivel 28: +29) el jefe cae antes: ~31% de vida
+  assert(r.hpLossPct >= 25 && r.hpLossPct <= 80, `${r.hpLossPct}`);
 });
 
 test('las armas y armaduras ayudan', () => {
@@ -128,12 +129,13 @@ test('el Trampantojo es claramente más débil que el guerrero', () => {
   assert(fightStats({ level: lvl, typeId, cls: 'trampantojo' }).winRate <= fightStats({ level: lvl, typeId, cls: 'guerrero' }).winRate);
 });
 
-test('cada clase pierde como mucho un 40% de vida por combate en su zona', () => {
+test('cada clase pierde como mucho un 42% de vida por combate en su zona', () => {
   for (const c of BALANCED_CLASSES) for (const [id, m] of Object.entries(MONSTER_BALANCE)) {
     if (m.boss || m.hardZone) continue;
     const r = fightStats({ level: m.designLevel, typeId: Number(id), cls: c, weapon: 'SWORD', spells: ['MAGIC_ARROW', 'FIREBALL'] });
     assert.strictEqual(r.winRate, 1, `${c} pierde contra ${id}`);
-    assert(r.hpLossPct <= 40, `${c} vs ${id}: ${r.hpLossPct.toFixed(1)}%`);
+    // 42%: con la Fuerza en el daño, las clases de poca Fuerza a espada (ladrón) rozan el 40%
+    assert(r.hpLossPct <= 42, `${c} vs ${id}: ${r.hpLossPct.toFixed(1)}%`);
   }
 });
 

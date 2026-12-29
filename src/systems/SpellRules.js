@@ -10,6 +10,7 @@
  * Valores de js/systems/SpellTypes.js del web (maná y enfriamiento en ms).
  */
 import { classSpells, ANIMAL_CARER_CLASS } from './AnimalCare.js';
+import { canUseSpell } from '../config/classes.js';
 
 export const SPELL_RULES = {
   MAGIC_ARROW: { mana: 10, cooldown: 2000 },
@@ -108,6 +109,8 @@ export function mergeReportedSpells({ stored, reported, inventoryBefore, invento
     if (!SPELL_RULES[id] || ids.includes(id)) continue;
     if (ids.length >= MAX_SPELLS) { rejected.push(id); continue; }
     if (isClassOnlySpell(id) && !classSpells(cls).includes(id)) { rejected.push(id); continue; }
+    // Bola de fuego y Rayo: solo clases mágicas (config/classes.js canUseMagic)
+    if (cls && !canUseSpell(cls, id)) { rejected.push(id); continue; }
     const book = spellBookFor(id);
     const spent = countOf(inventoryBefore, book) - countOf(inventoryAfter, book) - (booksUsed[book] || 0);
     if (spent > 0) {
@@ -125,13 +128,14 @@ export function mergeReportedSpells({ stored, reported, inventoryBefore, invento
 }
 
 /**
- * ¿Puede lanzar el hechizo ahora? (conocido y fuera de enfriamiento; el maná se mira en la BD)
+ * ¿Puede lanzar el hechizo ahora? (permitido a su clase, conocido y fuera de enfriamiento; el maná se mira en la BD)
  * @param {object} player jugador en memoria (guarda player.spellCasts[spellId] = ms)
  * @returns {{ ok: true, cost: number } | { ok: false, reason: string }}
  */
-export function checkCast(player, spells, spellId, now = Date.now()) {
+export function checkCast(player, spells, spellId, now = Date.now(), cls = player?.class) {
   const rule = SPELL_RULES[spellId];
   if (!rule) return { ok: false, reason: 'Hechizo desconocido' };
+  if (cls && !canUseSpell(cls, spellId)) return { ok: false, reason: 'Tu clase no puede lanzar ese hechizo' };
   if (!knowsSpell(spells, spellId)) return { ok: false, reason: 'No conoces ese hechizo' };
   const last = player.spellCasts?.[spellId];
   if (last && now - last < rule.cooldown * COOLDOWN_SLACK) {
@@ -152,9 +156,9 @@ export function markCast(player, spellId, now = Date.now()) {
  * @returns {Promise<{ ok: true, mana: number } | { ok: false, reason: string, mana?: number }>}
  */
 export async function chargeSpell(Character, player, spellId, now = Date.now()) {
-  const doc = await Character.findById(player.characterId).select('spells stats.mana').lean();
+  const doc = await Character.findById(player.characterId).select('spells stats.mana class').lean();
   if (!doc) return { ok: false, reason: 'Personaje no encontrado' };
-  const check = checkCast(player, doc.spells, spellId, now);
+  const check = checkCast(player, doc.spells, spellId, now, doc.class ?? player.class);
   if (!check.ok) return check;
   const updated = await Character.findOneAndUpdate(
     { _id: player.characterId, 'stats.mana': { $gte: check.cost } },

@@ -150,10 +150,40 @@ export function weaponBonus(weaponId) {
   return WEAPON_BONUS[baseItemId(weaponId)] ?? DEFAULT_WEAPON_BONUS;
 }
 
-/** @param {number} level @param {string|null} weaponId @param {() => number} rand */
-export function playerMeleeDamage(level, weaponId, rand = Math.random) {
+/**
+ * Bonus de daño por atributo: floor((valor - 15) / 3). 15 es el atributo «neutro» (0);
+ * sin dato se toma 15 (sin bonus). Fuerza 92 -> +25, Inteligencia 94 -> +26, Fuerza 12 -> -1.
+ */
+export const ATTRIBUTE_NEUTRAL = 15;
+export function attributeBonus(value) {
+  const v = Number(value);
+  return Math.floor(((Number.isFinite(v) ? v : ATTRIBUTE_NEUTRAL) - ATTRIBUTE_NEUTRAL) / 3);
+}
+
+/**
+ * Bonus de atributo de un ataque: cuerpo a cuerpo usa la Fuerza, las flechas la Agilidad
+ * (dexterity) y los hechizos la Inteligencia.
+ * @param {{strength?:number, dexterity?:number, intelligence?:number}|null} stats
+ * @param {'melee'|'ranged'|'magic'} kind
+ */
+export function attackAttributeBonus(stats, kind = 'melee') {
+  if (!stats) return 0;
+  if (kind === 'magic') return attributeBonus(stats.intelligence);
+  if (kind === 'ranged') return attributeBonus(stats.dexterity);
+  return attributeBonus(stats.strength);
+}
+
+/**
+ * Golpe físico del jugador (cuerpo a cuerpo o flecha): base + nivel + arma + atributo (mínimo 1).
+ * @param {number} level @param {string|null} weaponId @param {() => number} rand
+ * @param {object|null} stats stats del personaje (strength/dexterity); null = sin bonus de atributo
+ * @param {{ranged?: boolean}} opts ranged: flecha (usa la Agilidad en lugar de la Fuerza)
+ */
+export function playerMeleeDamage(level, weaponId, rand = Math.random, stats = null, { ranged = false } = {}) {
   const { min, max, perLevel } = PLAYER_MELEE;
-  return min + Math.floor(rand() * (max - min + 1)) + Math.round(perLevel * (level || 1)) + weaponBonus(weaponId);
+  const dmg = min + Math.floor(rand() * (max - min + 1)) + Math.round(perLevel * (level || 1)) + weaponBonus(weaponId)
+    + attackAttributeBonus(stats, ranged ? 'ranged' : 'melee');
+  return Math.max(1, dmg);
 }
 
 /** % de reducción de daño por el equipo (objeto { slot: itemId }; se ignoran los slots desconocidos). */
@@ -232,9 +262,13 @@ export const SPELL_BALANCE = {
   HEAL_WOUNDS: { heal: [15, 25], healPerLevel: 3, mana: 15, cooldown: 3 }
 };
 
-/** Daño de un hechizo ofensivo, o null si no es ofensivo/no existe. */
-export function spellDamage(spellId, level, rand = Math.random) {
+/**
+ * Daño de un hechizo ofensivo, o null si no es ofensivo/no existe.
+ * Con `stats` suma el bonus de Inteligencia (attributeBonus); mínimo 1.
+ */
+export function spellDamage(spellId, level, rand = Math.random, stats = null) {
   const s = SPELL_BALANCE[spellId];
   if (!s || s.min === undefined) return null;
-  return s.min + Math.floor(rand() * (s.max - s.min + 1)) + Math.round(s.perLevel * (level || 1));
+  return Math.max(1, s.min + Math.floor(rand() * (s.max - s.min + 1)) + Math.round(s.perLevel * (level || 1))
+    + attackAttributeBonus(stats, 'magic'));
 }
