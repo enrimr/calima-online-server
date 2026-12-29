@@ -119,6 +119,9 @@ import contentRoutes from './routes/contentRoutes.js';
 import adminContentRoutes from './routes/adminContentRoutes.js';
 import { mongoStore, syncContentWithDb } from './content/ContentStore.js';
 import ContentEntry from './models/ContentEntry.js';
+import GameSetting from './models/GameSetting.js';
+import mongoose from 'mongoose';
+import { mongoBalanceStore, syncBalanceConfigWithDb, clientBalanceConfig } from './config/balanceConfig.js';
 import { protect, authorize } from './middleware/auth.js';
 import { loadContent, loadRuleMods, parseModList } from './content/ContentRegistry.js';
 import { loadBranding } from './config/branding.js';
@@ -180,6 +183,25 @@ async function syncContentDb() {
     console.error('❌ Error sincronizando el contenido con la BD:', err.message);
   }
 }
+// Balanceo (clases, razas, daño, restricciones de equipo/hechizos): la BD manda; se siembra desde el código si está vacía
+const balanceStore = mongoBalanceStore(GameSetting);
+let balanceSynced = false;
+async function syncBalanceDb() {
+  if (balanceSynced) return;
+  if (!isDBConnected()) {
+    console.warn('⚠️ Balanceo: sin base de datos, se usan los valores del código (se cargará al conectar)');
+    mongoose.connection.once('connected', () => { syncBalanceDb(); });
+    return;
+  }
+  try {
+    const r = await syncBalanceConfigWithDb(balanceStore);
+    balanceSynced = true;
+    console.log(r.seeded ? '🗄️ Balanceo: BD vacía, configuración creada con los valores del código' : '🗄️ Balanceo cargado de la BD');
+  } catch (err) {
+    console.error('❌ Error cargando el balanceo de la BD:', err.message);
+  }
+}
+
 app.use('/api/admin/content', protect, authorize('admin', 'moderator'), adminContentRoutes({
   getRegistry: () => contentRegistry,
   getStore: () => contentStore,
@@ -444,6 +466,9 @@ setTimeout(async () => {
       .catch(e => console.error('❌ Error cargando bots:', e.message));
     botManager.start(GAME_CONFIG.bots?.tickMs ?? 1000);
     
+    // Balanceo: BD (o código si está vacía) antes de atender partidas
+    await syncBalanceDb();
+
     // Contenido: ficheros → BD → ediciones del admin (antes de crear los NPC)
     await syncContentDb();
 
@@ -590,6 +615,8 @@ io.on('connection', (socket) => {
   console.log(`🔌 Cliente conectado: ${socket.id}`);
   // Cola del socket: los mensajes que leen y guardan el personaje se procesan de uno en uno y en
   // orden de llegada (si no, un update_stats antiguo podía guardarse después y deshacer un cambio)
+  // Configuración de balanceo vigente (de la BD) para las reglas del cliente
+  socket.emit('balance_config', clientBalanceConfig());
   const serial = createSocketQueue();
   const characterAction = createCharacterAction({ socket, players: connectedPlayers, Character, serial });
   const ctx = { ...sharedContext, serial, characterAction };
