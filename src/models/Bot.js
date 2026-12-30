@@ -33,7 +33,14 @@ const botSchema = new mongoose.Schema({
   personality: { type: String, default: '', maxlength: 300 },
   // Para comerciar con los jugadores (TradeSystem.js)
   gold: { type: Number, default: 0, min: 0 },
-  inventory: [{ _id: false, slot: Number, itemId: String, quantity: Number }]
+  inventory: [{ _id: false, slot: Number, itemId: String, quantity: Number }],
+  // Progreso como un jugador: experiencia de los monstruos (NPCManager.updatePlayerRewards) y atributos
+  experience: { type: Number, default: 0, min: 0 },
+  skillPoints: { type: Number, default: null },
+  restExp: { type: Number, default: 0 },
+  attributes: { type: mongoose.Schema.Types.Mixed, default: null },
+  // Criminalidad: mismas reglas que los jugadores (PlayerDamage.pvpCriminalityGain)
+  criminalStatus: { type: Number, default: 0, min: 0 }
 }, { timestamps: true });
 
 export default mongoose.models.Bot || mongoose.model('Bot', botSchema);

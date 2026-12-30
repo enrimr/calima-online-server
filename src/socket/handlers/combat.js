@@ -12,7 +12,7 @@ import { equipmentAffixes } from '../../data/itemRarity.js';
 import { outOfAttackRange, xy, resolveAttackType, attackRange, ATTACK_RANGE } from '../../systems/AttackRange.js';
 import { chargeSpell, refundSpell } from '../../systems/SpellRules.js';
 import { isAnimalSpell, isAnimalCarer } from '../../systems/AnimalCare.js';
-import { applyPlayerDamage, defenderFromMemory } from '../../systems/PlayerDamage.js';
+import { applyPlayerDamage, defenderFromMemory, pvpCriminalityGain } from '../../systems/PlayerDamage.js';
 import { useArrow } from '../../systems/Ammo.js';
 import { isHidden } from '../../systems/Hiding.js';
 import { positionFrom } from '../../systems/NeighborView.js';
@@ -228,21 +228,10 @@ export default function registerCombatHandlers(socket, ctx) {
       }
 
       // Sistema de criminalidad
-      let criminalityGained = 0;
-      const CRIMINAL_THRESHOLD = 50;
-      const CRIMINAL_POINTS_PER_ATTACK = 10;
-      const CRIMINAL_POINTS_PER_KILL = 20;
-
       // Si el defensor no es criminal, el atacante gana puntos criminales
       // Durante el evento «todos contra todos» en la ciudad no se gana criminalidad
-      const defenderCriminalStatus = defenderCharacter.criminalStatus || 0;
-      if (!pvpRule.inEvent && defenderCriminalStatus < CRIMINAL_THRESHOLD) {
-        criminalityGained = CRIMINAL_POINTS_PER_ATTACK;
-        
-        if (targetDied) {
-          criminalityGained += CRIMINAL_POINTS_PER_KILL;
-        }
-
+      const criminalityGained = pvpCriminalityGain({ defenderCriminalStatus: defenderCharacter.criminalStatus, inEvent: pvpRule.inEvent, died: targetDied });
+      if (criminalityGained > 0) {
         attackerCharacter.criminalStatus = (attackerCharacter.criminalStatus || 0) + criminalityGained;
         attacker.criminalStatus = attackerCharacter.criminalStatus;
         await attackerCharacter.save();

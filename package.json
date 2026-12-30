@@ -47,6 +47,7 @@
     "test:npcpersist": "node src/tests/testNPCPersist.js",
     "test:bots": "node src/tests/testBots.js",
     "test:botbrain": "node src/tests/testBotBrain.js",
+    "test:botprogress": "node src/tests/testBotProgress.js",
     "test:kick": "node src/tests/testKickUser.js",
     "test:party": "node src/tests/testPartyTrade.js",
     "test:spawn": "node src/tests/testSpawnPlacement.js",

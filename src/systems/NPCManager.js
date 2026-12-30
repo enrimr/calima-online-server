@@ -1084,7 +1084,7 @@ class NPCManager {
       console.log(`\n  Procesando recompensa para ${reward.playerName} (${reward.playerId}):`);
       console.log(`    EXP: ${reward.experience}, Oro: ${reward.gold}, Killer: ${reward.wasKiller}`);
       
-      const player = this.getPlayer(reward.playerId);
+      const player = this.rewardPlayer(reward.playerId);
       if (!player) {
         console.error(`    ❌ Jugador no encontrado en connectedPlayers`);
         continue;
@@ -1439,8 +1439,8 @@ class NPCManager {
    */
   async updatePlayerRewards(playerId, experience, gold) {
     try {
-      // Usar this.getPlayer() que está asignado desde server.js con connectedPlayers
-      const player = this.getPlayer(playerId);
+      // Jugadores conectados y bots (server.js asigna getRewardPlayer; si no, solo jugadores)
+      const player = this.rewardPlayer(playerId);
       
       if (!player) {
         console.error(`❌ No se pudo encontrar jugador con ID: ${playerId}`);
@@ -1449,8 +1449,8 @@ class NPCManager {
 
       console.log(`  ✅ Jugador encontrado: ${player.username} (${player.characterId})`);
 
-      // Buscar el personaje en la BD
-      const character = await Character.findById(player.characterId);
+      // Buscar el personaje en la BD (los bots tienen su propio «personaje»: lo conecta server.js con loadCharacter)
+      const character = this.loadCharacter ? await this.loadCharacter(playerId, player) : await Character.findById(player.characterId);
       
       if (!character) {
         console.error(`❌ No se pudo encontrar personaje en BD: ${player.characterId}`);
@@ -1604,6 +1604,11 @@ class NPCManager {
     // Esta función debe ser proporcionada por el servidor principal
     // Por ahora retornamos array vacío
     return [];
+  }
+
+  /** Quien puede cobrar recompensas: jugadores y, si server.js lo conecta, bots */
+  rewardPlayer(socketId) {
+    return this.getRewardPlayer ? this.getRewardPlayer(socketId) : this.getPlayer(socketId);
   }
 
   getPlayer(socketId) {
