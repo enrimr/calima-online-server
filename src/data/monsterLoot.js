@@ -13,6 +13,7 @@
 import { WEAPON_BONUS, ARMOR_REDUCTION } from '../config/balance.js';
 import { rollRarity, parseItemId, RARITIES } from './itemRarity.js';
 import { rollSeasonalItem } from './seasonalLoot.js';
+import { accessoryDropsFor } from '../config/accessories.js';
 
 /** Armas y armaduras (las que pueden salir con rareza) */
 export function isEquippable(itemId) {
@@ -73,7 +74,8 @@ export function getDetectionRange(npcTypeId, fallback) {
  */
 export function rollMonsterLoot(npcTypeId, rng = Math.random, date = new Date()) {
   const drops = [];
-  const loot = MONSTER_LOOT[npcTypeId]?.loot || [];
+  // + accesorios únicos que suelta este monstruo (config/accessories.js, editable en la BD)
+  const loot = [...(MONSTER_LOOT[npcTypeId]?.loot || []), ...accessoryDropsFor(npcTypeId).map(d => L(d.item, d.chance))];
   // Navidad: pieza de temporada (ver data/seasonalLoot.js), con su rareza como cualquier equipo
   const seasonal = loot.length ? rollSeasonalItem(rng, date) : null;
   for (const e of seasonal ? [...loot, L(seasonal, 1)] : loot) {

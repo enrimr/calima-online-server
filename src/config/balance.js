@@ -105,6 +105,7 @@ export function applyMonsterBalance(def) {
 }
 
 import { baseItemId, equipmentAffixes } from '../data/itemRarity.js';
+import { accessoryBonuses } from './accessories.js';
 
 /**
  * Daño cuerpo a cuerpo del jugador: 7-13 + 2,4/nivel (redondeado) + bonus del arma equipada.
@@ -213,6 +214,8 @@ export function armorReduction(equipment) {
   }
   // Defensa extra de los objetos con rareza (data/itemRarity.js), dentro del mismo tope
   total += equipmentAffixes(equipment).def;
+  // Defensa de los accesorios únicos (config/accessories.js)
+  total += accessoryBonuses(equipment).defense;
   return Math.min(MAX_ARMOR_REDUCTION, total);
 }
 

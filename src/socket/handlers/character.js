@@ -2,6 +2,7 @@
 import { validateReportedStats, isDead } from '../../systems/HealthValidator.js';
 import { mergeReportedSpells } from '../../systems/SpellRules.js';
 import { filterEquipmentForClass } from '../../config/classes.js';
+import { filterAccessorySlots } from '../../config/accessories.js';
 import { settleArrows } from '../../systems/Ammo.js';
 import { spendSkillPoint, tameAttemptExp } from '../../systems/SkillTraining.js';
 import { isTameable, tameChance, TAME_RANGE, isWildHorse, horseTameSkill, horseTameChance, canClassTame, isWildSeahorse, isTritonRace, seahorseTameSkill } from '../../systems/Professions.js';
@@ -122,6 +123,12 @@ export default function registerCharacterHandlers(socket, ctx) {
         console.warn(`⚠️ [${player.username}] su clase no puede equipar: ${allowed.removed.join(', ')}`);
         Object.assign(equipment, allowed.equipment);
         socket.emit('equipment_rejected', { items: allowed.removed, reason: 'Tu clase no puede llevar armadura pesada' });
+      }
+      // Anillo / amuleto / cinturón: solo accesorios únicos y cada uno en su hueco (config/accessories.js)
+      const slots = filterAccessorySlots(equipment);
+      if (slots.removed.length) {
+        Object.assign(equipment, slots.equipment);
+        socket.emit('equipment_rejected', { items: slots.removed, reason: 'Ese objeto no va en ese hueco' });
       }
       Object.assign(character.equipment, equipment);
       // El daño de los NPCs usa la armadura del jugador en memoria
