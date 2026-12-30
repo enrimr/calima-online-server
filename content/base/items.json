@@ -1280,5 +1280,156 @@
     "defense": 18,
     "civilization": "francos",
     "description": "Escudo redondo de tilo con umbo de hierro en el centro, como los de los guerreros francos (+18 defensa)"
+  },
+  "RING_BEAR": {
+    "name": "Anillo del Oso Pardo",
+    "icon": "💍",
+    "stackable": false,
+    "maxStack": 1,
+    "type": "accessory",
+    "sprite": "goldIngot",
+    "slot": "ring",
+    "unique": true,
+    "bonuses": {
+      "strength": 6,
+      "constitution": 2
+    },
+    "description": "Anillo único (+6 Fuerza, +2 Constitución)"
+  },
+  "RING_HAWK": {
+    "name": "Anillo del Halcón",
+    "icon": "💍",
+    "stackable": false,
+    "maxStack": 1,
+    "type": "accessory",
+    "sprite": "goldIngot",
+    "slot": "ring",
+    "unique": true,
+    "bonuses": {
+      "dexterity": 6,
+      "charisma": 2
+    },
+    "description": "Anillo único (+6 Agilidad, +2 Carisma)"
+  },
+  "RING_SAGE": {
+    "name": "Anillo del Sabio Guanche",
+    "icon": "💍",
+    "stackable": false,
+    "maxStack": 1,
+    "type": "accessory",
+    "sprite": "goldIngot",
+    "slot": "ring",
+    "unique": true,
+    "bonuses": {
+      "intelligence": 6,
+      "charisma": 2
+    },
+    "description": "Anillo único (+6 Inteligencia, +2 Carisma)"
+  },
+  "RING_MAGMA": {
+    "name": "Anillo de Magma",
+    "icon": "💍",
+    "stackable": false,
+    "maxStack": 1,
+    "type": "accessory",
+    "sprite": "goldIngot",
+    "slot": "ring",
+    "unique": true,
+    "bonuses": {
+      "strength": 4,
+      "intelligence": 4
+    },
+    "description": "Anillo único (+4 Fuerza, +4 Inteligencia)"
+  },
+  "BELT_TROLL": {
+    "name": "Cinturón del Troll",
+    "icon": "🎗️",
+    "stackable": false,
+    "maxStack": 1,
+    "type": "accessory",
+    "sprite": "goldIngot",
+    "slot": "belt",
+    "unique": true,
+    "bonuses": {
+      "constitution": 6,
+      "defense": 3
+    },
+    "description": "Cinturón único (+6 Constitución, +3 % defensa)"
+  },
+  "BELT_GIANT": {
+    "name": "Cinturón del Gigante",
+    "icon": "🎗️",
+    "stackable": false,
+    "maxStack": 1,
+    "type": "accessory",
+    "sprite": "goldIngot",
+    "slot": "belt",
+    "unique": true,
+    "bonuses": {
+      "strength": 8
+    },
+    "description": "Cinturón único (+8 Fuerza)"
+  },
+  "BELT_HUNTER": {
+    "name": "Cinturón del Cazador",
+    "icon": "🎗️",
+    "stackable": false,
+    "maxStack": 1,
+    "type": "accessory",
+    "sprite": "goldIngot",
+    "slot": "belt",
+    "unique": true,
+    "bonuses": {
+      "dexterity": 5,
+      "defense": 2
+    },
+    "description": "Cinturón único (+5 Agilidad, +2 % defensa)"
+  },
+  "AMULET_TIBICENA": {
+    "name": "Amuleto del Tibicena",
+    "icon": "📿",
+    "stackable": false,
+    "maxStack": 1,
+    "type": "accessory",
+    "sprite": "goldIngot",
+    "slot": "amulet",
+    "unique": true,
+    "bonuses": {
+      "strength": 3,
+      "dexterity": 3,
+      "constitution": 3
+    },
+    "description": "Amuleto único (+3 Fuerza, +3 Agilidad, +3 Constitución)"
+  },
+  "AMULET_GUAYOTA": {
+    "name": "Amuleto de Guayota",
+    "icon": "📿",
+    "stackable": false,
+    "maxStack": 1,
+    "type": "accessory",
+    "sprite": "goldIngot",
+    "slot": "amulet",
+    "unique": true,
+    "bonuses": {
+      "intelligence": 8,
+      "defense": 2
+    },
+    "description": "Amuleto único (+8 Inteligencia, +2 % defensa)"
+  },
+  "AMULET_DRAGON": {
+    "name": "Amuleto del Dragón Ancestral",
+    "icon": "📿",
+    "stackable": false,
+    "maxStack": 1,
+    "type": "accessory",
+    "sprite": "goldIngot",
+    "slot": "amulet",
+    "unique": true,
+    "bonuses": {
+      "strength": 5,
+      "intelligence": 5,
+      "defense": 4
+    },
+    "description": "Amuleto único (+5 Fuerza, +5 Inteligencia, +4 % defensa)"
   }
 }

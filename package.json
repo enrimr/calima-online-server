@@ -21,6 +21,7 @@
     "test:damage": "node src/tests/testPlayerDamage.js",
     "test:classcombat": "node src/tests/testClassCombat.js",
     "test:balanceconfig": "node src/tests/testBalanceConfig.js",
+    "test:accessories": "node src/tests/testAccessories.js",
     "test:priest": "node src/tests/testPriest.js",
     "test:world": "node src/tests/testWorld.js",
     "test:wild": "node src/tests/testWildCreatures.js",

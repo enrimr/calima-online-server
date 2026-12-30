@@ -23,6 +23,7 @@ import {
 import {
   PLAYER_MELEE, WEAPON_BONUS, ARMOR_REDUCTION, NPC_DEFENSE, SPELL_BALANCE, setBalanceScalars, balanceScalars
 } from './balance.js';
+import { UNIQUE_ACCESSORIES } from './accessories.js';
 
 export const BALANCE_CONFIG_KEY = 'balance';
 export const BALANCE_CONFIG_VERSION = 1;
@@ -65,7 +66,9 @@ const OBJECT_TABLES = {
   'damage.weaponBonus': WEAPON_BONUS,
   'damage.armorReduction': ARMOR_REDUCTION,
   'damage.npcDefense': NPC_DEFENSE,
-  'damage.spells': SPELL_BALANCE
+  'damage.spells': SPELL_BALANCE,
+  // Unique accessories (rings, amulets, belts): config/accessories.js
+  'equipment.accessories': UNIQUE_ACCESSORIES
 };
 const ARRAY_TABLES = {
   'equipment.heavyArmor': HEAVY_ARMOR,

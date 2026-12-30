@@ -176,7 +176,8 @@ const characterSchema = new mongoose.Schema({
     helmet: { type: String, default: null },
     armor: { type: String, default: null },
     ring: { type: String, default: null },
-    amulet: { type: String, default: null }
+    amulet: { type: String, default: null },
+    belt: { type: String, default: null }
   },
   
   // Hechizos conocidos

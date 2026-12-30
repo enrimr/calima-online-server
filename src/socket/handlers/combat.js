@@ -6,6 +6,7 @@ import { isBotSocketId } from '../../systems/BotManager.js';
 import { isDead } from '../../systems/HealthValidator.js';
 import { STATUS_SPELLS } from '../../systems/StatusEffects.js';
 import { pvpAllowed } from '../../systems/PvpEvent.js';
+import { effectiveStats } from '../../config/accessories.js';
 import { playerMeleeDamage, spellDamage, applyNpcDefense, weaponBonus, applyArmor, attackAttributeBonus } from '../../config/balance.js';
 import { equipmentAffixes } from '../../data/itemRarity.js';
 import { outOfAttackRange, xy, resolveAttackType, attackRange, ATTACK_RANGE } from '../../systems/AttackRange.js';
@@ -183,7 +184,8 @@ export default function registerCombatHandlers(socket, ctx) {
       console.log(`📊 Stats del defensor: Nivel ${defenderCharacter.stats.level}, HP ${defenderCharacter.stats.hp}/${defenderCharacter.stats.maxHp}`);
 
       // Cálculo de daño base (10-20 + nivel*2) + atributo: Fuerza (cuerpo a cuerpo) o Agilidad (flechas)
-      const attackerStats = attackerCharacter.stats;
+      // + bonus de los accesorios únicos equipados (anillos, amuletos, cinturones)
+      const attackerStats = effectiveStats(attackerCharacter.stats, attackerCharacter.equipment);
       let baseDamage = 10 + Math.floor(Math.random() * 11);
       baseDamage += attackerStats.level * 2;
       // Hechizos ofensivos (clientes Godot/web): daño según el hechizo (SpellTypes.js del web) + Inteligencia
@@ -389,11 +391,12 @@ export default function registerCombatHandlers(socket, ctx) {
       // Calcular daño (config/balance.js): 10-20 + 2/nivel + bonus del arma
       const weaponId = attackerCharacter.equipment && attackerCharacter.equipment.weapon;
       // + Fuerza (cuerpo a cuerpo) o Agilidad (flechas) del personaje
-      let baseDamage = playerMeleeDamage(attackerCharacter.stats.level, weaponId, Math.random, attackerCharacter.stats, { ranged: npcWt === 'ranged' });
+      const npcAttackerStats = effectiveStats(attackerCharacter.stats, attackerCharacter.equipment); // + accesorios únicos
+      let baseDamage = playerMeleeDamage(attackerCharacter.stats.level, weaponId, Math.random, npcAttackerStats, { ranged: npcWt === 'ranged' });
       // Fuerza de los objetos con rareza (data/itemRarity.js)
       baseDamage += equipmentAffixes(attackerCharacter.equipment).str;
       // Hechizos ofensivos (clientes Godot/web): daño según el hechizo (SpellTypes.js del web)
-      const spellHit = data.spellId ? spellDamage(data.spellId, attackerCharacter.stats.level, Math.random, attackerCharacter.stats) : null;
+      const spellHit = data.spellId ? spellDamage(data.spellId, attackerCharacter.stats.level, Math.random, npcAttackerStats) : null;
       if (spellHit !== null) baseDamage = spellHit;
 
       // Defensa y esquiva del monstruo (los guardias tienen sus propias reglas en GuardSystem)
@@ -653,7 +656,7 @@ export default function registerCombatHandlers(socket, ctx) {
     if (!attackerCharacter) return fail('Personaje no encontrado');
     const cost = await payAttackCost(attacker, data, playerAttackType(attacker, data), attackerCharacter);
     if (!cost.ok) return socket.emit('player_attack_result', { success: false, reason: cost.reason, ...cost.extra });
-    const st = attackerCharacter.stats;
+    const st = effectiveStats(attackerCharacter.stats, attackerCharacter.equipment); // + accesorios únicos
     const botWt = playerAttackType(attacker, data);
     let damage = 10 + Math.floor(Math.random() * 11) + (attacker.level || 1) * 2
       + attackAttributeBonus(st, botWt === 'ranged' ? 'ranged' : 'melee');

@@ -18,7 +18,8 @@ const botSchema = new mongoose.Schema({
     helmet: { type: String, default: null },
     armor: { type: String, default: null },
     ring: { type: String, default: null },
-    amulet: { type: String, default: null }
+    amulet: { type: String, default: null },
+    belt: { type: String, default: null }
   },
   appearance: { type: mongoose.Schema.Types.Mixed, default: () => ({ body: 1, head: 1, heading: 3, race: 1 }) },
   map: { type: String, default: 'newbie_city' },
