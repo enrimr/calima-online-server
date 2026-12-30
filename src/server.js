@@ -15,7 +15,9 @@ import { StatusEffects } from './systems/StatusEffects.js';
 import { verifyAccessToken } from './systems/AuthToken.js';
 import User from './models/User.js';
 import NPCManager from './systems/NPCManager.js';
-import { BotManager, mongooseBotStore } from './systems/BotManager.js';
+import { BotManager, mongooseBotStore, isBotSocketId, playersWithBots } from './systems/BotManager.js';
+import { BotBrain } from './systems/BotBrain.js';
+import { createLlmClient } from './systems/LlmClient.js';
 import Bot from './models/Bot.js';
 import { getInstance as getMapManager } from './systems/MapManager.js';
 import PureWebSocketBridge from './systems/PureWebSocketBridge.js';
@@ -321,8 +323,12 @@ npcManager.onNPCKillReward = (socketId, npcTypeId) => {
 };
 
 // ===== GRUPOS, COMERCIO Y BANCO =====
-const emitTo = (sid, ev, data) => io.to(sid).emit(ev, data);
-const partySystem = new PartySystem({ players: connectedPlayers, emit: emitTo });
+// Los eventos dirigidos a un bot los recibe su cerebro (systems/BotBrain.js) en vez de un socket
+let botBrain = null;
+const emitTo = (sid, ev, data) => (isBotSocketId(sid) ? botBrain?.onEvent(sid, ev, data) : io.to(sid).emit(ev, data));
+// Grupos y comercio ven también a los bots (mismas reglas que entre jugadores); botManager se crea más abajo
+const playersAndBots = playersWithBots(connectedPlayers, { get bots() { return botManager.bots; }, playerView: (id) => botManager.playerView(id), socketId: (b) => botManager.socketId(b) });
+const partySystem = new PartySystem({ players: playersAndBots, emit: emitTo });
 npcManager.shareRewards = (distribution) => partySystem.shareRewards(distribution);
 setInterval(() => partySystem.tick(), 1000);
 
@@ -412,20 +418,22 @@ function syncInventory(sid, character) {
 }
 
 const tradeSystem = new TradeSystem({
-  players: connectedPlayers,
+  players: playersAndBots,
   emit: emitTo,
   execute: async (a, b) => {
-    const pa = connectedPlayers.get(a.sid), pb = connectedPlayers.get(b.sid);
+    const pa = playersAndBots.get(a.sid), pb = playersAndBots.get(b.sid);
     if (!pa || !pb) return { ok: false, reason: 'El otro jugador se ha desconectado' };
-    const [ca, cb] = await Promise.all([Character.findById(pa.characterId), Character.findById(pb.characterId)]);
+    // Un bot comercia con su inventario y oro (BotManager.tradeCharacter); las mismas validaciones de applyTrade
+    const load = (sid, p) => (isBotSocketId(sid) ? botManager.tradeCharacter(sid) : Character.findById(p.characterId));
+    const [ca, cb] = await Promise.all([load(a.sid, pa), load(b.sid, pb)]);
     if (!ca || !cb) return { ok: false, reason: 'Personaje no encontrado' };
     const r = applyTrade(ca, a.offer, cb, b.offer);
     if (!r.ok) return r;
     ca.inventory = r.invA; ca.stats.gold = r.goldA;
     cb.inventory = r.invB; cb.stats.gold = r.goldB;
     await Promise.all([ca.save(), cb.save()]);
-    syncInventory(a.sid, ca);
-    syncInventory(b.sid, cb);
+    if (!isBotSocketId(a.sid)) syncInventory(a.sid, ca);
+    if (!isBotSocketId(b.sid)) syncInventory(b.sid, cb);
     return { ok: true };
   }
 });
@@ -446,6 +454,11 @@ app.locals.botManager = botManager;
 // Evento «todos contra todos» (lo activan admin/moderador desde /api/admin/pvp-event)
 const pvpEvent = new PvpEvent();
 app.locals.pvpEvent = pvpEvent;
+// IA de los bots: modelo de lenguaje si hay BOT_AI_API_KEY (systems/LlmClient.js); si no, reglas de respaldo
+const botLlm = createLlmClient();
+botBrain = new BotBrain({ botManager, partySystem, tradeSystem, npcManager, mapManager, connectedPlayers, pvpEvent, Character, io, llm: botLlm });
+botManager.brain = botBrain;
+console.log(botLlm ? `🤖 IA de los bots: ${botLlm.provider} (${botLlm.model})` : '🤖 IA de los bots sin configurar: comportamiento de respaldo');
 app.locals.io = io;
 app.locals.mapManager = mapManager;
 
@@ -589,7 +602,7 @@ setInterval(() => {
 const sharedContext = {
   io, Character, connectedPlayers, characterSockets, adminLockedSockets,
   mapManager, npcManager, guardSystem, petSystem, statusEffects, partySystem, tradeSystem,
-  botManager, pvpEvent, merchantStock, resourceNodes,
+  botManager, botBrain, pvpEvent, merchantStock, resourceNodes,
   stockOf, trainSkill, accrueSkill, flushSkillAccrual, acceptReportedInventory, syncInventory, lockInventory,
   tutorialEvent, getPlayersInMap, sendDoorsState, groundItems, sendGroundState, revealPlayer,
   // player_moved por cercanía (área de interés)

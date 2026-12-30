@@ -664,7 +664,7 @@ export default function registerCombatHandlers(socket, ctx) {
     if (spellHit !== null) damage = spellHit;
     // Misma armadura que en PvP (los bots no tienen clase)
     damage = applyArmor(Math.max(1, damage), bot.equipment, null);
-    const r = botManager.applyDamage(bot.id, damage);
+    const r = botManager.applyDamage(bot.id, damage, socket.id); // el bot recuerda quién le pegó (se defiende)
     if (!r) return fail('Jugador objetivo no encontrado');
     socket.emit('player_attack_result', {
       success: true, targetSocketId, targetUsername: bot.name, damage,

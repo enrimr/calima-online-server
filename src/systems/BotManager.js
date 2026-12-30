@@ -76,11 +76,30 @@ export function sanitizeBotPatch(input = {}, current = null) {
     patch.equipment = eq;
   }
   if ('active' in input) patch.active = !!input.active;
+  if ('ai' in input) patch.ai = !!input.ai;
+  if ('personality' in input) patch.personality = String(input.personality ?? '').slice(0, 300);
+  if ('gold' in input) {
+    const g = intIn(input.gold, 0, 1e9);
+    if (g === null) return { error: 'Oro no válido' };
+    patch.gold = g;
+  }
+  if ('inventory' in input) {
+    if (!Array.isArray(input.inventory)) return { error: 'Inventario no válido' };
+    const inv = [];
+    for (const it of input.inventory.slice(0, 30)) {
+      const quantity = intIn(it?.quantity ?? 1, 1, 1e6);
+      if (typeof it?.itemId !== 'string' || !it.itemId || quantity === null) continue;
+      const st = inv.find(i => i.itemId === it.itemId);
+      if (st) st.quantity += quantity; else inv.push({ slot: inv.length + 1, itemId: it.itemId.slice(0, 64), quantity });
+    }
+    patch.inventory = inv;
+  }
   return { patch };
 }
 
 export class BotManager {
-  constructor({ io = null, store = null, mapManager = null, rng = Math.random } = {}) {
+  constructor({ io = null, store = null, mapManager = null, rng = Math.random, now = () => Date.now() } = {}) {
+    this.now = now;
     this.io = io;
     this.store = store;
     this.mapManager = mapManager;
@@ -117,7 +136,11 @@ export class BotManager {
       y: raw.y ?? 50,
       isAlive: raw.isAlive !== false && (raw.hp ?? 1) > 0,
       active: raw.active !== false,
-      behavior: BEHAVIORS.includes(raw.behavior) ? raw.behavior : 'wander'
+      behavior: BEHAVIORS.includes(raw.behavior) ? raw.behavior : 'wander',
+      ai: raw.ai !== false,
+      personality: raw.personality || '',
+      gold: raw.gold ?? 0,
+      inventory: Array.isArray(raw.inventory) ? raw.inventory.map((i, n) => ({ slot: i.slot ?? n + 1, itemId: i.itemId, quantity: i.quantity })) : []
     };
   }
 
@@ -173,7 +196,7 @@ export class BotManager {
 
   async _persist(bot) {
     if (!this.store) return;
-    const { id, ...doc } = bot;
+    const { id, lastAttacker, ...doc } = bot;
     await this.store.update(id, doc);
   }
 
@@ -267,10 +290,64 @@ export class BotManager {
     return { bot: this.toAdmin(bot) };
   }
 
+  /**
+   * Vista de jugador para los sistemas compartidos (grupos, comercio): mismos campos que
+   * connectedPlayers (username, map, position, hp...), calculados en cada lectura.
+   */
+  playerView(id) {
+    const bot = this.get(id);
+    if (!bot || !bot.active) return null;
+    return {
+      socketId: this.socketId(bot), username: bot.name, map: bot.map, position: { x: bot.x, y: bot.y },
+      hp: bot.isAlive ? bot.hp : 0, maxHp: bot.maxHp, level: bot.level, class: bot.class, faction: bot.faction,
+      equipment: { ...bot.equipment }, isGhost: !bot.isAlive, isAlive: bot.isAlive, isBot: true, characterId: null
+    };
+  }
+
+  /**
+   * Personaje «tipo Character» para applyTrade (TradeSystem.js): inventario y oro del bot.
+   * Lo equipado no está en el inventario del bot, así que no bloquea nada. save() lo guarda.
+   */
+  tradeCharacter(id) {
+    const bot = this.get(id);
+    if (!bot) return null;
+    const me = this;
+    return {
+      name: bot.name,
+      inventory: bot.inventory.map(i => ({ ...i })),
+      stats: { gold: bot.gold || 0, level: bot.level },
+      equipment: {},
+      async save() {
+        bot.inventory = this.inventory.map(i => ({ slot: i.slot, itemId: i.itemId, quantity: i.quantity }));
+        bot.gold = Math.max(0, Math.floor(this.stats.gold || 0));
+        await me._persist(bot);
+      }
+    };
+  }
+
+  /** Un paso de un bot (casilla caminable); avisa a los clientes como un player_moved */
+  step(bot, dx, dy) {
+    if (!bot.active || !bot.isAlive) return false;
+    const nx = bot.x + dx, ny = bot.y + dy;
+    if (!this.mapManager || !this.mapManager.isWalkable(bot.map, nx, ny)) return false;
+    bot.x = nx; bot.y = ny;
+    bot.appearance = { ...bot.appearance, heading: HEADING[`${dx},${dy}`] ?? bot.appearance.heading };
+    this._emit(bot.map, 'player_moved', { socketId: this.socketId(bot), position: { x: nx, y: ny, map: bot.map }, heading: bot.appearance.heading });
+    return true;
+  }
+
+  /** Paso aleatorio de «wander» (la mitad de los ticks no se mueve) */
+  wanderStep(bot) {
+    if (bot.behavior !== 'wander' || this.rng() < 0.5) return false;
+    const [dx, dy] = DIRS[Math.floor(this.rng() * DIRS.length)];
+    return this.step(bot, dx, dy);
+  }
+
   /** Daño recibido (PvP de un jugador). Devuelve { bot, died } o null si no se puede atacar. */
-  applyDamage(id, amount) {
+  applyDamage(id, amount, attackerSid = null) {
     const bot = this.get(id);
     if (!bot || !bot.active || !bot.isAlive) return null;
+    if (attackerSid) bot.lastAttacker = { sid: attackerSid, at: this.now() };
     bot.hp = Math.max(0, bot.hp - Math.max(0, Math.floor(amount)));
     const died = bot.hp === 0;
     if (died) {
@@ -282,25 +359,20 @@ export class BotManager {
   }
 
   /** Un paso de IA: los bots vivos con comportamiento «wander» dan un paso aleatorio caminable */
+  // (si hay cerebro —BotBrain— él decide; si no, solo deambulan)
   tick() {
     let moved = 0;
     for (const bot of this.bots.values()) {
       if (!bot.active || !bot.isAlive || bot.behavior !== 'wander') continue;
-      if (this.rng() < 0.5) continue; // no se mueven en cada tick
-      const [dx, dy] = DIRS[Math.floor(this.rng() * DIRS.length)];
-      const nx = bot.x + dx, ny = bot.y + dy;
-      if (!this.mapManager || !this.mapManager.isWalkable(bot.map, nx, ny)) continue;
-      bot.x = nx; bot.y = ny;
-      bot.appearance = { ...bot.appearance, heading: HEADING[`${dx},${dy}`] };
-      this._emit(bot.map, 'player_moved', { socketId: this.socketId(bot), position: { x: nx, y: ny, map: bot.map }, heading: bot.appearance.heading });
-      moved++;
+      if (this.wanderStep(bot)) moved++;
     }
     return moved;
   }
 
   start(intervalMs = 1000) {
     this.stop();
-    this.timer = setInterval(() => { try { this.tick(); } catch (e) { console.error('BotManager.tick:', e); } }, intervalMs);
+    const run = () => (this.brain ? this.brain.tick() : this.tick());
+    this.timer = setInterval(() => { try { Promise.resolve(run()).catch(e => console.error('BotBrain.tick:', e)); } catch (e) { console.error('BotManager.tick:', e); } }, intervalMs);
     this.timer.unref?.();
   }
 
@@ -308,6 +380,23 @@ export class BotManager {
 
   /** Guarda la posición de todos (autosave) */
   async saveAll() { for (const b of this.bots.values()) await this._persist(b); }
+}
+
+/**
+ * Lista de jugadores conectados + bots, con la interfaz de Map que usan PartySystem y TradeSystem
+ * (get/has/iteración). Así los bots pasan por las mismas reglas que los jugadores.
+ */
+export function playersWithBots(connectedPlayers, botManager) {
+  return {
+    get: (sid) => (isBotSocketId(sid) ? botManager.playerView(sid) : connectedPlayers.get(sid)) || undefined,
+    has: (sid) => (isBotSocketId(sid) ? !!botManager.playerView(sid) : connectedPlayers.has(sid)),
+    get size() { return connectedPlayers.size + [...botManager.bots.values()].filter(b => b.active).length; },
+    *[Symbol.iterator]() {
+      yield* connectedPlayers;
+      for (const b of botManager.bots.values()) if (b.active) yield [botManager.socketId(b), botManager.playerView(b.id)];
+    },
+    entries() { return this[Symbol.iterator](); }
+  };
 }
 
 /** Adaptador de persistencia sobre el modelo mongoose Bot */
