@@ -132,3 +132,24 @@ Each system has its own script, e.g. `npm run test:content` (content + mods), `n
 ## License
 
 Not decided yet (see the open-source roadmap in the web repo, `docs/OPEN_SOURCE.md`).
+
+## Bot AI
+
+Server bots (`src/systems/BotBrain.js`) behave like players: they read nearby/private/party chat and reply,
+accept or send party invites and follow/assist the party, trade through the regular `TradeSystem`
+(they only confirm trades where they don't lose value), and fight hostile monsters (PvP only in self-defence
+and only where PvP rules allow it). All actions go through the same server systems and validations as players.
+
+Dialogue and decisions use an LLM when configured; otherwise (or if the call fails) a rule-based fallback is used:
+
+| Variable | Description |
+|---|---|
+| `BOT_AI_API_KEY` | API key (falls back to `OPENAI_API_KEY` / `ANTHROPIC_API_KEY`). Without a key, bots use the fallback. |
+| `BOT_AI_PROVIDER` | `openai` (default, any `/chat/completions`-compatible API) or `anthropic` |
+| `BOT_AI_MODEL` | Model (default `gpt-4o-mini` / `claude-haiku-4-5`) |
+| `BOT_AI_BASE_URL` | Optional API base URL |
+| `BOT_AI_TIMEOUT_MS` | Request timeout (default 8000) |
+| `BOT_AI_ENABLED` | `false` disables the LLM even if a key is set |
+
+Per bot (admin API): `ai` (use the LLM), `personality`, `gold` and `inventory` (items it can trade).
+Test: `npm run test:botbrain`.

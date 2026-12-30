@@ -27,7 +27,13 @@ const botSchema = new mongoose.Schema({
   y: { type: Number, default: 50 },
   isAlive: { type: Boolean, default: true },
   active: { type: Boolean, default: true },
-  behavior: { type: String, enum: ['wander', 'idle'], default: 'wander' }
+  behavior: { type: String, enum: ['wander', 'idle'], default: 'wander' },
+  // IA (systems/BotBrain.js): carácter para el modelo de lenguaje y si la usa
+  ai: { type: Boolean, default: true },
+  personality: { type: String, default: '', maxlength: 300 },
+  // Para comerciar con los jugadores (TradeSystem.js)
+  gold: { type: Number, default: 0, min: 0 },
+  inventory: [{ _id: false, slot: Number, itemId: String, quantity: Number }]
 }, { timestamps: true });
 
 export default mongoose.models.Bot || mongoose.model('Bot', botSchema);

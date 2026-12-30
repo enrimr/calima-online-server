@@ -2,9 +2,12 @@
 import { sanitizeChatMessage, CHAT_TYPES } from '../../systems/ChatSanitizer.js';
 import { hooks } from '../../mods/hooks.js';
 import { spellWordsMessage } from '../../systems/SpellRules.js';
+import { isBotSocketId } from '../../systems/BotManager.js';
 
 export default function registerChatHandlers(socket, ctx) {
-  const { io, connectedPlayers, partySystem, tutorialEvent } = ctx;
+  const { io, connectedPlayers, partySystem, tutorialEvent, botManager, botBrain } = ctx;
+  // Los bots «oyen» el chat como un jugador más (systems/BotBrain.js)
+  const toBots = (msg) => { try { botBrain?.onChat(msg); } catch (e) { console.error('BotBrain.onChat:', e.message); } };
 
   // Palabras mágicas al lanzar un hechizo: a los demás jugadores del mapa (las ven sobre el lanzador)
   socket.on('spell_words', (data) => {
@@ -53,12 +56,14 @@ export default function registerChatHandlers(socket, ctx) {
           // Mensaje global: a TODOS los jugadores online en todos los mapas
           console.log(`📢 [Global] ${player.username}`);
           io.emit('chat_message', chatMessage);
+          toBots(chatMessage);
           break;
 
         case 'local':
           // Mensaje local: solo a jugadores en el mismo mapa (cercanos)
           console.log(`📍 [Local/${player.map}] ${player.username}`);
           io.to(player.map).emit('chat_message', chatMessage);
+          toBots(chatMessage);
           break;
 
         case 'group':
@@ -69,6 +74,7 @@ export default function registerChatHandlers(socket, ctx) {
             break;
           }
           for (const m of party.members) io.to(m).emit('chat_message', chatMessage);
+          toBots(chatMessage);
           break;
         }
 
@@ -86,6 +92,12 @@ export default function registerChatHandlers(socket, ctx) {
             return;
           }
 
+          // Privado a un bot: lo lee su cerebro; al remitente, el eco de siempre
+          if (isBotSocketId(targetSocketId) && botManager?.get(targetSocketId)?.active) {
+            socket.emit('chat_message', { socketId: socket.id, username: botManager.get(targetSocketId).name, message, type: 'private', timestamp: Date.now() });
+            toBots({ ...chatMessage, targetSocketId });
+            break;
+          }
           const targetPlayer = connectedPlayers.get(targetSocketId);
           if (!targetPlayer) {
             console.error(`❌ Jugador destinatario ${targetSocketId} no encontrado`);
