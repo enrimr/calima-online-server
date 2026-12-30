@@ -315,6 +315,7 @@ function tutorialEvent(socketId, event, amount = 1) {
     .catch(err => console.error('Error en tutorial:', err));
 }
 npcManager.onNPCKillReward = (socketId, npcTypeId) => {
+  if (isBotSocketId(socketId)) return; // los bots no hacen misiones
   tutorialEvent(socketId, 'kill');
   // Misiones secundarias de los NPC dadores (systems/SideQuests.js)
   const player = connectedPlayers.get(socketId);
@@ -438,9 +439,14 @@ const tradeSystem = new TradeSystem({
   }
 });
 
+// Recompensas de los monstruos (NPCManager.handleNPCDeath/updatePlayerRewards): también para los bots,
+// con su personaje (BotManager.rewardCharacter) y las mismas reglas de reparto en grupo
 npcManager.getPlayer = (socketId) => {
   return connectedPlayers.get(socketId) || null;
 };
+npcManager.getRewardPlayer = (socketId) => playersAndBots.get(socketId) || null;
+npcManager.loadCharacter = (socketId, player) =>
+  (isBotSocketId(socketId) ? botManager.rewardCharacter(socketId) : Character.findById(player.characterId));
 
 // ==================== MAP SYSTEM ====================
 

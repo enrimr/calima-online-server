@@ -9,7 +9,12 @@
  * Dependencias inyectables (para tests): `io` (socket.io), `store` (persistencia) y `mapManager`.
  */
 
+import Character from '../models/Character.js';
+
 export const BOT_PREFIX = 'bot:';
+// Atributos con los que empieza un personaje (mismos valores por defecto que models/Character.js)
+const BASE_ATTRIBUTES = { strength: 18, dexterity: 18, intelligence: 18, constitution: 18, charisma: 18, mana: 50, maxMana: 50, stamina: 100, maxStamina: 100, minDamage: 1, maxDamage: 3 };
+const CHARACTER_METHODS = Character.schema.methods;
 export const EQUIPMENT_SLOTS = ['weapon', 'shield', 'helmet', 'armor', 'ring', 'amulet'];
 const RACES = ['human', 'dwarf', 'creature', 'triton', 'gallotia', 'elf', 'orc', 'drago'];
 const RACE_NUM = { human: 1, dwarf: 2, creature: 3, triton: 4, gallotia: 5, elf: 6, orc: 7, drago: 8 };
@@ -140,7 +145,12 @@ export class BotManager {
       ai: raw.ai !== false,
       personality: raw.personality || '',
       gold: raw.gold ?? 0,
-      inventory: Array.isArray(raw.inventory) ? raw.inventory.map((i, n) => ({ slot: i.slot ?? n + 1, itemId: i.itemId, quantity: i.quantity })) : []
+      inventory: Array.isArray(raw.inventory) ? raw.inventory.map((i, n) => ({ slot: i.slot ?? n + 1, itemId: i.itemId, quantity: i.quantity })) : [],
+      experience: raw.experience ?? 0,
+      skillPoints: raw.skillPoints ?? null,
+      restExp: raw.restExp ?? 0,
+      attributes: { ...BASE_ATTRIBUTES, ...(raw.attributes || {}) },
+      criminalStatus: raw.criminalStatus ?? 0
     };
   }
 
@@ -172,6 +182,7 @@ export class BotManager {
       isAlive: !ghost,
       isGhost: ghost,
       faction: bot.faction,
+      criminalStatus: bot.criminalStatus || 0,
       work: null,
       isBot: true
     };
@@ -300,7 +311,8 @@ export class BotManager {
     return {
       socketId: this.socketId(bot), username: bot.name, map: bot.map, position: { x: bot.x, y: bot.y },
       hp: bot.isAlive ? bot.hp : 0, maxHp: bot.maxHp, level: bot.level, class: bot.class, faction: bot.faction,
-      equipment: { ...bot.equipment }, isGhost: !bot.isAlive, isAlive: bot.isAlive, isBot: true, characterId: null
+      equipment: { ...bot.equipment }, isGhost: !bot.isAlive, isAlive: bot.isAlive, isBot: true, characterId: null,
+      criminalStatus: bot.criminalStatus || 0
     };
   }
 
@@ -323,6 +335,73 @@ export class BotManager {
         await me._persist(bot);
       }
     };
+  }
+
+  /**
+   * Personaje «tipo Character» del bot para las recompensas de los monstruos (NPCManager.updatePlayerRewards):
+   * mismos campos y mismos métodos del modelo (addExperience/levelUp), así la experiencia, el oro y las
+   * subidas de nivel siguen las reglas de los jugadores. save() vuelca el resultado en el bot.
+   */
+  rewardCharacter(id) {
+    const bot = this.get(id);
+    if (!bot) return null;
+    const me = this;
+    return {
+      name: bot.name,
+      class: bot.class,
+      equipment: { ...bot.equipment },
+      restExp: bot.restExp || 0,
+      skillPoints: bot.skillPoints,
+      skills: {},
+      criminalStatus: bot.criminalStatus || 0,
+      stats: { ...BASE_ATTRIBUTES, ...bot.attributes, level: bot.level, experience: bot.experience || 0, gold: bot.gold || 0, hp: bot.hp, maxHp: bot.maxHp },
+      getExpForNextLevel: CHARACTER_METHODS.getExpForNextLevel,
+      levelUp: CHARACTER_METHODS.levelUp,
+      addExperience: CHARACTER_METHODS.addExperience,
+      async save() {
+        const { level, experience, gold, hp, maxHp, ...attrs } = this.stats;
+        const levelChanged = level !== bot.level || maxHp !== bot.maxHp;
+        Object.assign(bot, { level, experience, gold: Math.max(0, Math.floor(gold || 0)), maxHp, restExp: this.restExp, skillPoints: this.skillPoints, criminalStatus: this.criminalStatus || 0 });
+        for (const k of Object.keys(BASE_ATTRIBUTES)) if (k in attrs) bot.attributes[k] = attrs[k];
+        if (bot.isAlive) bot.hp = Math.min(hp, maxHp); // la subida de nivel cura (si sigue vivo)
+        // Nivel/vida nuevos: los clientes refrescan la entidad
+        if (levelChanged && bot.active) { me._announceLeave(bot); me._announceJoin(bot); }
+        await me._persist(bot);
+      }
+    };
+  }
+
+  /** Suma criminalidad al bot (las reglas las decide pvpCriminalityGain, como para los jugadores) */
+  addCriminality(id, points) {
+    const bot = this.get(id);
+    if (!bot || !(points > 0)) return bot?.criminalStatus ?? 0;
+    bot.criminalStatus = (bot.criminalStatus || 0) + points;
+    this._persist(bot).catch(() => {});
+    return bot.criminalStatus;
+  }
+
+  /**
+   * Cambio de mapa de un bot: con la misma validación que player_move (solo por un borde conectado
+   * o un portal cercano; MapManager.validateMapChange). Si la llegada cae en un muro, busca la casilla
+   * caminable más cercana (como hacen web y Godot).
+   */
+  changeMap(bot, map, x, y) {
+    if (!bot.active || !bot.isAlive || map === bot.map || !this.mapManager?.validateMapChange) return { ok: false, reason: 'no' };
+    const v = this.mapManager.validateMapChange(bot.map, bot.x, bot.y, map, x, y);
+    if (!v.valid) return { ok: false, reason: v.reason };
+    let land = null;
+    for (let r = 0; r <= 3 && !land; r++) {
+      for (let dx = -r; dx <= r && !land; dx++) for (let dy = -r; dy <= r && !land; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) === r && this.mapManager.isWalkable(map, x + dx, y + dy)) land = { x: x + dx, y: y + dy };
+      }
+    }
+    if (!land) return { ok: false, reason: 'Llegada bloqueada' };
+    const oldMap = bot.map;
+    this._announceLeave(bot, oldMap);
+    bot.map = map; bot.x = land.x; bot.y = land.y;
+    this._announceJoin(bot);
+    this._persist(bot).catch(() => {});
+    return { ok: true, via: v.via, from: oldMap };
   }
 
   /** Un paso de un bot (casilla caminable); avisa a los clientes como un player_moved */

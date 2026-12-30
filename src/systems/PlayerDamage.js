@@ -58,3 +58,17 @@ export function defenderFromMemory(player) {
     criminalStatus: Number(player?.criminalStatus) || 0
   };
 }
+
+// ===== Criminalidad en PvP (misma regla para jugadores y bots) =====
+export const CRIMINAL_THRESHOLD = 50;
+export const CRIMINAL_POINTS_PER_ATTACK = 10;
+export const CRIMINAL_POINTS_PER_KILL = 20;
+
+/**
+ * Puntos criminales que gana quien pega a otro jugador: si el defensor no es criminal,
+ * +10 por golpe y +20 más si lo mata. Durante el evento «todos contra todos» no se gana.
+ */
+export function pvpCriminalityGain({ defenderCriminalStatus = 0, inEvent = false, died = false } = {}) {
+  if (inEvent || (Number(defenderCriminalStatus) || 0) >= CRIMINAL_THRESHOLD) return 0;
+  return CRIMINAL_POINTS_PER_ATTACK + (died ? CRIMINAL_POINTS_PER_KILL : 0);
+}

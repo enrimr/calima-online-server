@@ -18,7 +18,7 @@ import { sanitizeChatMessage } from './ChatSanitizer.js';
 import { pvpAllowed } from './PvpEvent.js';
 import { outOfAttackRange } from './AttackRange.js';
 import { isHidden } from './Hiding.js';
-import { applyPlayerDamage } from './PlayerDamage.js';
+import { applyPlayerDamage, pvpCriminalityGain } from './PlayerDamage.js';
 import { playerMeleeDamage, applyNpcDefense, weaponBonus, applyArmor } from '../config/balance.js';
 import { SELL_PRICES } from '../data/economyData.js';
 
@@ -242,6 +242,43 @@ export class BotBrain {
     return false;
   }
 
+  /**
+   * Seguir al líder, también entre mapas. En cada tick se apunta la posición del líder; cuando cambia de
+   * mapa se guarda el salto (última posición en el mapa viejo = la salida, primera en el nuevo = la
+   * llegada). El bot camina hasta la salida y cruza con la misma validación que un jugador
+   * (BotManager.changeMap → MapManager.validateMapChange). Encadena saltos si el líder sigue viajando.
+   */
+  followStep(bot, m) {
+    const p = this.player(m.follow);
+    if (!p?.position || !p.map) return false;
+    const pos = { x: p.position.x, y: p.position.y, map: p.map };
+    const t = (m.trail ||= { leader: m.follow, last: null, hops: [] });
+    if (t.leader !== m.follow) Object.assign(t, { leader: m.follow, last: null, hops: [] });
+    if (t.last && t.last.map !== pos.map) {
+      t.hops.push({ exit: t.last, arrival: pos });
+      if (t.hops.length > 8) t.hops.shift();
+    }
+    t.last = pos;
+    if (pos.map === bot.map) {
+      t.hops = [];
+      return dist(pos, bot) > this.cfg.followDistance ? this.stepToward(bot, pos) : false;
+    }
+    // El salto más reciente que sale del mapa del bot
+    const i = t.hops.findLastIndex(h => h.exit.map === bot.map);
+    if (i < 0) return false;
+    const hop = t.hops[i];
+    const r = this.botManager.changeMap(bot, hop.arrival.map, hop.arrival.x, hop.arrival.y);
+    if (r.ok) { t.hops.splice(0, i + 1); return true; }
+    // Hacia el borde o portal por el que se fue el líder; si ya está ahí y aún no vale (el último
+    // paso del líder no se vio), sigue hacia el borde más cercano
+    if (dist(hop.exit, bot) > 0.5) return this.stepToward(bot, hop.exit);
+    const dims = this.mapManager?.getMapDimensions?.(bot.map);
+    if (!dims) return false;
+    const toEdge = [[bot.x, 0], [bot.x, dims.height - 1], [0, bot.y], [dims.width - 1, bot.y]]
+      .map(([x, y]) => ({ x, y, d: Math.abs(x - bot.x) + Math.abs(y - bot.y) })).sort((a, b) => a.d - b.d)[0];
+    return toEdge.d > 0 ? this.stepToward(bot, toEdge) : false;
+  }
+
   _npc(instanceId) {
     const n = this.npcManager?.activeNPCs?.get(instanceId);
     if (!n || n.isPet || !n.instance?.state?.isAlive || !n.instance.position) return null;
@@ -266,9 +303,10 @@ export class BotBrain {
     if (!p || p.isGhost || p.hp <= 0 || p.map !== bot.map || isHidden(p)) return false;
     const party = this.partySystem.getParty(this.sid(bot));
     if (party && party.members.includes(sid)) return false;
-    const rule = pvpAllowed({ mapId: bot.map, isSafeZone: !!this.mapManager?.isSafeZone?.(bot.map), event: this.pvpEvent });
-    return rule.allowed;
+    return this.pvpRule(bot).allowed;
   }
+
+  pvpRule(bot) { return pvpAllowed({ mapId: bot.map, isSafeZone: !!this.mapManager?.isSafeZone?.(bot.map), event: this.pvpEvent }); }
 
   /** Golpe a un NPC: rango, cadencia, daño y defensa como attack_npc del jugador */
   async attackNpc(bot, instanceId) {
@@ -308,11 +346,14 @@ export class BotBrain {
     const bsid = this.sid(bot);
     this.io?.to(sid).emit('player_attacked', { attackerSocketId: bsid, attackerUsername: bot.name, damage, newHp: p.hp, died: hit.died });
     this.io?.to(bot.map).emit('combat_action', { attackerSocketId: bsid, attackerUsername: bot.name, targetSocketId: sid, targetUsername: p.username, damage, attackType: 'melee' });
+    // Criminalidad: la misma regla que en player_attack (PlayerDamage.pvpCriminalityGain)
+    const criminalityGained = pvpCriminalityGain({ defenderCriminalStatus: p.criminalStatus, inEvent: this.pvpRule(bot).inEvent, died: hit.died });
+    if (criminalityGained > 0) this.botManager.addCriminality(bot.id, criminalityGained);
     if (hit.died) {
       await this.npcManager?.clearPlayerAsTarget?.(sid);
       this.io?.to(p.map).emit('player_state_changed', { socketId: sid, username: p.username, isGhost: true, isAlive: false, hp: 0, reason: 'death', killedBy: bot.name });
     }
-    return { ok: true, damage, died: hit.died };
+    return { ok: true, damage, died: hit.died, criminalityGained };
   }
 
   /** Elige objetivo: defenderse > ayudar al grupo > orden recibida > monstruo hostil cerca */
@@ -476,10 +517,8 @@ export class BotBrain {
       const target = this.pickTarget(bot, m);
       if (target?.npc) await this.attackNpc(bot, target.npc);
       else if (target?.player) await this.attackPlayer(bot, target.player);
-      else if (m.follow) {
-        const p = this.player(m.follow);
-        if (p?.position && p.map === bot.map && dist(p.position, bot) > this.cfg.followDistance) this.stepToward(bot, p.position);
-      } else this.botManager.wanderStep(bot);
+      else if (m.follow) this.followStep(bot, m);
+      else this.botManager.wanderStep(bot);
     }
     await chat;
   }

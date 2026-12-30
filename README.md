@@ -140,6 +140,13 @@ accept or send party invites and follow/assist the party, trade through the regu
 (they only confirm trades where they don't lose value), and fight hostile monsters (PvP only in self-defence
 and only where PvP rules allow it). All actions go through the same server systems and validations as players.
 
+- **Rewards:** monster kills give bots experience and gold through `NPCManager.updatePlayerRewards`
+  (class modifier, rested exp, level-ups) and the party split rules of `PartySystem.shareRewards`.
+- **Following across maps:** when the party leader changes map, the bot walks to the edge/portal the leader
+  used and crosses with the same `MapManager.validateMapChange` check as `player_move`.
+- **Criminality:** bots have `criminalStatus`; hitting a player adds points with the same rule as
+  `player_attack` (`PlayerDamage.pvpCriminalityGain`).
+
 Dialogue and decisions use an LLM when configured; otherwise (or if the call fails) a rule-based fallback is used:
 
 | Variable | Description |
