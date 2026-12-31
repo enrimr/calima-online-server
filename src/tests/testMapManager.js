@@ -101,7 +101,7 @@ async function runTests() {
         console.log(`   → Movimiento (10,10) → (50,50): ${validation.reason}`);
     });
 
-    test('Debería dejar cruzar la puerta abierta de un edificio (Ullathorpe)', () => {
+    test('Debería dejar cruzar la puerta abierta de un edificio (Brezalia)', () => {
         // newbie_city (33,14): puerta abierta (capa doors = 9) sobre suelo interior
         assert(mapManager.isWalkable('newbie_city', 33, 14) === true, 'La puerta abierta debería ser caminable');
         const validation = mapManager.validateMovement('newbie_city', 33, 15, 33, 14);
@@ -207,7 +207,7 @@ async function runTests() {
 
     test('getDoorStates lista todas las puertas del mapa con su estado', () => {
         const doors = mapManager.getDoorStates('newbie_city');
-        assert(doors.length === 12, `Ullathorpe tiene 12 hojas de puerta (${doors.length})`);
+        assert(doors.length === 12, `Brezalia tiene 12 hojas de puerta (${doors.length})`);
         assert(doors.find(d => d.x === 33 && d.y === 14).open === true, '(33,14) abierta');
         assert(doors.find(d => d.x === 41 && d.y === 10).open === false, '(41,10) cerrada');
         assert(mapManager.getDoorStates('mapa_inexistente').length === 0, 'Mapa inexistente: sin puertas');

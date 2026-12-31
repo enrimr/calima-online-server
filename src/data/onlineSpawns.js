@@ -222,7 +222,7 @@ export const SPAWN_TABLE = {
   garajonay_forest:     [[6, 3], [5, 3], [13, 3], [16, 3], [38, 1]],
   roque_nublo:          [[5, 3], [16, 4], [18, 5], [7, 2], [38, 2]],
   masca_ravine:         [[7, 4], [18, 6], [19, 2], [35, 2], [38, 4]],
-  // Campos alrededor de Ullathorpe (anillo 1: novatos; anillo 2 y llanos del sur: algo más duros;
+  // Campos alrededor de Brezalia (anillo 1: novatos; anillo 2 y llanos del sur: algo más duros;
   // los bosquetes tienen lobos y arañas y las calas de la costa, cangrejos)
   fields_west:          [[14, 6], [1, 2]],
   fields_northwest:     [[14, 6], [1, 2]],
@@ -268,7 +268,7 @@ export const ANIMAL_SPAWN_TABLE = {
   roque_nublo:          [[30, 3], [27, 2], [39, 2]],
   maspalomas_dunes:     [[40, 3], [39, 2]],
   masca_ravine:         [[30, 4], [26, 2], [39, 4]],
-  // Campos de Ullathorpe: vacas, ovejas, caballos y aves de granja
+  // Campos de Brezalia: vacas, ovejas, caballos y aves de granja
   fields_west:          [[29, 3], [30, 3], [27, 2]],
   fields_northwest:     [[30, 4], [25, 2], [28, 2]],
   fields_north:         [[26, 4], [29, 2], [27, 2]],
