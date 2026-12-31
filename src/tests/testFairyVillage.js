@@ -83,7 +83,7 @@ await mm.loadAllMaps();
 assert.ok(mm.validateMapChange('elf_village', 59, 20, 'fairy_glade', 1, 20).valid, 'aldea -> claro andando');
 assert.ok(mm.validateMapChange('fairy_glade', 0, 20, 'elf_village', 58, 20).valid, 'claro -> aldea andando');
 
-// Casas como las de Ullathorpe: el servidor deja pisar el escalón, la puerta y el interior
+// Casas como las de Brezalia: el servidor deja pisar el escalón, la puerta y el interior
 const doorCells = [];
 glade.layers.doors.forEach((row, y) => row.forEach((v, x) => { if (v) doorCells.push({ x, y }); }));
 assert.ok(doorCells.length >= 10, 'cada casa de hada tiene su puerta');

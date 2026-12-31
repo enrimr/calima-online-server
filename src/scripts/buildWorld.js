@@ -35,7 +35,7 @@
  *                                                         ≈ (by sea: needs a boat)
  *                                                    dragon_isle
  *
- * Ullathorpe (newbie_city) is ringed by two levels of farmland (fields_*, see ULLA_FIELDS) to
+ * Brezalia (newbie_city) is ringed by two levels of farmland (fields_*, see ULLA_FIELDS) to
  * the west, north and south; the southern fields lead down to the desert row and the coast,
  * which sits two rows further south than the drawing above suggests.
  *
@@ -484,7 +484,7 @@ function underground(id, def) {
 }
 
 /**
- * Farmland around Ullathorpe: open meadow with a few trees, ponds and farm plots
+ * Farmland around Brezalia: open meadow with a few trees, ponds and farm plots
  * (ploughed furrows ringed by hedges with gaps) so it reads as cultivated countryside.
  * Optional variety: `woods` ('full' | 'north' | 'east') grows clumps of woodland,
  * `coast` ('west' | 'east') opens a bay to the sea (`cliffs` turns the shore into rocks with
@@ -582,7 +582,7 @@ const WAY = '🌀 Piedra de viaje';
 
 const WORLD = {
   training_fields: {
-    name: '🏞️ Campos de Entrenamiento', description: 'Praderas al este de Ullathorpe. Niveles 1-4.', type: 'field', biome: 'field',
+    name: '🏞️ Campos de Entrenamiento', description: 'Praderas al este de Brezalia. Niveles 1-4.', type: 'field', biome: 'field',
     pos: [4, 10], adjacent: { west: 'newbie_city', north: 'forest_outskirts_1', east: 'forest_outskirts_2', south: 'fields_brook' },
     spawn: { x: 3, y: 19 },
     npcs: [{ type: 'training_master', x: 24, y: 14, name: 'Maestro de Armas' }],
@@ -627,7 +627,7 @@ const WORLD = {
       { type: 'priest', x: 33, y: 16, name: 'Ermitaño Sanador', dialogue: { greeting: 'La luz también llega al bosque. ¿Necesitas volver a la vida?' } }
     ],
     portals: [
-      portal(27, 23, 'newbie_city', 26, 26, `${WAY}: Ullathorpe`),
+      portal(27, 23, 'newbie_city', 26, 26, `${WAY}: Brezalia`),
       portal(32, 23, 'mountain_city', 28, 25, `${WAY}: Piedra Alta`),
       portal(8, 8, 'forest_crypt', 8, 33, '⚰️ Cripta Olvidada')
     ],
@@ -682,7 +682,7 @@ const WORLD = {
       { type: 'guide', x: 45, y: 15, name: 'Guía de Montaña', dialogue: { greeting: 'La cumbre está al norte del paso. La mazmorra, en el paso alto.' } }
     ],
     portals: [
-      portal(27, 26, 'newbie_city', 26, 26, `${WAY}: Ullathorpe`),
+      portal(27, 26, 'newbie_city', 26, 26, `${WAY}: Brezalia`),
       portal(33, 26, 'dark_forest_center', 28, 24, `${WAY}: Claro del Ermitaño`)
     ],
     enemies: { enabled: false }
@@ -699,7 +699,7 @@ const WORLD = {
       { type: 'guard', x: 57, y: 22, name: 'Guardia de Arenaria', dialogue: { greeting: 'Arenaria es tierra de paz. Guarda tu arma.' } },
       { type: 'guide', x: 45, y: 13, name: 'Guía del Desierto', dialogue: { greeting: 'Las ruinas están al este. Zahir y Yasmina venden lo que no hallarás en otras ciudades.' } }
     ],
-    portals: [portal(27, 26, 'newbie_city', 26, 26, `${WAY}: Ullathorpe`)],
+    portals: [portal(27, 26, 'newbie_city', 26, 26, `${WAY}: Brezalia`)],
     enemies: { enabled: false }
   },
   elf_village: {
@@ -826,30 +826,30 @@ const WORLD = {
     name: '🏔️ Cima de la Montaña', description: 'El final del viaje: la guarida del dragón. Niveles 26-30.', type: 'mountain', biome: 'peak',
     pos: [4, 0], adjacent: { south: 'mountain_pass_upper' },
     spawn: { x: 30, y: 30 },
-    portals: [portal(34, 33, 'newbie_city', 26, 26, `${WAY}: Ullathorpe`)],
+    portals: [portal(34, 33, 'newbie_city', 26, 26, `${WAY}: Brezalia`)],
     treasures: [chest(29, 6, [{ type: 'gold', quantity: 1000 }, { type: 'armor', id: 'steel_armor', quantity: 1 }])],
     enemies: enemies('mountain', [['mountain_giant', 3, 26, 29], ['ancient_guardian', 2, 27, 29], ['dragon', 1, 30, 30]])
   }
 };
 
 /**
- * Fields around Ullathorpe (newbie_city, world cell [3, 10]): two rings of farmland to the
+ * Fields around Brezalia (newbie_city, world cell [3, 10]): two rings of farmland to the
  * west, north and south; the southern rows lead down to the desert and the coast.
  * [id, x, y, name, flavour, variety?] (variety: woods / coast / stream, see farmland()). Every pair of neighbouring cells is joined by an edge exit.
  */
 const ULLA = { x: 3, y: 10 };
 const ULLA_FIELDS = [
-  ['fields_west', 2, 10, '🌾 Prados de Poniente', 'Prados abiertos a las puertas oeste de Ullathorpe'],
+  ['fields_west', 2, 10, '🌾 Prados de Poniente', 'Prados abiertos a las puertas oeste de Brezalia'],
   ['fields_far_west', 1, 10, '🏖️ Calas de Poniente', 'Prados que bajan a una cala de arena en la costa oeste', { coast: 'west' }],
-  ['fields_northwest', 2, 9, '🌾 Huertas del Noroeste', 'Huertas y setos entre Ullathorpe y las colinas'],
+  ['fields_northwest', 2, 9, '🌾 Huertas del Noroeste', 'Huertas y setos entre Brezalia y las colinas'],
   ['fields_wheat', 1, 9, '🌾 Campos de Trigo', 'Trigales dorados que se pierden en el horizonte'],
   ['fields_heath', 2, 8, '🌳 Sotos del Brezo', 'Lomas de brezo con sotos de árboles al norte', { woods: 'north' }],
   ['fields_mill', 1, 8, '🌊 Acantilados del Molino', 'Lomas del viejo molino que terminan en acantilados sobre el mar', { coast: 'west', cliffs: true }],
-  ['fields_north', 3, 9, '🌾 Prados del Norte', 'Prados al norte de Ullathorpe que se adentran en el bosque del Sendero del Norte', { woods: 'east' }],
+  ['fields_north', 3, 9, '🌾 Prados del Norte', 'Prados al norte de Brezalia que se adentran en el bosque del Sendero del Norte', { woods: 'east' }],
   ['fields_high_pasture', 3, 8, '🌲 Linde del Pinar', 'Claros de pasto entre los pinos, bajo el Pinar de Tamadaba', { woods: 'full' }],
   ['fields_vineyard', 1, 11, '🍇 Viñedos del Suroeste', 'Viñas y bancales al suroeste de la ciudad'],
   ['fields_farms', 2, 11, '🌾 Granjas del Sur', 'Granjas con corrales y campos de labranza'],
-  ['fields_south', 3, 11, '🌾 Campos del Sur', 'Campos de cultivo a las puertas sur de Ullathorpe'],
+  ['fields_south', 3, 11, '🌾 Campos del Sur', 'Campos de cultivo a las puertas sur de Brezalia'],
   ['fields_brook', 4, 11, '🌾 Praderas del Arroyo', 'Praderas cruzadas por un arroyo, al sur de los Campos de Entrenamiento', { stream: true }],
   ['fields_east_pasture', 5, 11, '🌳 Robledal del Este', 'Bosquete de robles entre la Linde del Bosque y la costa', { woods: 'full' }],
   ['fields_dryland', 1, 12, '🌾 Tierras de Secano', 'Secanos de cereal donde la tierra empieza a volverse arena'],
@@ -901,7 +901,7 @@ function patchNewbieCity() {
   for (const x of EXIT.north.xs) { base[0][x] = T.PATH; base[H - 1][x] = T.PATH; }
   for (let x = 25; x <= 31; x++) { base[1][x] = T.PATH; base[H - 2][x] = T.PATH; }
   for (const y of EXIT.west.ys) { base[y][0] = T.PATH; base[y][1] = T.PATH; }
-  d.name = '🏘️ Ciudad de Ullathorpe';
+  d.name = '🏘️ Ciudad de Brezalia';
   d.description = 'Ciudad inicial. Al este, los Campos de Entrenamiento; en la plaza, las piedras de viaje.';
   d.worldPosition = { x: 3, y: 10 };
   d.adjacentMaps = { east: 'training_fields', ...ULLA_FIELDS_LINKS };
@@ -911,7 +911,7 @@ function patchNewbieCity() {
     portal(34, 25, 'mountain_city', 28, 25, `${WAY}: Piedra Alta`)
   ];
   d.npcs = (d.npcs || []).filter(n => !String(n.type).startsWith('priest'));
-  d.npcs.push({ type: 'priest', x: 30, y: 20, name: 'Sacerdotisa Elena', dialogue: { greeting: 'Bienvenido al templo de Ullathorpe. ¿Necesitas resucitar?' } });
+  d.npcs.push({ type: 'priest', x: 30, y: 20, name: 'Sacerdotisa Elena', dialogue: { greeting: 'Bienvenido al templo de Brezalia. ¿Necesitas resucitar?' } });
   d.enemies = { enabled: false };
   return d;
 }

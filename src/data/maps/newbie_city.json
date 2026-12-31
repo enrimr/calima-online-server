@@ -1,5 +1,5 @@
 {
-  "name": "🏘️ Ciudad de Ullathorpe",
+  "name": "🏘️ Ciudad de Brezalia",
   "description": "Ciudad inicial. Al este, los Campos de Entrenamiento; en la plaza, las piedras de viaje.",
   "type": "city",
   "safeZone": true,
@@ -297,7 +297,7 @@
       "y": 20,
       "name": "Sacerdotisa Elena",
       "dialogue": {
-        "greeting": "Bienvenido al templo de Ullathorpe. ¿Necesitas resucitar?"
+        "greeting": "Bienvenido al templo de Brezalia. ¿Necesitas resucitar?"
       }
     },
     {
